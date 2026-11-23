@@ -1,0 +1,1047 @@
+===== PAGE 1 =====
+KAZI SABA COMPANY LIMITED – Integrated
+Management System Professional
+Documentation Package
+Executive Summary
+This report treats the uploaded Master Research Prompt as the authoritative scope. The
+organisational structure is therefore six operational departments/areas: Management, Engineering,
+Finance, Chemical, Procurement Management Unit (PMU), and Gold Dealing Unit. This differs
+materially from the provisional department set mentioned outside the master prompt; the master
+prompt’s structure prevails. Finance is treated as an independent department unless KAZI SABA
+COMPANY LIMITED formally decides otherwise. fileciteturn0file0
+The proposed KAZI SABA COMPANY LIMITED – Integrated Management System (IMS) should be
+implemented initially as a secure modular monolith, preferably with Laravel as the core application
+platform, PostgreSQL as the transactional database, a server-rendered or hybrid front end, object
+storage for documents, and carefully separated functional modules. Laravel provides mature facilities
+for queues, notifications, database access and testing, while PostgreSQL supplies robust transactional
+isolation and locking mechanisms appropriate to concurrent finance and stock operations. 
+A microservices architecture is not recommended for the first release. KAZI SABA’s departments need
+logical separation, but payroll, procurement, chemical inventory, gold inventory, finance, approvals and
+reporting have many cross-module dependencies. A modular monolith gives one authoritative
+transaction boundary and simpler deployment while still allowing modules to be extracted later if scale
+or organisational independence genuinely requires it. This is an architectural recommendation rather
+than a statutory requirement.
+The highest-risk parts of the application are not ordinary CRUD screens. They are the transaction
+domains involving payroll, gold, chemical inventory, debt, procurement receipts, expenses and
+sales. Those records should therefore use immutable or append-only transaction histories, maker-
+checker approvals, accounting periods, effective-dated statutory rules, database transactions, balance
+validation, reconciliation and reversal entries rather than unrestricted editing.
+The Tanzanian compliance baseline is significant. As of November 2026, the Finance Act 2026 took effect
+on 1 July 2026 and amended multiple revenue laws, including the Income Tax Act, VAT Act and Mining
+Act.  Tanzania’s Ministry of Finance currently describes PAYE as a progressive tax on employment
+remuneration with marginal rates between 8% and 30%; the published table has a nil band to TZS
+270,000 per month, followed by graduated brackets.  The same official source states a standard
+Mainland Tanzania VAT rate of 18% and a VAT-registration threshold of TZS 200 million annual turnover. 
+ Its published corporate tax structure shows a general 30% corporation tax rate, subject to statutory
+exceptions.  These values should never be hard-coded: every tax rule should carry an effective-
+from date, effective-to date, source reference and approval record because tax legislation can change
+annually.
+1
+2
+3
+4
+5
+1
+===== PAGE 2 =====
+NSSF states that every registered employer ordinarily remits 20% of an employee’s monthly wage as a
+joint contribution. Its current guidance describes common arrangements of 10% employer/10%
+employee or 15% employer/5% employee, while the employee share may not exceed 10%; an employer
+may also bear the whole contribution.  Payroll must therefore hold employer and employee
+contributions separately and allow effective-dated scheme configuration.
+For personal information, Tanzania’s Personal Data Protection Act became operational on 1 May 2023,
+established the Personal Data Protection Commission, and regulates collection, use, storage, disclosure
+and transfer of personal data. The PDPC states that organisations processing personal information
+must register as data controllers/processors, while cross-border transfers are subject to the
+Commission’s regulatory controls.  This materially affects hosting, employee files, identity
+documents and any use of overseas cloud storage.
+Gold dealing requires particularly strong traceability. The Mining Act requires a dealer to keep full and
+accurate transaction records and submit prescribed information to the Mining Commission monthly. 
+ The Minerals and Mineral Concentrates Trading Regulations additionally require a mineral register,
+immediate entry after receipt, dispatch or disposal, and prescribed monthly reporting.  Gold dealers
+also fall within Tanzania’s AML framework: the Anti-Money Laundering Act expressly includes persons
+dealing in gold bullion, while FIU guidance places dealers in precious metals and stones within
+reporting and customer-due-diligence obligations. 
+Chemical inventory is likewise a regulated activity rather than ordinary stock control. Tanzania’s
+Industrial and Consumer Chemicals (Management and Control) Act covers production, importation,
+transportation, exportation, storage, dealing and disposal of chemicals, and GCLA’s CCMP provides
+registration, certificates, permits and returns functions for chemical dealers. 
+The recommended programme is a nine-to-twelve-month implementation, assuming a focused
+delivery team and timely stakeholder approvals. A practical planning envelope is approximately TZS
+220–420 million for a production-grade first release, including discovery, design, development, QA,
+deployment, security hardening, migration, training and first-year operational setup. A narrower MVP
+can be delivered for less, while extensive integrations, specialised AML automation, high-availability
+infrastructure, biometric attendance, custom EFD/TRA interfaces or multi-site/offline capability could
+materially increase cost. These are planning estimates, not vendor quotations or company financial
+statements.
+The overall design principle is:
+One authoritative source of truth, many departmental views, no silent rewriting of
+financial or inventory history.
+Business Requirements Document
+KAZI SABA requires an enterprise system that centralises departmental information without eliminating
+departmental accountability. The master prompt expressly requires department-specific dashboards,
+role-based access, financial and stock calculations, approval workflows, audit history, attachments,
+reports, filtering, export facilities and real-time updates where appropriate. fileciteturn0file0
+6
+7
+8
+9
+10
+11
+2
+===== PAGE 3 =====
+Department Core modules Primary business outcome Critical controls
+Management HRM; Daily Performance Summary Workforce administration and management visibility Access segregation, contract history, document privacy
+Engineering
+Elution Plant; Production;
+Safety; Maintenance;
+Machinery
+Production, machine
+utilisation, maintenance
+and safety traceability
+Estimate/actual
+separation, machine
+IDs, maintenance
+history
+Finance
+Miner Advances; Salary
+Advances; Payroll; Sales;
+Expenses; Debt Collection
+Authoritative financial
+transactions and
+statutory payroll
+Maker-checker, period
+locks, transaction
+ledger, reconciliation
+Chemical Stock Account of Chemicals Controlled chemical receipt, issue, sale and balance Lot/batch control, units, expiry, SDS, authorised adjustments
+PMU
+Requisitions through PO,
+receipt, invoice and
+payment
+Controlled purchasing
+and supplier
+management
+Approval matrix, three-
+way matching, duplicate
+invoice prevention
+Gold Dealing Gold purchases, sales, transfers and stock Fully traceable gold custody and transactions KYC, licence records, purity/weight, dual approval, reconciliation
+The Management/HR module shall preserve the original fields Full Name, Contacts, From, Close
+Relatives’ Contacts, Contract Start Date, Contract End Date and Contract Document for employees
+and casual workers. fileciteturn0file0 The ambiguous field “From” should be retained for
+migration compatibility but renamed in the UI only after stakeholders define its intended business
+meaning—possibly home district, place of origin, recruitment source or previous employer. That is an
+unresolved requirement and should not be guessed.
+Past employees should be archived and historically queryable rather than deleted. This supports
+employment history and avoids broken relationships to payroll, safety, approval and audit records.
+Tanzania’s Employment and Labour Relations Act provides the statutory framework for basic
+employment standards in Mainland Tanzania, and its current revised edition should be the legal
+baseline for HR configuration. 
+Recommended HR additions are employee number, NIDA/identity reference subject to privacy controls,
+job title, department, supervisor, employment category, contract version, salary grade, bank/payment
+information, status, transfers, leave, attendance, disciplinary records where legally appropriate,
+contract renewal, termination reason and document expiry alerts. Sensitive salary, identity and
+disciplinary data should be permission-segregated.
+Daily Performance Summary retains Date, Department, Description and Comments.
+fileciteturn0file0 Each department should submit one or more daily entries which move through
+Draft → Submitted → Reviewed → Approved/Returned. Management sees a consolidated daily briefing
+without automatically receiving access to confidential payroll, KYC or individual HR records.
+12
+3
+===== PAGE 4 =====
+Engineering retains every field specified in the master prompt. Elution records keep date, customer,
+contact, machine and estimated product, but add actual_verified_output  as a separate
+controlled measurement. fileciteturn0file0 An estimate must never post gold into Gold Dealing
+stock. A verified physical receipt into Gold Dealing requires a separate custody event.
+Engineering assets should use a common machine_id  so that production, maintenance, safety
+inspection and downtime records can be correlated. A suitable operational flow is:
+Finance requires a central ledger concept so that operational modules do not independently create
+unrelated copies of the same economic event. A chemical sale, for example, should create the stock
+movement and one financial sales transaction linked by transaction ID—not two separate sales records.
+Miner sponsorship and advances should therefore use a debtor account plus transaction ledger
+rather than one mutable row:
+Repayment must be rejected when it exceeds the outstanding amount unless an authorised credit/
+adjustment workflow explicitly permits it.
+Salary advances follow Request → Approval → Payment → Payroll Recovery. Each deduction must
+reference the original advance. A unique recovery reference prevents a payroll period from deducting
+the same instalment twice.
+Office expenses should follow Draft → Submitted → Approved → Paid → Posted, with supporting
+documents, department, supplier/payee, budget/cost category and payment reference.
+The Chemical Department should operate a perpetual stock ledger rather than a field containing a
+manually editable “remaining quantity”. Its governing calculation is:
+Kilogram/gram conversion is deterministic:
+A base unit should be chosen for every chemical SKU. Every movement is stored in the base unit; UI
+conversion affects presentation only.
+GCLA’s statutory framework regulates activities including chemical storage and dealing, and the CCMP is
+used for chemical certificates, permits, registration and certain returns.  Consequently chemical
+master data should include GCLA registration/reference, CAS number where applicable, hazard class,
+SDS version, supplier, batch, expiry, authorised storage location and permit/certificate expiry dates.
+Hazard found
+Machine
+/
+Mine
+Asset
+Production
+Activity
+Safety
+Inspection
+Maintenance
+Request
+Repair
+Work
+Order
+Parts
+/
+Labour
+Cost
+Return
+to
+Service
+Performance
+History
+Outstanding = Advances+∑ Charges−∑ Repayments−∑ ApprovedCredits∑
+CurrentStock =Opening+Receipts−Issues−Sales+ApprovedPositiveAdjustments−ApprovedNegativeAdjustments
+1 kg=1,000 g
+13
+4
+===== PAGE 5 =====
+PMU should use the following controlled flow:
+For chemicals, stock is updated only after an authorised goods receipt. For machinery, the receipt may
+create an asset. For spare parts, it may create warehouse inventory. Services require service-completion
+confirmation rather than goods stock.
+Gold Dealing should maintain identity/KYC, seller contact, licence/source information where relevant,
+verified weight, purity, unit price, gross value, deductions/charges, net payable, payment method,
+payment reference, responsible employee, supporting documentation, approval and custody location.
+The Mining Commission states that dealer licences authorise mineral dealing, are generally valid for a
+maximum twelve-month cycle ending 30 June, and require compliance with the Mining Act. 
+A gold transaction lifecycle should be:
+The Mining Act requires dealer transaction records and monthly submission, while the trading
+regulations require mineral-register entries promptly after receipt, disposal or dispatch.  The system
+should therefore prevent back-dated stock postings except through a specifically authorised correction
+process.
+The principal unresolved business questions are: the exact meaning of HR “From”; whether Finance
+reports directly to Management administratively but remains a system department; physical company
+locations; payroll frequency; overtime and allowance policies; precise casual-worker terms; tax
+registration status; VAT registration status; gold dealer/broker licence numbers and categories;
+chemical categories handled; whether KAZI SABA owns/operates mines or only performs processing/
+trading; number of employees/users; number of stock locations; approval thresholds; existing
+accounting software; existing EFD/TRA interfaces; banking integrations; and the target go-live date.
+Software Requirements Specification
+Every functional area should expose standard capabilities: create, view, search, filter, attach documents,
+workflow submission, approvals, history, export and permission checks. Deletion of financial, payroll,
+gold, procurement and stock transactions should be replaced by controlled cancellation or reversal.
+The recommended RBAC model contains roles plus granular permissions, not role names hard-coded
+into screens. Indicative roles are Super Administrator, Company Administrator, Management Officer, HR
+Officer, Engineering Officer, Finance Officer, Procurement Officer, Chemical Store Officer, Gold Dealing
+Officer, Department Manager, Auditor and Read-only User. fileciteturn0file0
+Representative permissions should include:
+Rejected
+Approved
+Department
+Requisition
+Budget
+/
+Need
+Review
+Approval
+Return
+to
+Requester
+RFQ
+Supplier
+Quotations
+Quotation
+Evaluation
+Purchase
+Order
+PO
+Approval
+Supplier
+Goods
+/
+Service
+Receipt
+Inspection
+Inventory
+/
+Asset
+Update
+Supplier
+Invoice
+Three-way
+Match
+Finance
+Payment
+14
+Reject
+Approve
+Seller
+Identified
+KYC
+/
+Source
+Verification
+Weight
+Measurement
+Purity
+/
+Grade
+Price
+Calculation
+Approval
+Cancelled
+Transaction
+Payment
+Physical
+Receipt
+into
+Custody
+Gold
+Inventory
+Ledger
+Daily
+Reconciliation
+Monthly
+Regulatory
+Report
+15
+5
+===== PAGE 6 =====
+Permission family Examples
+Read finance.sales.view , gold.inventory.view
+Create procurement.requisition.create
+Amend drafts finance.expense.edit_draft
+Submit payroll.batch.submit
+Approve gold.purchase.approve
+Reverse chemical.movement.reverse
+Export payroll.report.export
+Administration users.manage , tax_rules.manage
+No person should normally create and finally approve the same high-value or sensitive transaction.
+Exceptions should require elevated authority and a logged reason.
+Authentication should support strong passwords, MFA for privileged/high-risk roles, server-side
+authorisation, rate limiting, secure password reset, inactivity timeout, device/session visibility and
+forced re-authentication for highly sensitive actions. OWASP ASVS is intended as a verification standard
+for application security controls and specifically includes authentication and session-management
+requirements. 
+A formal approval engine should be reusable across payroll, expenses, purchases, stock adjustments
+and gold transactions. Approval rules need department, transaction type, amount band, role, sequence,
+escalation and effective date.
+Example:
+16
+6
+===== PAGE 7 =====
+The SRS should require idempotency controls for externally initiated or repeated operations. A
+payment, stock receipt or repayment carrying the same external reference must not post twice.
+Payroll requires employee-period uniqueness: an employee should have at most one active final payroll
+result for a payroll period and payroll type. Corrections use an adjustment/re-run mechanism, not silent
+overwriting.
+The calculation service should treat every rule as versioned data:
+Rule Configuration
+PAYE effective dates, bands, rates, fixed amounts, taxable components
+NSSF effective dates, employee %, employer %, wage base
+VAT tax code, rate, applicability, effective dates
+Withholding category, residency, rate, effective dates
+Unit conversion from unit, to unit, factor
+Payroll allowance taxable/non-taxable classification
+Gold valuation valuation method and reference
+Chemical valuation FIFO/weighted-average policy
+Tanzania’s Ministry of Finance currently publishes the following PAYE structure for monthly individual
+employment income: up to TZS 270,000 nil; above TZS 270,000 to 520,000, 8% of the excess over TZS
+Authorised correction
+Draft
+Submitted
+Level1Approved
+ReturnedFinalApproved
+Posted
+Reversed
+7
+===== PAGE 8 =====
+270,000; above TZS 520,000 to 760,000, TZS 20,000 plus 20% of the excess over TZS 520,000; above TZS
+760,000 to 1,000,000, TZS 68,000 plus 25% of the excess; and above TZS 1,000,000, TZS 128,000 plus
+30% of the excess.  These figures should seed—but not become hard-wired into—the configuration
+database.
+The reporting layer should produce daily, weekly, monthly, annual and custom-period reports with
+department, transaction status and relevant entity filters. PDF, Excel and print output should use the
+same authorised query layer used by on-screen reports, so users cannot export records they cannot
+view.
+Management KPIs should distinguish:
+KPI Meaning
+Revenue Recognised sales/income in period
+Cash received Actual receipts
+Expense Recognised operating expenditure
+Cash paid Actual disbursement
+Receivables Amount owed to company
+Payables Amount company owes
+Payroll liability Approved unpaid payroll/statutory obligations
+Chemical inventory Physical quantity and valuation
+Gold inventory Verified physical quantity and valuation
+Operating result Revenue less recognised operating costs, subject to accounting policy
+Cash flow, inventory values and receivables must not be summed and presented as “profit”.
+Non-functional requirements should target at least 99.5% application availability initially, encrypted
+traffic, documented backup/recovery, audit retention, responsive performance for normal operational
+screens, database integrity constraints, accessibility-conscious UI, bilingual presentation and testable
+recovery procedures. The precise RPO/RTO should be approved during architecture design; a
+reasonable initial proposal is RPO ≤ 4 hours and RTO ≤ 8 hours for ordinary disaster recovery, with
+tighter targets if operations demand them.
+Because the PDPC regulates personal-data processing and transfer and states that data controllers/
+processors must register, the system should provide privacy notices, purpose/consent records where
+applicable, data-subject request handling, retention rules and controlled cross-border storage. 
+System Architecture and Technology Recommendation
+The recommended production architecture is a Laravel modular monolith + PostgreSQL + object
+storage + queue/cache service + reverse proxy.
+3
+7
+8
+===== PAGE 9 =====
+Shared services should include identity, authorisation, approval engine, notifications, audit trail,
+attachments, localisation, numbering/sequences, tax-rule engine, unit conversion, reporting and
+document generation.
+Laravel provides queue and notification abstractions suitable for contract-expiry alerts, approvals and
+asynchronous document processing.  PostgreSQL is preferred over MySQL for this system primarily
+because its concurrency-control model, explicit row locking and mature transaction-isolation support
+are particularly useful in finance and inventory workloads. PostgreSQL documents both serialisable
+isolation and row-level locking mechanisms such as SELECT ... FOR UPDATE . 
+Option Advantages Disadvantages Recommendation
+Laravel + Blade/
+Livewire-style UI
+Lower complexity,
+one team, fast
+delivery, strong
+server-side control
+Less SPA-like
+interactivity Best initial fit
+Laravel API +
+React
+Rich UX, reusable API,
+greater front-end
+flexibility
+More application layers,
+duplicated validation
+concerns, larger team
+Use if advanced
+interactive UX is essential
+Supabase-led
+architecture
+Managed Postgres,
+Auth, Storage and
+realtime integration
+Greater platform
+dependency; careful
+RBAC/data-boundary
+design required
+Good hosting/platform
+option, not necessary as
+core architecture
+Microservices Independent deployment/scaling Distributed transactions, observability, DevOps complexity Defer
+Modules
+Users:
+Web
+/
+Tablet
+/
+Mobile
+Browser
+Web
+Layer
+/
+TLS
+/
+Reverse
+Proxy
+Kazi
+Saba
+IMS
+Modular
+Application
+Management
+&
+HR
+Engineering
+Finance
+&
+Payroll
+Chemical
+Inventory
+Procurement
+Gold
+Dealing
+Shared
+Services
+PostgreSQL
+Encrypted
+Object
+Storage
+Redis
+/
+Queue
+Backup
+Repository
+17
+18
+9
+===== PAGE 10 =====
+Option Advantages Disadvantages Recommendation
+Traditional
+single-module
+monolith
+Simple Department boundaries degrade over time Avoid; use modular monolith
+Supabase’s documented platform combines PostgreSQL, Auth, Storage, Realtime and backup
+capabilities, including row-level-security integration for storage, so it is technically viable if the company
+accepts a managed-cloud dependency.  Where personal data would leave Tanzania, the
+organisation should obtain legal/privacy confirmation of applicable PDPC transfer requirements before
+selecting the region/provider. 
+A Tanzania-hosted or regionally appropriate VPS with self-managed PostgreSQL gives maximum
+infrastructure control but shifts patching, backups, monitoring and disaster recovery to KAZI SABA or its
+service provider. The hosting decision is currently unspecified.
+Application modules should communicate through internal services/events rather than directly
+manipulating one another’s tables. For example:
+The strongest architectural rule is that each fact has one owning module. Finance owns financial
+posting; Chemical owns chemical stock; Gold owns physical gold custody; PMU owns purchasing
+lifecycle; HR owns employee master data; Engineering owns operational output. Other modules
+reference those facts instead of copying them.
+Database Design and ERD
+Use UUID or sufficiently strong non-sequential application identifiers externally, while internal numeric
+keys may still be used where performance dictates. Monetary values should use fixed-precision
+decimal/numeric types rather than binary floating point. Quantities such as gold weight and chemical
+mass should also use exact numeric columns with precision appropriate to measurement equipment.
+A suggested schema catalogue is:
+19
+20
+Audit
+Finance
+Chemical Stock
+Goods Receipt
+PMU
+Audit
+Finance
+Chemical Stock
+Goods Receipt
+PMU
+Approved PO / delivery
+Verify quantity and batch
+Post authorised receipt
+Emit inventory receipt reference
+Match supplier invoice
+Record who/when/reference
+Record stock movement
+Record payable/payment lifecycle
+10
+===== PAGE 11 =====
+Domain Principal tables
+Identity users, roles, permissions, role_permissions, user_roles, sessions
+Organisation departments, positions, locations
+HR employees, casual_workers, employment_contracts, employee_transfers, leave_requests, attendance, employment_terminations
+Management daily_performance_reports, management_comments
+Engineering
+machines, elution_jobs, production_reports, safety_inspections, hazards,
+corrective_actions, maintenance_requests, maintenance_work_orders,
+machinery_reports
+Finance
+customers, parties, sales, sale_lines, expenses, debtor_accounts,
+debt_transactions, miner_advances, salary_advances, payroll_periods, payroll_runs,
+payroll_items, payroll_deductions, payroll_contributions
+Tax tax_types, tax_rules, tax_bands, tax_codes
+Chemical chemicals, chemical_batches, stock_locations, chemical_movements, chemical_balances/snapshots, sds_documents
+Procurement
+suppliers, requisitions, requisition_lines, approvals, rfqs, quotations,
+quotation_lines, purchase_orders, po_lines, goods_receipts, goods_receipt_lines,
+supplier_invoices
+Gold gold_transactions, gold_lots, gold_purchases, gold_sales, gold_transfers, gold_adjustments, gold_measurements, seller_kyc
+Shared attachments, audit_logs, approval_instances, approval_steps, comments, notifications, exchange_rates where needed, translations
+A consolidated conceptual ERD follows:
+The most important constraints should be enforced in the database as well as application logic.
+Examples include unique transaction references, positive quantities, controlled statuses, foreign keys,
+tax-rule date non-overlap, one final payroll per employee-period, invoice uniqueness per supplier where
+practical, and movement-type constraints.
+Stock should not rely solely on a cached quantity_on_hand . The authoritative quantity is derivable
+from the ledger, while snapshots/materialised summaries may improve performance. Posting a
+chemical issue or gold disposal should lock the relevant stock/lot rows or otherwise use an equivalent
+serialisation strategy so two simultaneous transactions cannot both consume the same available
+balance. PostgreSQL documents row locking and serialisable transaction isolation specifically for
+concurrency scenarios of this kind. 
+Recommended decimal policies are:
+employs
+has requests receives
+contains
+calculates
+has has
+submits used_for inspected serviced reported owns
+contains
+buys
+contains submits
+contains generates
+receives
+contains received_against
+contains
+has
+moves location creates
+transferred sold_from
+identifies
+creates acts
+uploaded_by
+DEPARTMENT
+EMPLOYEE
+EMPLOYMENT_CONTRACT SALARY_ADVANCE PAYROLL_ITEM
+PAYROLL_PERIOD
+PAYROLL_RUN
+PAYROLL_DEDUCTION PAYROLL_CONTRIBUTION
+DAILY_PERFORMANCE_RE
+PORT
+MACHINE
+ELUTION_JOB SAFETY_INSPECTION MAINTENANCE_WORK_OR DER MACHINERY_REPORT
+PARTY
+DEBTOR_ACCOUNT
+DEBT_TRANSACTION
+CUSTOMER
+SALE
+SALE_LINE
+SUPPLIER
+QUOTATION
+REQUISITION
+REQUISITION_LINE RFQ
+PURCHASE_ORDER
+PO_LINE GOODS_RECEIPT
+GOODS_RECEIPT_LINE
+CHEMICAL
+CHEMICAL_BATCH
+CHEMICAL_MOVEMENT
+STOCK_LOCATION GOLD_PURCHASE
+GOLD_LOT
+GOLD_TRANSFER GOLD_SALE
+SELLER_KYC
+USER
+AUDIT_LOG APPROVAL_STEP
+ATTACHMENT
+18
+11
+===== PAGE 12 =====
+Data Suggested precision
+TZS monetary amounts NUMERIC(20,2)
+Gold grams NUMERIC(20,4)  or precision matching certified scale
+Gold purity NUMERIC(8,5)
+Chemical quantity base unit NUMERIC(20,6)
+Tax/contribution percentages NUMERIC(9,6)
+Unit prices NUMERIC(20,6)
+The exact gold precision must match the company’s calibrated measuring instruments and regulatory
+practice.
+Every important transaction should capture created_by , created_at , submitted_by , 
+approved_by , approved_at , posting reference, source module and reversal linkage. The audit log
+should separately capture old/new values for controlled master-data changes.
+A reversal should use:
+Original transaction: +100
+Reversal transaction: -100
+Corrected transaction: +95
+Net authorised effect: +95
+rather than modifying the original +100  row to +95 .
+Financial, Calculation and Regulatory Specification
+Payroll should calculate:
+The taxable-income basis must follow applicable Tanzanian tax rules rather than simply equalling gross
+cash paid.
+For a configured PAYE table:
+The current Ministry of Finance publication describes monthly PAYE brackets of nil up to TZS 270,000,
+then progressive 8%, 20%, 25% and 30% bands.  Because the Finance Act is changed annually and
+the 2026 Act came into force on 1 July 2026, the calculation engine should require effective-dated tax
+versions and a documented annual tax-configuration review. 
+NSSF should be represented independently:
+GrossSalary =BasicSalary+TaxableAllowances+NonTaxableAllowances+Overtime+Bonus+OtherEarnings
+PAYE =f(TaxableEmploymentIncome, EffectiveDate, ResidentStatus, RuleVersion)
+3
+21
+EmployeeNSSF =PensionableWage×EmployeeRate
+12
+===== PAGE 13 =====
+NSSF states the combined contribution is 20% of monthly wage and describes permissible splits
+including 10/10 and 15/5, with the employee share not exceeding 10%. 
+Then:
+The UI must display employee deduction and employer contribution separately.
+Sales:
+Mainland Tanzania’s standard VAT rate is currently stated by the Ministry of Finance as 18%, and the
+registration threshold as TZS 200 million annual turnover.  Whether a particular KAZI SABA sale is
+standard-rated, zero-rated, exempt or subject to a special mining treatment must be determined
+transaction-by-transaction with tax advice rather than assumed from the company’s sector.
+The same official tax framework lists a general 30% corporation income tax rate, subject to exceptions. 
+ Corporate tax should not be calculated from dashboard revenue alone; taxable profit requires
+accounting and tax adjustments outside a simplistic revenue-minus-cash-expense formula.
+Chemical stock:
+Chemical sale:
+A batch should carry expiry date, SDS version and hazard information where applicable. The GCLA
+regulatory framework covers storage and dealing, while its CCMP supports chemical registration,
+certificates, permits and returns. 
+Gold:
+Gold from an Elution Plant estimate contributes zero to physical Gold Dealing stock until a verified
+custody receipt occurs.
+Where purity is needed for analytical reporting:
+EmployerNSSF =PensionableWage×EmployerRate
+22
+NetSalary =GrossCashEarnings−PAYE−EmployeeNSSF −SalaryAdvanceRecovery−OtherAuthorisedDeductions
+EmployerPayrollCost=GrossSalary+EmployerNSSF +OtherEmployerCosts
+GrossLine=Quantity×UnitPrice
+NetBeforeTax=GrossLine−Discount
+Tax=TaxableBase×ApplicableTaxRate
+InvoiceTotal=NetBeforeTax+Tax
+4
+5
+Q =closing Q +opening Q −receipts Q −issues Q +sales Q adjustments
+Revenue=QuantitySold×UnitSellingPrice
+13
+GoldClosing =GoldOpening+VerifiedPurchases+VerifiedReceipts−Sales−TransfersOut−ApprovedLosses+TransfersIn+ApprovedGains
+13
+===== PAGE 14 =====
+but both gross physical weight and purity should remain stored. Fine-gold equivalent must not
+replace the legally required physical transaction record.
+Mining legislation requires dealers to keep full and accurate transaction records and submit them to the
+Commission monthly.  The trading regulations require a mineral register and timely entry after
+receipts, dispatches and disposals.  These requirements justify immutable transaction sequencing,
+time stamps and monthly regulatory reports.
+Gold KYC should include, according to risk and legal advice, seller legal name, identity type/number,
+contact, address, beneficial owner where a legal entity is involved, source/licence reference, transaction
+purpose, payment method, bank/mobile reference and supporting documents. FIU guidance for
+dealers in precious metals and stones requires customer identification and, for legal persons,
+understanding ownership/control and beneficial owners. 
+Tanzania’s AML legislation includes dealing in gold bullion within “cash dealer”, and the FIU identifies
+dealers in precious metals/stones among reporting persons.  The system should therefore include
+configurable risk flags, KYC completeness, sanctions/PEP review status where law/policy requires it,
+suspicious-activity workflow and restricted access to AML cases. The 2026 amendment framework
+includes a USD 15,000-equivalent cash threshold in provisions dealing with precious-metals/stones
+reporting; because exact applicability can depend on transaction type and subsequent subsidiary rules,
+this should be confirmed by KAZI SABA’s AML adviser before production configuration. 
+For personal data, the Personal Data Protection Act applies to collection, processing, use, storage,
+disclosure and transfer, and the PDPC states organisations processing data must register. 
+Recommended system controls therefore include data classification, least privilege, encrypted backups,
+access logging, controlled exports, document expiry, retention schedules, privacy request tracking and
+cross-border-transfer configuration.
+For occupational safety, OSHA states that its operations are governed by the Occupational Health and
+Safety Act and associated regulations, and describes its mandate as protecting workers from
+occupational hazards and enforcing the Act.  Engineering Safety Reports should therefore maintain
+hazards, severity, corrective action, responsible person, due date, close-out evidence and inspection
+history.
+A compliance matrix is:
+Area System requirement Status
+PAYE Effective-dated progressive calculation and TRA reporting support Mandatory where payroll tax applies
+NSSF Employee/employer contribution separation and remittance reporting Mandatory where NSSF applies
+VAT Tax codes, invoice tax treatment and threshold/status configuration Conditional on taxable supplies/ registration
+Corporate
+income tax
+Accounting/export data to support tax
+computation
+Mandatory tax obligation,
+calculation typically outside payroll
+FineGoldEquivalent=GrossWeight×PurityFraction
+8
+9
+23
+24
+25
+7
+26
+14
+===== PAGE 15 =====
+Area System requirement Status
+PDPA Controller/processor governance, privacy and security Mandatory where personal data is processed
+OSHA Inspection/hazard/corrective-action records Mandatory workplace compliance subject to activity
+Mining dealer
+records
+Transaction register and monthly
+reporting
+Mandatory where operating under
+dealer licence
+AML/CFT KYC, transaction monitoring/reporting controls Mandatory according to reporting- person obligations
+Chemical
+control
+Registration/permit/reference and safe
+stock records
+Mandatory where regulated
+chemicals are handled
+Financial feasibility and ROI model
+Because company transaction volumes, payroll headcount, current administrative costs and loss/error
+rates were not supplied, it would be misleading to assert a company-specific ROI. A decision model
+should therefore be used.
+Indicative first-release cost envelope:
+Cost component Planning range
+Discovery, BRD/SRS validation TZS 15m–30m
+UX, architecture and database design TZS 20m–35m
+Core platform/RBAC/audit TZS 30m–50m
+Six departmental modules TZS 90m–170m
+Reports, bilingualisation and exports TZS 20m–35m
+QA, security, UAT and migration TZS 25m–50m
+Deployment, training and initial support TZS 20m–50m
+Indicative total TZS 220m–420m
+These are planning assumptions intended for budgeting and vendor comparison, not quotations.
+Annual operating expenditure should budget for hosting, backup storage, security monitoring, domain/
+TLS, messaging, support, patching and periodic statutory configuration. A reasonable planning band is 
+10–20% of implementation cost per year, depending heavily on whether support is internal or
+outsourced.
+ROI should be evaluated using:
+AnnualBenefit=LabourSavings+ErrorReduction+LossPrevention+FasterCollections+AvoidedComplianceCost
+15
+===== PAGE 16 =====
+Instead of inventing KAZI SABA’s financial data, management should populate this table:
+Input Conservative Expected Optimistic
+Current annual admin/payroll/
+procurement labour cost Company data Company data Company data
+Expected administrative time reduction 10% 20% 30%
+Current annual reconciliation/error losses Company data Company data Company data
+Preventable portion 15% 35% 55%
+Annual overdue receivables Company data Company data Company data
+Collection improvement 2% 5% 10%
+Implementation cost high-range estimate midpoint low-range estimate
+This produces a defensible ROI instead of a fabricated profit claim.
+UI/UX and Bilingual Navigation Specification
+The interface should use the same database values regardless of selected language. Only labels,
+navigation, validation messages, status descriptions, notifications and report headings change.
+Suggested primary navigation:
+English Kiswahili
+Dashboard Dashibodi
+Management Utawala
+Human Resources Rasilimali Watu
+Employees Wafanyakazi
+Casual Workers Vibarua
+Past Employees Wafanyakazi wa Zamani
+Daily Performance Taarifa Fupi ya Utendaji
+Engineering Uhandisi
+Elution Plant Kitengo cha Elution
+ROI =3yr 
+InitialCost+3×AnnualOperatingCost
+3×AnnualBenefit−InitialCost−3×AnnualOperatingCost
+PaybackMonths= ×
+AnnualNetBenefit
+InitialCost
+12
+16
+===== PAGE 17 =====
+English Kiswahili
+Production Reports Taarifa za Uzalishaji
+Safety Reports Taarifa za Usalama
+Maintenance Ukarabati
+Machinery Mitambo
+Finance Fedha
+Miner Advances Udhamini kwa Wachimbaji
+Salary Advances Mshahara wa Mkopo
+Payroll Mishahara
+Sales Mauzo
+Office Expenses Matumizi ya Ofisi
+Debt Collection Makusanyo ya Madeni
+Chemicals Kemikali
+Chemical Stock Stoo ya Kemikali
+Procurement Ununuzi na Ugavi
+Gold Dealing Biashara ya Dhahabu
+Reports Ripoti
+Approvals Idhini
+Audit Trail Historia ya Ukaguzi
+Settings Mipangilio
+“Salary Advance” should receive final Kiswahili terminology approval from company users because
+literal translations can be context-sensitive; the master prompt’s examples should be treated as
+preferred starting terminology. fileciteturn0file0
+A management dashboard wireframe:
+┌────────────────────────────────────────────────────────────────────┐
+│ KAZI SABA IMS       Search...        EN | SW       User ▼         │
+├───────────────┬────────────────────────────────────────────────────┤
+│ Dashboard     │  MANAGEMENT OVERVIEW                              │
+│ Management    │                                                    │
+│ Engineering   │  Revenue      Expenses      Receivables           │
+│ Finance       │  [ KPI ]      [ KPI ]       [ KPI ]               │
+│ Chemicals     │                                                    │
+│ Procurement   │  Gold Stock   Chemical Stock    Payroll Due       │
+│ Gold Dealing  │  [ KPI ]      [ KPI ]           [ KPI ]           │
+│ Reports       │                                                    │
+17
+===== PAGE 18 =====
+│ Approvals     │  Pending Approvals     Daily Performance          │
+│ Audit         │  ┌───────────────┐      ┌──────────────────────┐  │
+│               │  │ 8 Finance     │      │ Engineering ✓       │  │
+│               │  │ 3 Procurement │      │ Finance Pending     │  │
+│               │  │ 2 Gold        │      │ Chemicals ✓         │  │
+│               │  └───────────────┘      └──────────────────────┘  │
+└───────────────┴────────────────────────────────────────────────────┘
+Finance should show Posted / Pending / Reversed statuses clearly and visually distinguish unposted
+calculations from final amounts.
+Chemical stock screens should show:
+Chemical | Batch | Location | Available | Reserved | Expiry | Reorder
+----------------------------------------------------------------------
+NaCN     | B1042 | Store A  | 250.000kg | 25kg     | ...    | Warning
+A user requesting an issue should see the available quantity before submission, but only authorised
+posting affects stock.
+Gold purchase screens should use a staged form rather than one crowded page:
+Seller/KYC → Weight & Purity → Pricing → Payment → Documents → Approval
+A permanent badge should state whether the transaction is Draft, Verified, Approved, Paid, Received
+into Gold Stock or Reversed.
+On mobile, tables should collapse into cards with the most critical fields first. Gold, stock and approval
+actions should not depend on hover behaviour.
+Language preference should be stored against the user profile and optionally in session/local
+preference. Translation keys—not database field names—are localised. Currency, quantities and stored
+values remain unchanged.
+Every bilingual report should either: produce English, Kiswahili or dual-language headings according to
+selected report language; retain legal names/identifiers unchanged; and use a reviewed terminology
+glossary to prevent different modules translating the same business term differently.
+Development, Deployment Roadmap, Assumptions and
+References
+A phased implementation is preferable because Finance, Chemical and Gold contain substantially
+higher integrity risk than ordinary records management.
+18
+===== PAGE 19 =====
+The dates above are an illustrative schedule beginning in January 2027 because no requested start date
+is specified; actual dates should be re-baselined at project initiation.
+The recommended completion criteria by phase are:
+Phase Completion criterion
+Requirements BRD/SRS signed by authorised stakeholders; unresolved critical items closed or explicitly deferred
+Architecture Module boundaries, hosting, security, DB model and backup strategy approved
+Identity RBAC, MFA policy, audit and approval framework tested
+HR/
+Management Employee/casual/past-worker lifecycle and daily reporting accepted
+Engineering Machines, elution, maintenance, safety and production cross-linked
+Finance Payroll statutory test cases pass; ledgers reconcile; reversals and approvals verified
+Chemical Stock ledger balances to test physical counts; unauthorised negative stock impossible
+Procurement Requisition–RFQ–PO–GRN–invoice workflow reconciles end to end
+Gold KYC, custody, weight/purity, stock and regulatory register pass compliance review
+Reporting/i18n Core reports reconcile to ledgers in EN and SW
+Security Vulnerability remediation and privilege tests completed
+UAT Named business owners sign departmental acceptance
+Deployment Production backup/restore tested; users trained; support ownership transferred
+The key implementation risks are statutory tax-rule changes, incomplete legacy data, unclear gold/
+chemical licensing scope, inadequate segregation of duties, inconsistent physical stock, pressure to
+permit administrators to edit posted transactions, poor Kiswahili terminology governance, and the
+temptation to build every desired feature before validating core controls.
+Feasibility is high from a technical perspective. None of the stated modules requires unusual
+technology; the main difficulty is institutional governance and transaction integrity rather than software
+feasibility. The programme becomes materially riskier if gold, chemical or payroll processes are digitised
+without first reconciling existing physical and financial records.
+Feb 2027
+Mar 2027
+Apr 2027
+May 2027
+Jun 2027
+Jul 2027
+Aug 2027
+Sep 2027
+Oct 2027
+Nov 2027
+Dec 2027
+Jan 2028
+Feb 2028
+Mar 2028
+Discovery and approval
+Architecture and DB design
+Identity RBAC audit
+Management and HR
+Engineering
+Finance and Payroll
+Chemicals
+Procurement
+Gold Dealing
+Reporting and bilingual UX
+Security and performance
+UAT and migration
+Deployment and training
+Foundation
+Business Modules
+Integration
+KAZI SABA IMS Indicative Programme
+19
+===== PAGE 20 =====
+Assumptions for stakeholder review are: Tanzania Mainland is the principal regulatory jurisdiction;
+Finance is a sixth independent system department; there is no confirmed public-procurement-law
+status; no hosting provider has been chosen; no fixed implementation budget was provided; no existing
+ERP/accounting integration is confirmed; no employee count or transaction volume was provided; there
+is at least intermittent Internet connectivity at operating sites; TZS is the base accounting currency;
+English and Kiswahili are mandatory; KAZI SABA intends to operate lawful licensed gold/chemical
+activities; and statutory interpretation will be reviewed by qualified Tanzanian legal/tax professionals
+before go-live.
+The project should establish five governance owners before development: an Executive Sponsor, 
+Product Owner, Finance/Payroll Rule Owner, Compliance/Privacy Owner, and Data Migration
+Owner. Finance, gold and chemical modules should additionally have designated reconciliation owners.
+The following items require formal decisions before implementation: meaning of HR “From”; actual
+department heads; approval thresholds; fiscal year; payroll periods; applicable employee pension
+arrangements; precise taxable/non-taxable allowances; VAT status; gold licence category and reporting
+format; AML compliance officer responsibilities; chemical permits and precursor-chemical status; stock
+locations; gold weighing/purity procedures; inventory valuation policy; document retention schedule;
+hosting jurisdiction; expected disaster-recovery targets; external system integrations; biometric/
+attendance requirements; mobile/offline requirements; and whether management requires formal
+general-ledger accounting or only operational finance in IMS.
+Authoritative research sources used for this blueprint include the KAZI SABA master prompt, which
+defines the required departmental and functional scope. fileciteturn0file0 Current Tanzanian
+legal and regulatory sources include the Office of the Attorney General’s Finance Act 2026, which
+commenced on 1 July 2026, and the current Mining Act catalogue.  The Ministry of Finance’s
+Medium Term Revenue Strategy supplies the referenced PAYE, corporation-tax and VAT structures. 
+NSSF publishes the current contribution framework used in the payroll design.  The Personal Data
+Protection Commission provides the current PDPA and controller/processor compliance context. 
+OSHA provides the occupational-safety statutory framework. 
+For mineral trading, the Mining Commission and OAG sources establish dealer-licence and
+recordkeeping requirements, while the Mining (Minerals and Mineral Concentrates Trading) Regulations
+specify mineral-register controls.  The Financial Intelligence Unit and OAG sources establish the
+AML/CFT treatment of gold/precious-metal dealers and customer-due-diligence expectations.  GCLA
+and OAG sources establish the legal framework for regulated chemicals and the CCMP registration/
+permit mechanism.  The Employment and Labour Relations Act is the principal employment-law
+baseline used for HR system assumptions. 
+For the technical recommendations, PostgreSQL’s primary documentation supports the proposed
+locking and transaction-isolation strategy, Laravel’s official documentation supports queues and
+notifications, Supabase’s documentation supports the alternative managed Postgres/Auth/Storage
+option, and OWASP ASVS provides the security-verification baseline. 
+Installation | Laravel 13.x - The clean stack for Artisans and agents
+https://laravel.com/framework/docs?utm_source=chatgpt.com
+OAG MIS | The Finance Act, 2026.
+https://oagmis.oag.go.tz/portal/acts/337?utm_source=chatgpt.com
+27
+28
+22
+7
+29
+30
+31
+11
+12
+32
+1
+2 21 27
+20
+===== PAGE 21 =====
+https://www.mof.go.tz/uploads/documents/en-1779189357-MEDIUM%20TERM%20REVENUE%20STRATEGY%20202526%20-%20202728%20%281%29.pdf
+NSSF | Rate of Contributions
+https://www.nssf.go.tz/pages/rate-of-contributions?utm_source=chatgpt.com
+About Us - PDPC Tanzania
+https://pdpc.go.tz/about-us/?utm_source=chatgpt.com
+CHAPTER 123
+https://www.tumemadini.go.tz/media/uploads/publications/2026/03/06/The_Mining_Act_Cap._123_R.E_2023.pdf?utm_source=chatgpt.com
+Mining (Minerals and Mineral Concentrates Trading) Regulations
+https://www.tumemadini.go.tz/media/uploads/regulations/2025/01/14/The-Mining-Minerals-2018-GN-02-1.pdf?utm_source=chatgpt.com
+CHAPTER 423
+https://oagmis.oag.go.tz/portal/acts/revised/523/download?utm_source=chatgpt.com
+CHAPTER 182
+https://oagmis.oag.go.tz/portal/acts/revised/286/download?utm_source=chatgpt.com
+OAG MIS | The Employment and Labour Relations Act, 2004
+https://oagmis.oag.go.tz/portal/acts/231?utm_source=chatgpt.com
+TUME YA MADINI - Official Website
+https://www.tumemadini.go.tz/pages/licenseservice/?utm_source=chatgpt.com
+OWASP Application Security Verification Standard (ASVS) | OWASP Foundation
+https://owasp.org/projects/asvs?tab=get-involved&utm_source=chatgpt.com
+Notifications | Laravel 12.x - The clean stack for Artisans and agents
+https://laravel.com/framework/docs/12.x/notifications?utm_source=chatgpt.com
+PostgreSQL: Documentation: 19: 13.2. Transaction Isolation
+https://www.postgresql.org/docs/current/transaction-iso.html?utm_source=chatgpt.com
+Auth | Supabase Docs
+https://supabase.com/docs/guides/auth?utm_source=chatgpt.com
+PDPC Tanzania — Your Privacy is Our Commitment
+https://pdpc.go.tz/?utm_source=chatgpt.com
+United Republic of Tanzania
+https://fiu.go.tz/uploads/documents/en-1712238019-GuidetoDNFBPs%202023.pdf?utm_source=chatgpt.com
+No. 1  The Written Laws (Miscellaneous Amendments) Act,  2026
+https://oagmis.oag.go.tz/portal/bills/
+eyJpdiI6IlNhQzVwT0VzQm9JanlTR2RmRW9OYVE9PSIsInZhbHVlIjoiOE1WamxwNUc5b3QrRjlQUGRtWGV4QT09IiwibWFjIjoiYzdhOTkyYmY1MWMwZjI5NTEyYTJhYTJkZjdhNDMyN2I5NTNiOGYwOTM5NmU2M2VhMTVmYjY3NDkxYmRiMzFmNiIsInRhZyI6IiJ9/
+download?utm_source=chatgpt.com
+osha.go.tz
+https://www.osha.go.tz/laws-and-regulations?language=eng&utm_source=chatgpt.com
+3 4 5 28
+6 22
+7
+8 15
+9
+10 24 31
+11 13
+12
+14 30
+16
+17
+18 32
+19
+20
+23
+25
+26 29
+21

@@ -1,0 +1,146 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState, useState } from "react";
+import { createTransferAction } from "@/app/(app)/gold/actions";
+import { initialGoldState, type GoldActionState } from "@/lib/gold/form-state";
+import { formatGrams } from "@/lib/gold/format";
+import { toDateInput, todayUtc } from "@/lib/hr/format";
+import type { Dictionary } from "@/i18n";
+import { Field, Input, Select, Textarea } from "@/components/ui/field";
+import { ActionErrorToast } from "@/components/ui/flash-toast";
+import { SubmitButton } from "@/components/auth/submit-button";
+import { buttonClasses } from "@/components/ui/button";
+
+type VaultOption = { id: string; label: string; available: number };
+
+function parseAmount(value: string): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+export function TransferForm({
+  t,
+  vaults,
+  localeKey,
+}: {
+  t: Dictionary;
+  vaults: VaultOption[];
+  localeKey: string;
+}) {
+  const tr = t.gold.transfers;
+  const [state, formAction] = useActionState<GoldActionState, FormData>(
+    createTransferAction,
+    initialGoldState,
+  );
+  const errors = state.fieldErrors ?? {};
+  const [fromId, setFromId] = useState("");
+  const [gross, setGross] = useState("");
+  const [purity, setPurity] = useState("");
+  const selected = vaults.find((vault) => vault.id === fromId);
+
+  const fine = parseAmount(gross) * (parseAmount(purity) / 100);
+
+  return (
+    <form action={formAction} className="space-y-5" noValidate>
+      {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
+
+      <section className="card">
+        <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
+          <Field label={tr.date} htmlFor="transferDate" required error={errors.transferDate?.[0]}>
+            <Input
+              id="transferDate"
+              name="transferDate"
+              type="date"
+              defaultValue={toDateInput(todayUtc())}
+              invalid={Boolean(errors.transferDate)}
+              required
+            />
+          </Field>
+          <div className="hidden sm:block" />
+          <Field
+            label={tr.from}
+            htmlFor="fromLocationId"
+            required
+            error={errors.fromLocationId?.[0]}
+            hint={selected ? `${tr.availableAtSource}: ${formatGrams(selected.available, localeKey)} g` : undefined}
+          >
+            <Select
+              id="fromLocationId"
+              name="fromLocationId"
+              value={fromId}
+              onChange={(event) => setFromId(event.target.value)}
+              invalid={Boolean(errors.fromLocationId)}
+              required
+            >
+              <option value="">{t.management.fields.selectOption}</option>
+              {vaults.map((vault) => (
+                <option key={vault.id} value={vault.id}>
+                  {vault.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label={tr.to} htmlFor="toLocationId" required error={errors.toLocationId?.[0]}>
+            <Select id="toLocationId" name="toLocationId" defaultValue="" invalid={Boolean(errors.toLocationId)} required>
+              <option value="">{t.management.fields.selectOption}</option>
+              {vaults.map((vault) => (
+                <option key={vault.id} value={vault.id}>
+                  {vault.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label={tr.grossWeight} htmlFor="grossWeight" required error={errors.grossWeight?.[0]}>
+            <Input
+              id="grossWeight"
+              name="grossWeight"
+              type="number"
+              step="0.0001"
+              min="0"
+              inputMode="decimal"
+              value={gross}
+              onChange={(event) => setGross(event.target.value)}
+              invalid={Boolean(errors.grossWeight)}
+              required
+            />
+          </Field>
+          <Field label={tr.purity} htmlFor="purity" required error={errors.purity?.[0]}>
+            <Input
+              id="purity"
+              name="purity"
+              type="number"
+              step="0.01"
+              min="1"
+              max="100"
+              inputMode="decimal"
+              value={purity}
+              onChange={(event) => setPurity(event.target.value)}
+              invalid={Boolean(errors.purity)}
+              required
+            />
+          </Field>
+          <Field label={tr.notes} htmlFor="transferNotes" error={errors.notes?.[0]} className="sm:col-span-2">
+            <Textarea id="transferNotes" name="notes" rows={2} maxLength={600} />
+          </Field>
+        </div>
+      </section>
+
+      <section className="card">
+        <dl className="p-5 sm:p-6">
+          <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">{tr.fineWeight}</dt>
+          <dd className="mt-0.5 text-[15px] font-bold tabular-nums text-navy">{formatGrams(fine, localeKey)}</dd>
+        </dl>
+      </section>
+
+      <div className="flex flex-col-reverse items-stretch justify-end gap-2 sm:flex-row sm:items-center">
+        <Link href="/gold/transfers" className={buttonClasses({ variant: "secondary" })}>
+          {t.common.cancel}
+        </Link>
+        <div className="sm:w-60">
+          <SubmitButton pendingLabel={t.common.loading}>{tr.new}</SubmitButton>
+        </div>
+      </div>
+    </form>
+  );
+}

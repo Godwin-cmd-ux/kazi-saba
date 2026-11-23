@@ -1,0 +1,1840 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+}
+
+enum Locale {
+  EN
+  SW
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum EmploymentCategory {
+  PERMANENT
+  FIXED_TERM
+  PROBATION
+}
+
+enum EmployeeEventType {
+  JOINED
+  TRANSFERRED
+  PROMOTED
+  CONTRACT_STARTED
+  CONTRACT_RENEWED
+  ARCHIVED
+}
+
+enum ContractStatus {
+  ACTIVE
+  RENEWED
+  TERMINATED
+}
+
+enum CasualWorkerStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum PerformanceStatus {
+  DRAFT
+  SUBMITTED
+  REVIEWED
+  APPROVED
+  RETURNED
+}
+
+enum LeaveType {
+  ANNUAL
+  SICK
+  MATERNITY
+  PATERNITY
+  COMPASSIONATE
+  UNPAID
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model Department {
+  id                 String                   @id @default(cuid())
+  code               String                   @unique
+  name               String
+  nameSw             String
+  description        String?
+  sortOrder          Int                      @default(0)
+  users              User[]
+  positions          Position[]
+  locations          Location[]
+  employees          Employee[]
+  casualWorkers      CasualWorker[]
+  casualAssignments  CasualAssignment[]
+  performanceReports DailyPerformanceReport[]
+  financeExpenses    Expense[]
+  requisitions       Requisition[]
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+}
+
+model Position {
+  id           String      @id @default(cuid())
+  title        String
+  titleSw      String?
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id])
+  users        User[]
+  employees    Employee[]
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([departmentId])
+}
+
+model Location {
+  id                   String                @id @default(cuid())
+  code                 String                @unique
+  name                 String
+  departmentId         String?
+  department           Department?           @relation(fields: [departmentId], references: [id])
+  chemicalDefaults     Chemical[]            @relation("ChemicalDefaultLocation")
+  chemicalBatches      ChemicalBatch[]       @relation("ChemicalBatchLocation")
+  chemicalReceiptLines ChemicalReceiptLine[] @relation("ChemicalReceiptLineLocation")
+  goldLots             GoldLot[]             @relation("GoldLotLocation")
+  goldPurchaseCustody  GoldPurchase[]        @relation("GoldPurchaseCustody")
+  goldSales            GoldSale[]            @relation("GoldSaleLocation")
+  goldTransfersFrom    GoldTransfer[]        @relation("GoldTransferSource")
+  goldTransfersTo      GoldTransfer[]        @relation("GoldTransferDestination")
+  goldMovements        GoldMovement[]        @relation("GoldMovementLocation")
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+}
+
+model User {
+  id                         String                   @id @default(cuid())
+  email                      String                   @unique
+  passwordHash               String
+  fullName                   String
+  phone                      String?
+  employeeNumber             String?                  @unique
+  status                     UserStatus               @default(ACTIVE)
+  locale                     Locale                   @default(EN)
+  departmentId               String?
+  department                 Department?              @relation(fields: [departmentId], references: [id])
+  positionId                 String?
+  position                   Position?                @relation(fields: [positionId], references: [id])
+  lastLoginAt                DateTime?
+  emailVerifiedAt            DateTime?
+  createdAt                  DateTime                 @default(now())
+  updatedAt                  DateTime                 @updatedAt
+  roles                      UserRole[]
+  sessions                   Session[]
+  notifications              Notification[]
+  auditLogs                  AuditLog[]               @relation("AuditActor")
+  employeesCreated           Employee[]               @relation("HrEmployeeCreator")
+  performanceSubmitted       DailyPerformanceReport[] @relation("PerformanceSubmitter")
+  performanceReviewed        DailyPerformanceReport[] @relation("PerformanceReviewer")
+  leaveRequested             LeaveRequest[]           @relation("LeaveRequester")
+  leaveDecided               LeaveRequest[]           @relation("LeaveDecider")
+  hrDocuments                HrDocument[]             @relation("HrDocumentUploader")
+  machinesCreated            Machine[]                @relation("MachineCreator")
+  elutionCreated             ElutionJob[]             @relation("ElutionCreator")
+  elutionVerified            ElutionJob[]             @relation("ElutionVerifier")
+  productionReported         ProductionReport[]       @relation("ProductionCreator")
+  safetyCreated              SafetyInspection[]       @relation("SafetyCreator")
+  safetyClosed               SafetyInspection[]       @relation("SafetyCloser")
+  maintenanceRequested       MaintenanceWorkOrder[]   @relation("MaintenanceRequester")
+  maintenanceApproved        MaintenanceWorkOrder[]   @relation("MaintenanceApprover")
+  chemicalsCreated           Chemical[]               @relation("ChemicalCreator")
+  chemicalReceipts           ChemicalReceipt[]        @relation("ChemicalReceiptCreator")
+  chemicalReceiptsPosted     ChemicalReceipt[]        @relation("ChemicalReceiptPoster")
+  chemicalIssues             ChemicalIssue[]          @relation("ChemicalIssueRequester")
+  chemicalIssuesDecided      ChemicalIssue[]          @relation("ChemicalIssueDecider")
+  chemicalSales              ChemicalSale[]           @relation("ChemicalSaleCreator")
+  chemicalAdjustments        ChemicalAdjustment[]     @relation("ChemicalAdjustmentRequester")
+  chemicalAdjustmentsDecided ChemicalAdjustment[]     @relation("ChemicalAdjustmentDecider")
+  chemicalMovements          ChemicalMovement[]       @relation("ChemicalMovementCreator")
+  financeCustomers           Customer[]               @relation("FinanceCustomerCreator")
+  financeSalesCreated        FinanceSale[]            @relation("FinanceSaleCreator")
+  financeSalesApproved       FinanceSale[]            @relation("FinanceSaleApprover")
+  salePaymentsReceived       SalePayment[]            @relation("SalePaymentReceiver")
+  expensesCreated            Expense[]                @relation("ExpenseCreator")
+  expensesApproved           Expense[]                @relation("ExpenseApprover")
+  expensesPaid               Expense[]                @relation("ExpensePayer")
+  debtorAccounts             DebtorAccount[]          @relation("DebtorAccountCreator")
+  debtTransactions           DebtTransaction[]        @relation("DebtTransactionCreator")
+  debtTransactionsDecided    DebtTransaction[]        @relation("DebtTransactionDecider")
+  salaryAdvances             SalaryAdvance[]          @relation("SalaryAdvanceCreator")
+  salaryAdvancesDecided      SalaryAdvance[]          @relation("SalaryAdvanceDecider")
+  salaryAdvancesPaid         SalaryAdvance[]          @relation("SalaryAdvancePayer")
+  payrollRuns                PayrollRun[]             @relation("PayrollRunCreator")
+  payrollRunsApproved        PayrollRun[]             @relation("PayrollRunApprover")
+  payrollRunsPosted          PayrollRun[]             @relation("PayrollRunPoster")
+  financeLedgerEntries       FinanceLedgerEntry[]     @relation("FinanceLedgerCreator")
+  suppliersCreated           Supplier[]               @relation("SupplierCreator")
+  requisitionsCreated        Requisition[]            @relation("RequisitionCreator")
+  requisitionsDecided        Requisition[]            @relation("RequisitionApprover")
+  rfqsCreated                Rfq[]                    @relation("RfqCreator")
+  purchaseOrdersCreated      PurchaseOrder[]          @relation("PurchaseOrderCreator")
+  purchaseOrdersApproved     PurchaseOrder[]          @relation("PurchaseOrderApprover")
+  goodsReceiptsCreated       GoodsReceipt[]           @relation("GoodsReceiptCreator")
+  goodsReceiptsInspected     GoodsReceipt[]           @relation("GoodsReceiptInspector")
+  supplierInvoicesSubmitted  SupplierInvoice[]        @relation("SupplierInvoiceSubmitter")
+  supplierInvoicesApproved   SupplierInvoice[]        @relation("SupplierInvoiceApprover")
+  supplierInvoicesPaid       SupplierInvoice[]        @relation("SupplierInvoicePayer")
+  goldKycsCreated            SellerKyc[]              @relation("GoldKycCreator")
+  goldKycsReviewed           SellerKyc[]              @relation("GoldKycReviewer")
+  goldPurchasesCreated       GoldPurchase[]           @relation("GoldPurchaseCreator")
+  goldPurchasesApproved      GoldPurchase[]           @relation("GoldPurchaseApprover")
+  goldPurchasesReceived      GoldPurchase[]           @relation("GoldPurchaseReceiver")
+  goldSalesCreated           GoldSale[]               @relation("GoldSaleCreator")
+  goldSalesApproved          GoldSale[]               @relation("GoldSaleApprover")
+  goldTransfersCreated       GoldTransfer[]           @relation("GoldTransferCreator")
+  goldTransfersReceived      GoldTransfer[]           @relation("GoldTransferReceiver")
+  goldMovements              GoldMovement[]           @relation("GoldMovementCreator")
+  backupsTriggered           BackupRecord[]           @relation("BackupTrigger")
+
+  @@index([departmentId])
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  key         String           @unique
+  name        String
+  nameSw      String
+  description String?
+  isSystem    Boolean          @default(true)
+  users       UserRole[]
+  permissions RolePermission[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model Permission {
+  id     String           @id @default(cuid())
+  key    String           @unique
+  module String
+  action String
+  label  String
+  roles  RolePermission[]
+}
+
+model UserRole {
+  userId     String
+  roleId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  assignedAt DateTime @default(now())
+
+  @@id([userId, roleId])
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model Session {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent String?
+  ipAddress String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorId     String?
+  actor       User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  actorEmail  String
+  action      String
+  module      String
+  entityType  String?
+  entityId    String?
+  description String
+  oldValue    Json?
+  newValue    Json?
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+
+  @@index([module, createdAt])
+  @@index([actorId, createdAt])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  title     String
+  body      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+}
+
+model Employee {
+  id             String               @id @default(cuid())
+  seq            Int                  @unique @default(autoincrement())
+  fullName       String
+  phone          String
+  email          String?
+  dateOfBirth    DateTime?            @db.Date
+  nidaNumber     String?
+  fromField      String?
+  relativeName   String?
+  relativePhone  String?
+  departmentId   String
+  department     Department           @relation(fields: [departmentId], references: [id])
+  positionId     String?
+  position       Position?            @relation(fields: [positionId], references: [id])
+  supervisorId   String?
+  supervisor     Employee?            @relation("EmployeeSupervisor", fields: [supervisorId], references: [id], onDelete: SetNull)
+  directReports  Employee[]           @relation("EmployeeSupervisor")
+  category       EmploymentCategory   @default(PERMANENT)
+  salaryGrade    String?
+  basicSalaryTzs Decimal?             @db.Decimal(20, 2)
+  bankName       String?
+  bankAccount    String?
+  status         EmployeeStatus       @default(ACTIVE)
+  hiredAt        DateTime             @db.Date
+  archivedAt     DateTime?
+  archiveReason  String?
+  notes          String?
+  createdById    String?
+  createdBy      User?                @relation("HrEmployeeCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  contracts      EmploymentContract[]
+  events         EmploymentEvent[]
+  documents      HrDocument[]
+  leaveRequests  LeaveRequest[]
+  salaryAdvances SalaryAdvance[]
+  payrollItems   PayrollItem[]
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@index([departmentId])
+  @@index([status])
+  @@index([fullName])
+}
+
+model EmploymentContract {
+  id         String         @id @default(cuid())
+  seq        Int            @unique @default(autoincrement())
+  employeeId String
+  employee   Employee       @relation(fields: [employeeId], references: [id])
+  version    Int            @default(1)
+  startDate  DateTime       @db.Date
+  endDate    DateTime?      @db.Date
+  status     ContractStatus @default(ACTIVE)
+  notes      String?
+  documents  HrDocument[]
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@index([employeeId])
+  @@index([endDate])
+  @@index([status])
+}
+
+model EmploymentEvent {
+  id            String            @id @default(cuid())
+  employeeId    String
+  employee      Employee          @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  type          EmployeeEventType
+  summary       String
+  effectiveDate DateTime          @db.Date
+  createdAt     DateTime          @default(now())
+
+  @@index([employeeId, effectiveDate])
+}
+
+model CasualWorker {
+  id               String             @id @default(cuid())
+  seq              Int                @unique @default(autoincrement())
+  fullName         String
+  phone            String
+  fromField        String?
+  relativeContacts String?
+  departmentId     String
+  department       Department         @relation(fields: [departmentId], references: [id])
+  dailyRate        Decimal            @db.Decimal(12, 2)
+  startDate        DateTime           @db.Date
+  endDate          DateTime?          @db.Date
+  status           CasualWorkerStatus @default(ACTIVE)
+  notes            String?
+  assignments      CasualAssignment[]
+  documents        HrDocument[]       @relation("CasualWorkerDocuments")
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  @@index([departmentId])
+  @@index([status])
+  @@index([fullName])
+}
+
+model CasualAssignment {
+  id           String       @id @default(cuid())
+  seq          Int          @unique @default(autoincrement())
+  workerId     String
+  worker       CasualWorker @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  workDate     DateTime     @db.Date
+  description  String
+  days         Decimal      @default(1) @db.Decimal(4, 1)
+  departmentId String?
+  department   Department?  @relation(fields: [departmentId], references: [id])
+  createdAt    DateTime     @default(now())
+
+  @@index([workerId, workDate])
+}
+
+model DailyPerformanceReport {
+  id                String            @id @default(cuid())
+  seq               Int               @unique @default(autoincrement())
+  departmentId      String
+  department        Department        @relation(fields: [departmentId], references: [id])
+  reportDate        DateTime          @db.Date
+  workCompleted     String
+  activities        String?
+  achievements      String?
+  challenges        String?
+  status            PerformanceStatus @default(DRAFT)
+  submittedById     String?
+  submittedBy       User?             @relation("PerformanceSubmitter", fields: [submittedById], references: [id], onDelete: SetNull)
+  submittedAt       DateTime?
+  reviewedById      String?
+  reviewedBy        User?             @relation("PerformanceReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt        DateTime?
+  managementComment String?
+  documents         HrDocument[]
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  @@index([departmentId, reportDate])
+  @@index([reportDate])
+  @@index([status])
+}
+
+model LeaveRequest {
+  id            String      @id @default(cuid())
+  seq           Int         @unique @default(autoincrement())
+  employeeId    String
+  employee      Employee    @relation(fields: [employeeId], references: [id])
+  type          LeaveType
+  startDate     DateTime    @db.Date
+  endDate       DateTime    @db.Date
+  days          Int
+  reason        String?
+  status        LeaveStatus @default(PENDING)
+  requestedById String
+  requestedBy   User        @relation("LeaveRequester", fields: [requestedById], references: [id])
+  decidedById   String?
+  decidedBy     User?       @relation("LeaveDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt     DateTime?
+  decisionNote  String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([employeeId])
+  @@index([status])
+  @@index([startDate])
+}
+
+model HrDocument {
+  id                  String                  @id @default(cuid())
+  seq                 Int                     @unique @default(autoincrement())
+  title               String?
+  fileName            String
+  mimeType            String
+  size                Int
+  storageKey          String                  @unique
+  employeeId          String?
+  employee            Employee?               @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  contractId          String?
+  contract            EmploymentContract?     @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  workerId            String?
+  worker              CasualWorker?           @relation("CasualWorkerDocuments", fields: [workerId], references: [id], onDelete: Cascade)
+  performanceReportId String?
+  performanceReport   DailyPerformanceReport? @relation(fields: [performanceReportId], references: [id], onDelete: Cascade)
+  uploadedById        String?
+  uploadedBy          User?                   @relation("HrDocumentUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt           DateTime                @default(now())
+
+  @@index([employeeId])
+  @@index([contractId])
+  @@index([workerId])
+  @@index([performanceReportId])
+}
+
+// ---------------------------------------------------------------------------
+// Engineering Department
+// ---------------------------------------------------------------------------
+
+enum MachineCategory {
+  ELUTION_PLANT
+  CRUSHER
+  MILL
+  CONCENTRATOR
+  GENERATOR
+  VEHICLE
+  OTHER
+}
+
+enum MachineStatus {
+  OPERATIONAL
+  UNDER_MAINTENANCE
+  OUT_OF_SERVICE
+  RETIRED
+}
+
+enum ElutionStatus {
+  ESTIMATED
+  VERIFIED
+}
+
+enum ShiftType {
+  DAY
+  NIGHT
+}
+
+enum SafetyInspectionType {
+  ROUTINE
+  HAZARD
+  INCIDENT
+}
+
+enum SafetyRiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum SafetyInspectionStatus {
+  OPEN
+  IN_PROGRESS
+  CLOSED
+}
+
+enum MaintenancePriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum MaintenanceStatus {
+  REQUESTED
+  APPROVED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+model Machine {
+  id                String                 @id @default(cuid())
+  seq               Int                    @unique @default(autoincrement())
+  code              String                 @unique
+  name              String
+  category          MachineCategory
+  location          String?
+  status            MachineStatus          @default(OPERATIONAL)
+  commissionedAt    DateTime?              @db.Date
+  notes             String?
+  createdById       String?
+  createdBy         User?                  @relation("MachineCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  elutionJobs       ElutionJob[]
+  productionReports ProductionReport[]
+  safetyInspections SafetyInspection[]
+  workOrders        MaintenanceWorkOrder[]
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+
+  @@index([status])
+  @@index([category])
+  @@index([name])
+}
+
+model ElutionJob {
+  id                   String        @id @default(cuid())
+  seq                  Int           @unique @default(autoincrement())
+  jobDate              DateTime      @db.Date
+  customerName         String
+  customerContact      String?
+  machineId            String
+  machine              Machine       @relation(fields: [machineId], references: [id])
+  estimatedProduct     Decimal       @db.Decimal(12, 3)
+  actualVerifiedOutput Decimal?      @db.Decimal(12, 3)
+  status               ElutionStatus @default(ESTIMATED)
+  verificationNote     String?
+  verifiedAt           DateTime?
+  verifiedById         String?
+  verifiedBy           User?         @relation("ElutionVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+  notes                String?
+  createdById          String?
+  createdBy            User?         @relation("ElutionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  @@index([jobDate])
+  @@index([machineId])
+  @@index([status])
+}
+
+model ProductionReport {
+  id            String    @id @default(cuid())
+  seq           Int       @unique @default(autoincrement())
+  reportDate    DateTime  @db.Date
+  shift         ShiftType
+  machineId     String?
+  machine       Machine?  @relation(fields: [machineId], references: [id])
+  tonsMilled    Decimal   @db.Decimal(10, 2)
+  headGrade     Decimal   @db.Decimal(8, 2)
+  recoveryPct   Decimal   @db.Decimal(5, 1)
+  goldProduced  Decimal   @db.Decimal(12, 3)
+  tailingsGrade Decimal?  @db.Decimal(8, 2)
+  notes         String?
+  createdById   String?
+  createdBy     User?     @relation("ProductionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime  @default(now())
+
+  @@index([reportDate])
+  @@index([machineId])
+}
+
+model SafetyInspection {
+  id               String                 @id @default(cuid())
+  seq              Int                    @unique @default(autoincrement())
+  inspectionDate   DateTime               @db.Date
+  machineId        String?
+  machine          Machine?               @relation(fields: [machineId], references: [id])
+  area             String
+  inspectionType   SafetyInspectionType   @default(ROUTINE)
+  riskLevel        SafetyRiskLevel        @default(LOW)
+  findings         String
+  correctiveAction String?
+  status           SafetyInspectionStatus @default(OPEN)
+  closedAt         DateTime?
+  closedById       String?
+  closedBy         User?                  @relation("SafetyCloser", fields: [closedById], references: [id], onDelete: SetNull)
+  createdById      String?
+  createdBy        User?                  @relation("SafetyCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+
+  @@index([inspectionDate])
+  @@index([status])
+  @@index([machineId])
+}
+
+model MaintenanceWorkOrder {
+  id            String              @id @default(cuid())
+  seq           Int                 @unique @default(autoincrement())
+  machineId     String
+  machine       Machine             @relation(fields: [machineId], references: [id])
+  title         String
+  description   String
+  priority      MaintenancePriority @default(MEDIUM)
+  status        MaintenanceStatus   @default(REQUESTED)
+  requestedById String
+  requestedBy   User                @relation("MaintenanceRequester", fields: [requestedById], references: [id])
+  approvedById  String?
+  approvedBy    User?               @relation("MaintenanceApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt    DateTime?
+  startedAt     DateTime?
+  completedAt   DateTime?
+  resolution    String?
+  costTzs       Decimal?            @db.Decimal(14, 2)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  @@index([machineId])
+  @@index([status])
+  @@index([priority])
+}
+
+// ---------------------------------------------------------------------------
+// Chemical Stock
+// ---------------------------------------------------------------------------
+
+enum ChemicalUnit {
+  KG
+  G
+  L
+  ML
+  UNIT
+}
+
+enum ChemicalReceiptStatus {
+  PENDING
+  POSTED
+  CANCELLED
+}
+
+enum ChemicalIssueStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ChemicalSaleStatus {
+  POSTED
+}
+
+enum ChemicalAdjustmentType {
+  POSITIVE
+  NEGATIVE
+}
+
+enum ChemicalAdjustmentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ChemicalMovementType {
+  RECEIPT
+  ISSUE
+  SALE
+  ADJUSTMENT_POSITIVE
+  ADJUSTMENT_NEGATIVE
+}
+
+model Chemical {
+  id                String                @id @default(cuid())
+  seq               Int                   @unique @default(autoincrement())
+  code              String                @unique
+  name              String
+  casNumber         String?
+  hazardClass       String?
+  baseUnit          ChemicalUnit          @default(KG)
+  reorderLevel      Decimal?              @db.Decimal(20, 6)
+  gclaRegistration  String?
+  gclaPermitExpiry  DateTime?             @db.Date
+  sdsVersion        String?
+  defaultLocationId String?
+  defaultLocation   Location?             @relation("ChemicalDefaultLocation", fields: [defaultLocationId], references: [id], onDelete: SetNull)
+  isActive          Boolean               @default(true)
+  notes             String?
+  createdById       String?
+  createdBy         User?                 @relation("ChemicalCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  batches           ChemicalBatch[]
+  movements         ChemicalMovement[]
+  receiptLines      ChemicalReceiptLine[]
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  @@index([name])
+  @@index([isActive])
+}
+
+model ChemicalBatch {
+  id           String                @id @default(cuid())
+  seq          Int                   @unique @default(autoincrement())
+  chemicalId   String
+  chemical     Chemical              @relation(fields: [chemicalId], references: [id])
+  batchNumber  String
+  locationId   String
+  location     Location              @relation("ChemicalBatchLocation", fields: [locationId], references: [id])
+  supplierName String?
+  receivedAt   DateTime              @db.Date
+  expiryDate   DateTime?             @db.Date
+  sdsVersion   String?
+  unitCostTzs  Decimal?              @db.Decimal(20, 2)
+  createdAt    DateTime              @default(now())
+  movements    ChemicalMovement[]
+  issueLines   ChemicalIssueLine[]
+  sales        ChemicalSale[]
+  adjustments  ChemicalAdjustment[]
+  receiptLines ChemicalReceiptLine[]
+
+  @@unique([chemicalId, batchNumber])
+  @@index([locationId])
+  @@index([expiryDate])
+}
+
+model ChemicalReceipt {
+  id              String                @id @default(cuid())
+  seq             Int                   @unique @default(autoincrement())
+  receivedDate    DateTime              @db.Date
+  supplierName    String
+  deliveryNoteRef String?
+  status          ChemicalReceiptStatus @default(PENDING)
+  notes           String?
+  createdById     String
+  createdBy       User                  @relation("ChemicalReceiptCreator", fields: [createdById], references: [id])
+  postedById      String?
+  postedBy        User?                 @relation("ChemicalReceiptPoster", fields: [postedById], references: [id], onDelete: SetNull)
+  postedAt        DateTime?
+  lines           ChemicalReceiptLine[]
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  @@index([status])
+  @@index([receivedDate])
+}
+
+model ChemicalReceiptLine {
+  id          String          @id @default(cuid())
+  receiptId   String
+  receipt     ChemicalReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  chemicalId  String
+  chemical    Chemical        @relation(fields: [chemicalId], references: [id])
+  batchNumber String
+  locationId  String
+  location    Location        @relation("ChemicalReceiptLineLocation", fields: [locationId], references: [id])
+  quantity    Decimal         @db.Decimal(20, 6)
+  expiryDate  DateTime?       @db.Date
+  sdsVersion  String?
+  unitCostTzs Decimal?        @db.Decimal(20, 2)
+  batchId     String?
+  batch       ChemicalBatch?  @relation(fields: [batchId], references: [id])
+  createdAt   DateTime        @default(now())
+
+  @@index([receiptId])
+  @@index([chemicalId])
+}
+
+model ChemicalIssue {
+  id            String              @id @default(cuid())
+  seq           Int                 @unique @default(autoincrement())
+  issueDate     DateTime            @db.Date
+  requestedFor  String
+  purpose       String?
+  status        ChemicalIssueStatus @default(PENDING)
+  notes         String?
+  requestedById String
+  requestedBy   User                @relation("ChemicalIssueRequester", fields: [requestedById], references: [id])
+  decidedById   String?
+  decidedBy     User?               @relation("ChemicalIssueDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt     DateTime?
+  decisionNote  String?
+  lines         ChemicalIssueLine[]
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  @@index([status])
+  @@index([issueDate])
+}
+
+model ChemicalIssueLine {
+  id        String        @id @default(cuid())
+  issueId   String
+  issue     ChemicalIssue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  batchId   String
+  batch     ChemicalBatch @relation(fields: [batchId], references: [id])
+  quantity  Decimal       @db.Decimal(20, 6)
+  createdAt DateTime      @default(now())
+
+  @@index([issueId])
+  @@index([batchId])
+}
+
+model ChemicalSale {
+  id              String             @id @default(cuid())
+  seq             Int                @unique @default(autoincrement())
+  saleDate        DateTime           @db.Date
+  customerName    String
+  customerContact String?
+  batchId         String
+  batch           ChemicalBatch      @relation(fields: [batchId], references: [id])
+  quantity        Decimal            @db.Decimal(20, 6)
+  unitPriceTzs    Decimal            @db.Decimal(20, 2)
+  status          ChemicalSaleStatus @default(POSTED)
+  notes           String?
+  createdById     String
+  createdBy       User               @relation("ChemicalSaleCreator", fields: [createdById], references: [id])
+  createdAt       DateTime           @default(now())
+
+  @@index([saleDate])
+  @@index([batchId])
+}
+
+model ChemicalAdjustment {
+  id             String                   @id @default(cuid())
+  seq            Int                      @unique @default(autoincrement())
+  adjustmentDate DateTime                 @db.Date
+  batchId        String
+  batch          ChemicalBatch            @relation(fields: [batchId], references: [id])
+  type           ChemicalAdjustmentType
+  quantity       Decimal                  @db.Decimal(20, 6)
+  reason         String
+  status         ChemicalAdjustmentStatus @default(PENDING)
+  requestedById  String
+  requestedBy    User                     @relation("ChemicalAdjustmentRequester", fields: [requestedById], references: [id])
+  decidedById    String?
+  decidedBy      User?                    @relation("ChemicalAdjustmentDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt      DateTime?
+  decisionNote   String?
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+
+  @@index([status])
+  @@index([batchId])
+}
+
+model ChemicalMovement {
+  id           String               @id @default(cuid())
+  seq          Int                  @unique @default(autoincrement())
+  type         ChemicalMovementType
+  chemicalId   String
+  chemical     Chemical             @relation(fields: [chemicalId], references: [id])
+  batchId      String
+  batch        ChemicalBatch        @relation(fields: [batchId], references: [id])
+  quantity     Decimal              @db.Decimal(20, 6)
+  balanceAfter Decimal              @db.Decimal(20, 6)
+  sourceType   String
+  sourceId     String
+  note         String?
+  createdById  String?
+  createdBy    User?                @relation("ChemicalMovementCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime             @default(now())
+
+  @@index([chemicalId, createdAt])
+  @@index([batchId, createdAt])
+  @@index([type])
+}
+
+// ─── Finance ────────────────────────────────────────────────────────────────
+
+enum FinanceSaleStatus {
+  SUBMITTED
+  POSTED
+  REJECTED
+}
+
+enum FinanceTaxTreatment {
+  STANDARD
+  ZERO_RATED
+  EXEMPT
+  UNSPECIFIED
+}
+
+enum FinancePaymentMethod {
+  CASH
+  BANK_TRANSFER
+  MOBILE_MONEY
+  CHEQUE
+}
+
+enum ExpenseStatus {
+  SUBMITTED
+  APPROVED
+  PAID
+  REJECTED
+}
+
+enum DebtorType {
+  MINER
+  CUSTOMER
+  SUPPLIER
+  OTHER
+}
+
+enum DebtTransactionType {
+  ADVANCE
+  CHARGE
+  REPAYMENT
+  CREDIT
+}
+
+enum DebtTransactionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum SalaryAdvanceStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PAID
+  CLOSED
+}
+
+enum PayrollRunStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  POSTED
+}
+
+enum LedgerDirection {
+  INFLOW
+  OUTFLOW
+}
+
+enum LedgerCategory {
+  SALES
+  COLLECTION
+  EXPENSE
+  MINER_ADVANCE
+  MINER_REPAYMENT
+  SALARY_ADVANCE
+  PAYROLL
+  PROCUREMENT
+  GOLD_PURCHASE
+  GOLD_SALE
+  OTHER
+}
+
+model Customer {
+  id          String        @id @default(cuid())
+  seq         Int           @unique @default(autoincrement())
+  name        String
+  phone       String?
+  email       String?
+  tin         String?
+  address     String?
+  isActive    Boolean       @default(true)
+  createdById String?
+  createdBy   User?         @relation("FinanceCustomerCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  sales       FinanceSale[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([name])
+}
+
+model FinanceSale {
+  id            String              @id @default(cuid())
+  seq           Int                 @unique @default(autoincrement())
+  customerId    String?
+  customer      Customer?           @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  customerName  String
+  customerPhone String?
+  saleDate      DateTime            @db.Date
+  status        FinanceSaleStatus   @default(SUBMITTED)
+  taxTreatment  FinanceTaxTreatment @default(STANDARD)
+  taxRate       Decimal             @default(0.18) @db.Decimal(9, 6)
+  subtotal      Decimal             @default(0) @db.Decimal(20, 2)
+  discountTotal Decimal             @default(0) @db.Decimal(20, 2)
+  taxAmount     Decimal             @default(0) @db.Decimal(20, 2)
+  total         Decimal             @default(0) @db.Decimal(20, 2)
+  paidAmount    Decimal             @default(0) @db.Decimal(20, 2)
+  sourceType    String?
+  sourceId      String?
+  notes         String?
+  createdById   String
+  createdBy     User                @relation("FinanceSaleCreator", fields: [createdById], references: [id])
+  approvedById  String?
+  approvedBy    User?               @relation("FinanceSaleApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt    DateTime?
+  rejectionNote String?
+  lines         FinanceSaleLine[]
+  payments      SalePayment[]
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  @@unique([sourceType, sourceId])
+  @@index([status, saleDate])
+  @@index([customerId])
+}
+
+model FinanceSaleLine {
+  id          String      @id @default(cuid())
+  saleId      String
+  sale        FinanceSale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  description String
+  quantity    Decimal     @db.Decimal(14, 3)
+  unitPrice   Decimal     @db.Decimal(20, 6)
+  discount    Decimal     @default(0) @db.Decimal(20, 2)
+  lineTotal   Decimal     @db.Decimal(20, 2)
+  sortOrder   Int         @default(0)
+  createdAt   DateTime    @default(now())
+
+  @@index([saleId])
+}
+
+model SalePayment {
+  id           String               @id @default(cuid())
+  seq          Int                  @unique @default(autoincrement())
+  saleId       String
+  sale         FinanceSale          @relation(fields: [saleId], references: [id])
+  amount       Decimal              @db.Decimal(20, 2)
+  paidAt       DateTime             @db.Date
+  method       FinancePaymentMethod
+  reference    String?
+  notes        String?
+  receivedById String
+  receivedBy   User                 @relation("SalePaymentReceiver", fields: [receivedById], references: [id])
+  createdAt    DateTime             @default(now())
+
+  @@index([saleId, paidAt])
+}
+
+model Expense {
+  id               String                @id @default(cuid())
+  seq              Int                   @unique @default(autoincrement())
+  expenseDate      DateTime              @db.Date
+  category         String
+  departmentId     String?
+  department       Department?           @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  payee            String
+  description      String
+  amount           Decimal               @db.Decimal(20, 2)
+  supportingRef    String?
+  status           ExpenseStatus         @default(SUBMITTED)
+  createdById      String
+  createdBy        User                  @relation("ExpenseCreator", fields: [createdById], references: [id])
+  approvedById     String?
+  approvedBy       User?                 @relation("ExpenseApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt       DateTime?
+  paidById         String?
+  paidBy           User?                 @relation("ExpensePayer", fields: [paidById], references: [id], onDelete: SetNull)
+  paidAt           DateTime?
+  paymentMethod    FinancePaymentMethod?
+  paymentReference String?
+  decisionNote     String?
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  @@index([status, expenseDate])
+  @@index([departmentId])
+}
+
+model DebtorAccount {
+  id           String            @id @default(cuid())
+  seq          Int               @unique @default(autoincrement())
+  name         String
+  type         DebtorType
+  phone        String?
+  email        String?
+  notes        String?
+  isActive     Boolean           @default(true)
+  createdById  String?
+  createdBy    User?             @relation("DebtorAccountCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  transactions DebtTransaction[]
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  @@index([type, isActive])
+  @@index([name])
+}
+
+model DebtTransaction {
+  id              String                @id @default(cuid())
+  seq             Int                   @unique @default(autoincrement())
+  accountId       String
+  account         DebtorAccount         @relation(fields: [accountId], references: [id])
+  type            DebtTransactionType
+  amount          Decimal               @db.Decimal(20, 2)
+  transactionDate DateTime              @db.Date
+  reference       String?
+  notes           String?
+  status          DebtTransactionStatus @default(PENDING)
+  createdById     String
+  createdBy       User                  @relation("DebtTransactionCreator", fields: [createdById], references: [id])
+  decidedById     String?
+  decidedBy       User?                 @relation("DebtTransactionDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt       DateTime?
+  decisionNote    String?
+  createdAt       DateTime              @default(now())
+
+  @@index([accountId, transactionDate])
+  @@index([status])
+}
+
+model SalaryAdvance {
+  id               String                  @id @default(cuid())
+  seq              Int                     @unique @default(autoincrement())
+  employeeId       String
+  employee         Employee                @relation(fields: [employeeId], references: [id])
+  amount           Decimal                 @db.Decimal(20, 2)
+  recoveryMonths   Int                     @default(1)
+  purpose          String?
+  requestDate      DateTime                @db.Date
+  status           SalaryAdvanceStatus     @default(PENDING)
+  createdById      String
+  createdBy        User                    @relation("SalaryAdvanceCreator", fields: [createdById], references: [id])
+  decidedById      String?
+  decidedBy        User?                   @relation("SalaryAdvanceDecider", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt        DateTime?
+  decisionNote     String?
+  paidById         String?
+  paidBy           User?                   @relation("SalaryAdvancePayer", fields: [paidById], references: [id], onDelete: SetNull)
+  paidAt           DateTime?
+  paymentReference String?
+  recoveries       SalaryAdvanceRecovery[]
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+
+  @@index([employeeId, status])
+  @@index([status])
+}
+
+model SalaryAdvanceRecovery {
+  id            String        @id @default(cuid())
+  advanceId     String
+  advance       SalaryAdvance @relation(fields: [advanceId], references: [id], onDelete: Cascade)
+  payrollItemId String
+  payrollItem   PayrollItem   @relation(fields: [payrollItemId], references: [id], onDelete: Cascade)
+  amount        Decimal       @db.Decimal(20, 2)
+  createdAt     DateTime      @default(now())
+
+  @@unique([advanceId, payrollItemId])
+  @@index([payrollItemId])
+}
+
+model PayrollRun {
+  id           String           @id @default(cuid())
+  seq          Int              @unique @default(autoincrement())
+  year         Int
+  month        Int
+  status       PayrollRunStatus @default(DRAFT)
+  notes        String?
+  createdById  String
+  createdBy    User             @relation("PayrollRunCreator", fields: [createdById], references: [id])
+  submittedAt  DateTime?
+  approvedById String?
+  approvedBy   User?            @relation("PayrollRunApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt   DateTime?
+  postedById   String?
+  postedBy     User?            @relation("PayrollRunPoster", fields: [postedById], references: [id], onDelete: SetNull)
+  postedAt     DateTime?
+  decisionNote String?
+  items        PayrollItem[]
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@unique([year, month])
+  @@index([status])
+}
+
+model PayrollItem {
+  id                   String                  @id @default(cuid())
+  runId                String
+  run                  PayrollRun              @relation(fields: [runId], references: [id], onDelete: Cascade)
+  employeeId           String
+  employee             Employee                @relation(fields: [employeeId], references: [id])
+  basicSalary          Decimal                 @db.Decimal(20, 2)
+  taxableAllowances    Decimal                 @default(0) @db.Decimal(20, 2)
+  nonTaxableAllowances Decimal                 @default(0) @db.Decimal(20, 2)
+  overtime             Decimal                 @default(0) @db.Decimal(20, 2)
+  bonus                Decimal                 @default(0) @db.Decimal(20, 2)
+  otherEarnings        Decimal                 @default(0) @db.Decimal(20, 2)
+  grossSalary          Decimal                 @db.Decimal(20, 2)
+  paye                 Decimal                 @default(0) @db.Decimal(20, 2)
+  nssfEmployee         Decimal                 @default(0) @db.Decimal(20, 2)
+  nssfEmployer         Decimal                 @default(0) @db.Decimal(20, 2)
+  advanceRecovery      Decimal                 @default(0) @db.Decimal(20, 2)
+  otherDeductions      Decimal                 @default(0) @db.Decimal(20, 2)
+  netSalary            Decimal                 @db.Decimal(20, 2)
+  employerCost         Decimal                 @db.Decimal(20, 2)
+  recoveries           SalaryAdvanceRecovery[]
+  createdAt            DateTime                @default(now())
+
+  @@unique([runId, employeeId])
+  @@index([employeeId])
+}
+
+model PayrollTaxBand {
+  id            String   @id @default(cuid())
+  label         String
+  effectiveFrom DateTime @db.Date
+  sortOrder     Int
+  lowerBound    Decimal  @db.Decimal(20, 2)
+  upperBound    Decimal? @db.Decimal(20, 2)
+  fixedAmount   Decimal  @default(0) @db.Decimal(20, 2)
+  rate          Decimal  @default(0) @db.Decimal(9, 6)
+  createdAt     DateTime @default(now())
+
+  @@unique([effectiveFrom, sortOrder])
+}
+
+model FinanceSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  label     String
+  value     Decimal  @db.Decimal(9, 6)
+  updatedAt DateTime @updatedAt
+}
+
+model FinanceLedgerEntry {
+  id          String          @id @default(cuid())
+  seq         Int             @unique @default(autoincrement())
+  entryDate   DateTime        @db.Date
+  direction   LedgerDirection
+  category    LedgerCategory
+  amount      Decimal         @db.Decimal(20, 2)
+  description String
+  sourceType  String
+  sourceId    String
+  createdById String?
+  createdBy   User?           @relation("FinanceLedgerCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime        @default(now())
+
+  @@unique([sourceType, sourceId])
+  @@index([entryDate, direction])
+  @@index([category])
+}
+
+enum RequisitionStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum RfqStatus {
+  OPEN
+  AWARDED
+  CANCELLED
+}
+
+enum QuotationStatus {
+  RECEIVED
+  SELECTED
+  DECLINED
+}
+
+enum PurchaseOrderStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum GoodsReceiptStatus {
+  PENDING
+  POSTED
+}
+
+enum SupplierInvoiceStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+  PAID
+}
+
+model Supplier {
+  id               String            @id @default(cuid())
+  seq              Int               @unique @default(autoincrement())
+  name             String
+  contactName      String?
+  phone            String?
+  email            String?
+  tin              String?
+  address          String?
+  category         String?
+  isActive         Boolean           @default(true)
+  notes            String?
+  createdById      String?
+  createdBy        User?             @relation("SupplierCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  quotations       Quotation[]
+  purchaseOrders   PurchaseOrder[]
+  supplierInvoices SupplierInvoice[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@index([name])
+}
+
+model Requisition {
+  id             String            @id @default(cuid())
+  seq            Int               @unique @default(autoincrement())
+  requestDate    DateTime          @db.Date
+  neededBy       DateTime?         @db.Date
+  departmentId   String?
+  department     Department?       @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  purpose        String
+  justification  String?
+  priority       String            @default("NORMAL")
+  status         RequisitionStatus @default(SUBMITTED)
+  estimatedTotal Decimal           @default(0) @db.Decimal(20, 2)
+  notes          String?
+  createdById    String
+  createdBy      User              @relation("RequisitionCreator", fields: [createdById], references: [id])
+  decidedById    String?
+  decidedBy      User?             @relation("RequisitionApprover", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt      DateTime?
+  decisionNote   String?
+  lines          RequisitionLine[]
+  rfq            Rfq?
+  purchaseOrder  PurchaseOrder?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([status, requestDate])
+  @@index([departmentId])
+}
+
+model RequisitionLine {
+  id                 String      @id @default(cuid())
+  requisitionId      String
+  requisition        Requisition @relation(fields: [requisitionId], references: [id], onDelete: Cascade)
+  description        String
+  quantity           Decimal     @db.Decimal(14, 3)
+  unit               String?
+  estimatedUnitPrice Decimal     @db.Decimal(20, 6)
+  lineTotal          Decimal     @db.Decimal(20, 2)
+  sortOrder          Int         @default(0)
+  createdAt          DateTime    @default(now())
+
+  @@index([requisitionId])
+}
+
+model Rfq {
+  id            String         @id @default(cuid())
+  seq           Int            @unique @default(autoincrement())
+  requisitionId String         @unique
+  requisition   Requisition    @relation(fields: [requisitionId], references: [id])
+  issuedAt      DateTime       @db.Date
+  deadline      DateTime?      @db.Date
+  status        RfqStatus      @default(OPEN)
+  notes         String?
+  createdById   String
+  createdBy     User           @relation("RfqCreator", fields: [createdById], references: [id])
+  quotations    Quotation[]
+  purchaseOrder PurchaseOrder?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([status])
+}
+
+model Quotation {
+  id            String          @id @default(cuid())
+  rfqId         String
+  rfq           Rfq             @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  supplierId    String
+  supplier      Supplier        @relation(fields: [supplierId], references: [id])
+  receivedAt    DateTime        @db.Date
+  total         Decimal         @db.Decimal(20, 2)
+  status        QuotationStatus @default(RECEIVED)
+  notes         String?
+  lines         QuotationLine[]
+  purchaseOrder PurchaseOrder?
+  createdAt     DateTime        @default(now())
+
+  @@index([rfqId])
+  @@index([supplierId])
+}
+
+model QuotationLine {
+  id          String    @id @default(cuid())
+  quotationId String
+  quotation   Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  description String
+  quantity    Decimal   @db.Decimal(14, 3)
+  unitPrice   Decimal   @db.Decimal(20, 6)
+  lineTotal   Decimal   @db.Decimal(20, 2)
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+
+  @@index([quotationId])
+}
+
+model PurchaseOrder {
+  id            String              @id @default(cuid())
+  seq           Int                 @unique @default(autoincrement())
+  quotationId   String              @unique
+  quotation     Quotation           @relation(fields: [quotationId], references: [id])
+  rfqId         String              @unique
+  rfq           Rfq                 @relation(fields: [rfqId], references: [id])
+  requisitionId String              @unique
+  requisition   Requisition         @relation(fields: [requisitionId], references: [id])
+  supplierId    String
+  supplier      Supplier            @relation(fields: [supplierId], references: [id])
+  orderDate     DateTime            @db.Date
+  expectedDate  DateTime?           @db.Date
+  status        PurchaseOrderStatus @default(SUBMITTED)
+  subtotal      Decimal             @default(0) @db.Decimal(20, 2)
+  total         Decimal             @default(0) @db.Decimal(20, 2)
+  notes         String?
+  createdById   String
+  createdBy     User                @relation("PurchaseOrderCreator", fields: [createdById], references: [id])
+  approvedById  String?
+  approvedBy    User?               @relation("PurchaseOrderApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt    DateTime?
+  rejectionNote String?
+  lines         PurchaseOrderLine[]
+  receipts      GoodsReceipt[]
+  invoices      SupplierInvoice[]
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  @@index([status, orderDate])
+  @@index([supplierId])
+}
+
+model PurchaseOrderLine {
+  id          String             @id @default(cuid())
+  poId        String
+  po          PurchaseOrder      @relation(fields: [poId], references: [id], onDelete: Cascade)
+  description String
+  quantity    Decimal            @db.Decimal(14, 3)
+  unitPrice   Decimal            @db.Decimal(20, 6)
+  lineTotal   Decimal            @db.Decimal(20, 2)
+  sortOrder   Int                @default(0)
+  receipts    GoodsReceiptLine[]
+  createdAt   DateTime           @default(now())
+
+  @@index([poId])
+}
+
+model GoodsReceipt {
+  id              String             @id @default(cuid())
+  seq             Int                @unique @default(autoincrement())
+  poId            String
+  po              PurchaseOrder      @relation(fields: [poId], references: [id])
+  receivedAt      DateTime           @db.Date
+  deliveryNoteRef String?
+  status          GoodsReceiptStatus @default(PENDING)
+  inspectionNote  String?
+  notes           String?
+  createdById     String
+  createdBy       User               @relation("GoodsReceiptCreator", fields: [createdById], references: [id])
+  inspectedById   String?
+  inspectedBy     User?              @relation("GoodsReceiptInspector", fields: [inspectedById], references: [id], onDelete: SetNull)
+  inspectedAt     DateTime?
+  lines           GoodsReceiptLine[]
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@index([status, receivedAt])
+  @@index([poId])
+}
+
+model GoodsReceiptLine {
+  id        String            @id @default(cuid())
+  receiptId String
+  receipt   GoodsReceipt      @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  poLineId  String
+  poLine    PurchaseOrderLine @relation(fields: [poLineId], references: [id])
+  quantity  Decimal           @db.Decimal(14, 3)
+  createdAt DateTime          @default(now())
+
+  @@index([receiptId])
+  @@index([poLineId])
+}
+
+model SupplierInvoice {
+  id               String                @id @default(cuid())
+  seq              Int                   @unique @default(autoincrement())
+  poId             String
+  po               PurchaseOrder         @relation(fields: [poId], references: [id])
+  supplierId       String
+  supplier         Supplier              @relation(fields: [supplierId], references: [id])
+  invoiceNumber    String
+  invoiceDate      DateTime              @db.Date
+  amount           Decimal               @db.Decimal(20, 2)
+  status           SupplierInvoiceStatus @default(SUBMITTED)
+  notes            String?
+  submittedById    String
+  submittedBy      User                  @relation("SupplierInvoiceSubmitter", fields: [submittedById], references: [id])
+  approvedById     String?
+  approvedBy       User?                 @relation("SupplierInvoiceApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt       DateTime?
+  rejectionNote    String?
+  paidById         String?
+  paidBy           User?                 @relation("SupplierInvoicePayer", fields: [paidById], references: [id], onDelete: SetNull)
+  paidAt           DateTime?
+  paymentMethod    FinancePaymentMethod?
+  paymentReference String?
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  @@unique([supplierId, invoiceNumber])
+  @@index([status, invoiceDate])
+  @@index([poId])
+}
+
+enum GoldSellerType {
+  INDIVIDUAL
+  COMPANY
+}
+
+enum GoldIdType {
+  NIDA
+  PASSPORT
+  DRIVER_LICENCE
+  TIN
+  LICENCE
+}
+
+enum GoldKycRisk {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum GoldKycStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum GoldPurchaseStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+  RECEIVED
+}
+
+enum GoldSaleStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum GoldTransferStatus {
+  IN_TRANSIT
+  RECEIVED
+}
+
+enum GoldMovementType {
+  RECEIPT
+  SALE
+  TRANSFER_OUT
+  TRANSFER_IN
+}
+
+enum GoldLotStatus {
+  AVAILABLE
+  DEPLETED
+}
+
+model SellerKyc {
+  id               String         @id @default(cuid())
+  seq              Int            @unique @default(autoincrement())
+  legalName        String
+  sellerType       GoldSellerType @default(INDIVIDUAL)
+  idType           GoldIdType
+  idNumber         String
+  phone            String
+  email            String?
+  address          String
+  beneficialOwner  String?
+  licenceRef       String?
+  sourceNotes      String?
+  riskRating       GoldKycRisk    @default(MEDIUM)
+  pepStatus        Boolean        @default(false)
+  sanctionsChecked Boolean        @default(false)
+  status           GoldKycStatus  @default(PENDING)
+  notes            String?
+  createdById      String
+  createdBy        User           @relation("GoldKycCreator", fields: [createdById], references: [id])
+  reviewedById     String?
+  reviewedBy       User?          @relation("GoldKycReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt       DateTime?
+  reviewNote       String?
+  purchases        GoldPurchase[]
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@unique([idType, idNumber])
+  @@index([status])
+  @@index([legalName])
+}
+
+model GoldPurchase {
+  id                String               @id @default(cuid())
+  seq               Int                  @unique @default(autoincrement())
+  purchaseDate      DateTime             @db.Date
+  kycId             String
+  kyc               SellerKyc            @relation(fields: [kycId], references: [id])
+  grossWeight       Decimal              @db.Decimal(20, 4)
+  purity            Decimal              @db.Decimal(8, 5)
+  fineWeight        Decimal              @db.Decimal(20, 4)
+  unitPriceTzs      Decimal              @db.Decimal(20, 2)
+  grossValue        Decimal              @db.Decimal(20, 2)
+  deductions        Decimal              @default(0) @db.Decimal(20, 2)
+  netPayable        Decimal              @db.Decimal(20, 2)
+  paymentMethod     FinancePaymentMethod
+  paymentReference  String?
+  status            GoldPurchaseStatus   @default(SUBMITTED)
+  notes             String?
+  createdById       String
+  createdBy         User                 @relation("GoldPurchaseCreator", fields: [createdById], references: [id])
+  approvedById      String?
+  approvedBy        User?                @relation("GoldPurchaseApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt        DateTime?
+  rejectionNote     String?
+  custodyLocationId String?
+  custodyLocation   Location?            @relation("GoldPurchaseCustody", fields: [custodyLocationId], references: [id], onDelete: SetNull)
+  receivedById      String?
+  receivedBy        User?                @relation("GoldPurchaseReceiver", fields: [receivedById], references: [id], onDelete: SetNull)
+  receivedAt        DateTime?
+  custodyNote       String?
+  lot               GoldLot?
+  movements         GoldMovement[]
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  @@index([status, purchaseDate])
+  @@index([kycId])
+  @@index([custodyLocationId])
+}
+
+model GoldLot {
+  id          String         @id @default(cuid())
+  seq         Int            @unique @default(autoincrement())
+  purchaseId  String         @unique
+  purchase    GoldPurchase   @relation(fields: [purchaseId], references: [id])
+  locationId  String
+  location    Location       @relation("GoldLotLocation", fields: [locationId], references: [id])
+  grossWeight Decimal        @db.Decimal(20, 4)
+  fineWeight  Decimal        @db.Decimal(20, 4)
+  purity      Decimal        @db.Decimal(8, 5)
+  receivedAt  DateTime       @db.Date
+  status      GoldLotStatus  @default(AVAILABLE)
+  movements   GoldMovement[]
+  createdAt   DateTime       @default(now())
+
+  @@index([locationId])
+  @@index([status])
+}
+
+model GoldSale {
+  id               String               @id @default(cuid())
+  seq              Int                  @unique @default(autoincrement())
+  saleDate         DateTime             @db.Date
+  buyerName        String
+  buyerContact     String?
+  locationId       String
+  location         Location             @relation("GoldSaleLocation", fields: [locationId], references: [id])
+  grossWeight      Decimal              @db.Decimal(20, 4)
+  purity           Decimal              @db.Decimal(8, 5)
+  fineWeight       Decimal              @db.Decimal(20, 4)
+  unitPriceTzs     Decimal              @db.Decimal(20, 2)
+  totalTzs         Decimal              @db.Decimal(20, 2)
+  paymentMethod    FinancePaymentMethod
+  paymentReference String?
+  status           GoldSaleStatus       @default(SUBMITTED)
+  notes            String?
+  createdById      String
+  createdBy        User                 @relation("GoldSaleCreator", fields: [createdById], references: [id])
+  approvedById     String?
+  approvedBy       User?                @relation("GoldSaleApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt       DateTime?
+  rejectionNote    String?
+  movements        GoldMovement[]
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  @@index([status, saleDate])
+  @@index([locationId])
+}
+
+model GoldTransfer {
+  id             String             @id @default(cuid())
+  seq            Int                @unique @default(autoincrement())
+  transferDate   DateTime           @db.Date
+  fromLocationId String
+  fromLocation   Location           @relation("GoldTransferSource", fields: [fromLocationId], references: [id])
+  toLocationId   String
+  toLocation     Location           @relation("GoldTransferDestination", fields: [toLocationId], references: [id])
+  grossWeight    Decimal            @db.Decimal(20, 4)
+  purity         Decimal            @db.Decimal(8, 5)
+  fineWeight     Decimal            @db.Decimal(20, 4)
+  status         GoldTransferStatus @default(IN_TRANSIT)
+  notes          String?
+  createdById    String
+  createdBy      User               @relation("GoldTransferCreator", fields: [createdById], references: [id])
+  receivedById   String?
+  receivedBy     User?              @relation("GoldTransferReceiver", fields: [receivedById], references: [id], onDelete: SetNull)
+  receivedAt     DateTime?
+  receiveNote    String?
+  movements      GoldMovement[]
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@index([status, transferDate])
+  @@index([fromLocationId])
+  @@index([toLocationId])
+}
+
+enum BackupKind {
+  AUTOMATIC
+  INDUCED
+}
+
+enum BackupStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+model BackupRecord {
+  id            String       @id @default(cuid())
+  seq           Int          @unique @default(autoincrement())
+  kind          BackupKind
+  status        BackupStatus @default(RUNNING)
+  startedAt     DateTime     @default(now())
+  completedAt   DateTime?
+  schemaPath    String?
+  seedPath      String?
+  schemaUrl     String?
+  seedUrl       String?
+  schemaBytes   Int?
+  seedBytes     Int?
+  storage       String       @default("LOCAL")
+  cloudError    String?
+  error         String?
+  triggeredById String?
+  triggeredBy   User?        @relation("BackupTrigger", fields: [triggeredById], references: [id], onDelete: SetNull)
+  createdAt     DateTime     @default(now())
+
+  @@index([kind, startedAt])
+  @@index([status])
+}
+
+model SystemSetting {
+  key         String   @id
+  value       String
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now())
+}
+
+model GoldMovement {
+  id          String           @id @default(cuid())
+  seq         Int              @unique @default(autoincrement())
+  movedAt     DateTime         @db.Date
+  type        GoldMovementType
+  locationId  String
+  location    Location         @relation("GoldMovementLocation", fields: [locationId], references: [id])
+  lotId       String?
+  lot         GoldLot?         @relation(fields: [lotId], references: [id])
+  purchaseId  String?
+  purchase    GoldPurchase?    @relation(fields: [purchaseId], references: [id])
+  saleId      String?
+  sale        GoldSale?        @relation(fields: [saleId], references: [id])
+  transferId  String?
+  transfer    GoldTransfer?    @relation(fields: [transferId], references: [id])
+  grossWeight Decimal          @db.Decimal(20, 4)
+  fineWeight  Decimal          @db.Decimal(20, 4)
+  purity      Decimal          @db.Decimal(8, 5)
+  note        String?
+  createdById String
+  createdBy   User             @relation("GoldMovementCreator", fields: [createdById], references: [id])
+  createdAt   DateTime         @default(now())
+
+  @@index([locationId])
+  @@index([type])
+  @@index([movedAt])
+}

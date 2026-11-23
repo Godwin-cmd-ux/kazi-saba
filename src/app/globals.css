@@ -1,0 +1,221 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --navy: #26374a;
+    --navy-deep: #1b2836;
+    --orange: #dc7824;
+    --canvas: #f5f6f8;
+    --ink: #253041;
+    --muted: #748091;
+    --line: #e5e8ed;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply bg-canvas text-ink;
+  }
+
+  ::selection {
+    background: rgba(220, 120, 36, 0.2);
+    color: #1b2836;
+  }
+
+  :focus-visible {
+    outline: none;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #cdd4dd;
+    border-radius: 999px;
+    border: 2px solid #f5f6f8;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #b3bdc9;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-card border border-line bg-white shadow-card;
+  }
+
+  .card-pad {
+    @apply p-5 sm:p-6;
+  }
+
+  .eyebrow {
+    @apply text-[11px] font-bold uppercase tracking-[0.16em] text-orange-600;
+  }
+
+  .page-title {
+    @apply text-page font-bold text-ink;
+  }
+
+  .section-title {
+    @apply text-section font-semibold text-ink;
+  }
+
+  .skip-link {
+    @apply sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-navy focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white;
+  }
+}
+
+@layer utilities {
+  .hero-grid {
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+    background-size: 56px 56px;
+  }
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
+  }
+
+  .chart-grid {
+    background-image: repeating-linear-gradient(
+      to top,
+      transparent 0,
+      transparent calc(50% - 1px),
+      #eef1f4 calc(50% - 1px),
+      #eef1f4 50%
+    );
+  }
+
+  .sketch-paper {
+    background-color: #eeede8;
+    background-image:
+      radial-gradient(120% 90% at 50% 42%, rgba(255, 255, 255, 0.28) 0%, rgba(238, 237, 232, 0) 62%),
+      radial-gradient(100% 100% at 50% 110%, rgba(212, 205, 189, 0.28) 0%, rgba(238, 237, 232, 0) 55%);
+  }
+
+  /* Fades the artwork's own paper margin into the backdrop. */
+  .sketch-float {
+    -webkit-mask-image: radial-gradient(closest-side, #000 72%, transparent 100%);
+    mask-image: radial-gradient(closest-side, #000 72%, transparent 100%);
+  }
+
+  /* Two-stage diagonal shimmer: bottom-left → top-right, then top-left → bottom-right. */
+  .sketch-wave {
+    position: absolute;
+    inset: -35%;
+    pointer-events: none;
+    background: linear-gradient(
+      100deg,
+      rgba(255, 255, 255, 0) 38%,
+      rgba(255, 255, 255, 0.5) 46%,
+      rgba(255, 255, 255, 0.18) 51%,
+      rgba(255, 255, 255, 0) 60%
+    );
+    mix-blend-mode: screen;
+    filter: blur(1.5px);
+    will-change: transform, opacity;
+    animation: sketch-wave-sweep 4.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  }
+}
+
+@keyframes sketch-wave-sweep {
+  0% {
+    transform: translate3d(-170%, 130%, 0);
+    opacity: 0;
+  }
+  7% {
+    opacity: 1;
+  }
+  43% {
+    transform: translate3d(170%, -130%, 0);
+    opacity: 1;
+  }
+  48% {
+    transform: translate3d(170%, -130%, 0);
+    opacity: 0;
+  }
+  52% {
+    transform: translate3d(-170%, -130%, 0);
+    opacity: 0;
+  }
+  57% {
+    opacity: 1;
+  }
+  93% {
+    transform: translate3d(170%, 130%, 0);
+    opacity: 1;
+  }
+  98% {
+    transform: translate3d(170%, 130%, 0);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(-170%, 130%, 0);
+    opacity: 0;
+  }
+}
+
+/* Toast notifications */
+.toast-enter {
+  animation: toast-in 320ms cubic-bezier(0.21, 1.02, 0.73, 1) both;
+}
+
+.toast-leave {
+  animation: toast-out 180ms ease-in both;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.97);
+  }
+}
+
+@keyframes toast-progress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .sketch-wave {
+    display: none;
+  }
+
+  .toast-bar {
+    display: none;
+  }
+}

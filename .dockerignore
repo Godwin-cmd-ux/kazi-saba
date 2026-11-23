@@ -1,0 +1,22 @@
+node_modules
+.next
+out
+build
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+storage
+tests
+*.log
+*.tsbuildinfo
+tsconfig.tsbuildinfo
+.DS_Store
+.vscode
+.idea
+docker-compose.yml
+Dockerfile
+KAZI SABA COMPANY LIMITED – Integrated Management System Professional Documentation Package.pdf
+doc_text.txt
+styling instructions.txt

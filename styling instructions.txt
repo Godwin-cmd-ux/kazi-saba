@@ -1,0 +1,1639 @@
+# MASTER UI/UX DESIGN AND IMPLEMENTATION PROMPT
+## KAZI SABA COMPANY LIMITED – INTEGRATED MANAGEMENT SYSTEM (IMS)
+
+### 1. YOUR ROLE AND PRIMARY OBJECTIVE
+
+You are acting as a Senior Enterprise UI/UX Designer, Senior Frontend Engineer, Design Systems Architect and Enterprise Application Developer.
+
+Your assignment is to design and implement the complete user interface and user experience of the KAZI SABA COMPANY LIMITED Integrated Management System (IMS).
+
+You must produce a premium, modern, professional, enterprise-grade management system whose visual appearance, layout, spacing, colour combinations, navigation, cards, typography, tables, forms, buttons and overall presentation closely follow the design references supplied with this task.
+
+**DESIGN MATCHING IS A STRICT REQUIREMENT.**
+
+I have already approved a particular visual direction. I do not want you to invent another design direction or reinterpret the approved appearance.
+
+The desired result is a clean, sophisticated corporate enterprise interface featuring:
+
+- A professional white/light-grey workspace.
+- A deep navy-blue sidebar.
+- Orange highlights and primary action buttons.
+- A modern top navigation bar.
+- Beautifully organised KPI cards.
+- Professional charts and analytical sections.
+- Clean enterprise data tables.
+- Structured multi-step forms.
+- Consistent departmental workspaces.
+- Responsive layouts for desktop, tablet and mobile.
+- Excellent spacing, typography and visual hierarchy.
+
+The result must look like a professionally commissioned enterprise ERP/IMS product, not a generic CRUD application, ordinary admin template or hastily assembled dashboard.
+
+Do not sacrifice visual quality for implementation speed.
+
+---
+
+# 2. MANDATORY DESIGN REFERENCES AND BRAND IDENTITY
+
+The official KAZI SABA COMPANY LIMITED logo is supplied.
+
+You MUST use the supplied logo as the authoritative branding reference.
+
+Do not recreate, redraw, distort, recolour or replace the logo with another logo.
+
+The application must consistently use the following brand identity.
+
+### Official colour palette
+
+Use these exact primary colours:
+
+| Purpose | Colour | Hex |
+|---|---|---|
+| Primary navy | Deep corporate blue | #26374A |
+| Primary accent | Company orange | #DC7824 |
+| Application background | Light grey | #F5F6F8 |
+| Card background | White | #FFFFFF |
+| Main text | Dark charcoal | #253041 |
+| Secondary text | Muted grey | #748091 |
+| Borders | Light grey | #E5E8ED |
+| Success | Green | #198754 |
+| Warning | Amber | #E6A23C |
+| Danger | Red | #DC3545 |
+
+### Colour application rules
+
+1. Deep navy must dominate the sidebar and major branding elements.
+2. Orange must be used for active navigation indicators, primary buttons, important highlights and selected elements.
+3. White must dominate cards, forms, tables and the main working area.
+4. Light grey must provide the main application background.
+5. Green, amber and red must be reserved for meaningful operational statuses.
+6. Do not introduce unrelated dominant colours.
+7. Do not use excessive gradients.
+8. Do not make the interface unnecessarily colourful.
+
+The application should immediately look recognisable as KAZI SABA IMS.
+
+---
+
+# 3. GLOBAL APPLICATION SHELL
+
+Build one consistent application shell that is shared across all authorised modules.
+
+The shell must contain:
+
+A. Left navigation sidebar.
+B. Top navigation/header.
+C. Main content workspace.
+D. Notification interface.
+E. User profile interface.
+F. Breadcrumb navigation.
+G. Global search.
+H. Language switcher.
+
+### 3.1 Left sidebar
+
+Create a premium deep navy-blue sidebar.
+
+The sidebar must:
+
+- Display the official KAZI SABA logo.
+- Display KAZI SABA COMPANY LIMITED branding.
+- Display an appropriate IMS subtitle.
+- Have a clean vertical navigation structure.
+- Use consistent Lucide icons.
+- Highlight the currently active page using the company orange.
+- Support expandable and collapsible navigation groups.
+- Support a compact icon-only mode.
+- Display only the navigation items authorised for the logged-in user.
+- Maintain consistent spacing between navigation elements.
+- Include a settings entry where permitted.
+
+The sidebar must not look crowded.
+
+Recommended primary navigation structure:
+
+MAIN MENU
+
+1. Dashboard
+2. Management
+3. Engineering
+4. Finance
+5. Chemical Department
+6. Procurement Management Unit
+7. Gold Dealing Unit
+
+SYSTEM
+
+8. Reports
+9. Approvals
+10. Audit Trail
+11. Notifications
+12. Settings
+
+Departmental navigation must expand to reveal the relevant submodules.
+
+Do not display all departmental submenus permanently. Use expandable groups to maintain a clean sidebar.
+
+### 3.2 Top navigation bar
+
+Create a clean white top navigation bar.
+
+It should contain:
+
+- Sidebar collapse/expand control.
+- Current page title or breadcrumb.
+- Global search field.
+- English/Kiswahili language switcher.
+- Notification bell.
+- User avatar.
+- User name and role.
+- Profile dropdown.
+
+The header must remain consistent throughout the application.
+
+### 3.3 Main content workspace
+
+Use a light-grey background (#F5F6F8).
+
+All major content should be presented in white cards or clearly separated sections.
+
+Use:
+
+- Consistent page padding.
+- Appropriate card spacing.
+- Subtle borders.
+- Soft, restrained shadows.
+- Rounded corners.
+- Clear headings.
+- Properly aligned action buttons.
+- Responsive grids.
+
+Do not unnecessarily stretch small content across the entire screen.
+
+Do not overcrowd pages.
+
+---
+
+# 4. GLOBAL DESIGN SYSTEM
+
+Establish reusable design components before implementing departmental pages.
+
+The same component should have the same appearance and behaviour throughout the system.
+
+### Typography
+
+Use Inter as the primary font.
+
+Recommended sizes:
+
+- Main page title: 24–28px.
+- Section title: 18–20px.
+- Card heading: 14–16px.
+- Body text: 14–15px.
+- Table text: 13–14px.
+- Secondary information: 12–13px.
+- Buttons: 13–14px.
+
+Use appropriate font weights.
+
+### Cards
+
+Standard cards must use:
+
+- White background.
+- Subtle border.
+- Approximately 10–12px corner radius.
+- Consistent internal padding.
+- Small, meaningful icons.
+- Clear headings.
+- Properly aligned values.
+
+### Buttons
+
+Create consistent button variants:
+
+1. Primary: Navy or company orange according to action importance.
+2. Secondary: White with subtle border.
+3. Success: Green.
+4. Danger: Red.
+5. Ghost: Transparent with appropriate hover treatment.
+
+All buttons must have consistent heights, typography, spacing and interaction states.
+
+### Status badges
+
+Create reusable status badges for:
+
+- Draft.
+- Submitted.
+- Pending.
+- Under Review.
+- Approved.
+- Rejected.
+- Returned.
+- Posted.
+- Paid.
+- Received.
+- Reversed.
+- Cancelled.
+- Expired.
+- Active.
+- Inactive.
+
+Use appropriate colours consistently.
+
+### Forms
+
+Every form must have:
+
+- Clearly visible labels.
+- Appropriate input types.
+- Consistent input heights.
+- Helpful validation messages.
+- Required-field indicators.
+- Logical field grouping.
+- Appropriate spacing.
+- Clear submission actions.
+- Loading and success states.
+- Error handling.
+
+### Tables
+
+Every major data table must support the features appropriate to its module:
+
+- Search.
+- Filters.
+- Sorting.
+- Pagination.
+- Date-range selection.
+- Status filtering.
+- Row actions.
+- Record details.
+- Export.
+- Print.
+- Empty states.
+- Loading states.
+
+Never make tables visually crowded.
+
+---
+
+# 5. PAGE-BY-PAGE IMPLEMENTATION
+
+You must implement the following page structures and preserve the business functionality specified by the existing documentation.
+
+## MODULE A: MAIN DASHBOARD
+
+### Page 1: Company Management Dashboard
+
+This is the central management overview.
+
+It must communicate the overall operational and financial position of KAZI SABA.
+
+#### Section 1: Page header
+
+Display:
+
+- Management Overview.
+- Welcome message.
+- Current date.
+- Relevant reporting-period selector.
+- Refresh action where appropriate.
+
+#### Section 2: Financial KPI cards
+
+Create professional KPI cards for:
+
+1. Total Revenue.
+2. Total Expenses.
+3. Outstanding Receivables.
+4. Payroll Due.
+
+Each card must display:
+
+- Icon.
+- Label.
+- Main financial value.
+- Appropriate comparison or reporting context where available.
+- Optional trend indicator based on real data.
+
+Use TZS formatting.
+
+#### Section 3: Operational KPI cards
+
+Create cards for:
+
+1. Gold Stock.
+2. Chemical Stock.
+3. Active Employees.
+4. Pending Approvals.
+
+#### Section 4: Analytics
+
+Include:
+
+- Revenue versus expenses chart.
+- Departmental performance chart.
+- Production activity overview.
+- Inventory movement overview.
+
+Use professional charts with appropriate labels and legends.
+
+#### Section 5: Pending approvals
+
+Display pending items grouped by department:
+
+- Finance.
+- Procurement.
+- Gold Dealing.
+- Chemical.
+- Other authorised workflows.
+
+#### Section 6: Daily departmental performance
+
+Display departmental reporting status.
+
+Example:
+
+- Engineering: Submitted.
+- Finance: Pending.
+- Chemicals: Submitted.
+- Procurement: Pending.
+
+#### Section 7: Recent activities
+
+Display recent authorised system activities, including:
+
+- Transaction creation.
+- Approval.
+- Stock receipt.
+- Payment.
+- Departmental submission.
+- Important administrative actions.
+
+All dashboard values must come from actual authorised data.
+
+Never use invented statistics in production.
+
+---
+
+# MODULE B: MANAGEMENT AND HUMAN RESOURCES
+
+Create a dedicated professional workspace for Management and HR.
+
+### Page 2: Management Dashboard
+
+Display:
+
+- Total employees.
+- Active employees.
+- Casual workers.
+- Past workers.
+- Contracts approaching expiry.
+- Daily performance submissions.
+- Pending HR requests.
+
+Include workforce charts and recent activities.
+
+### Page 3: Employee Management
+
+Provide:
+
+- Employee directory.
+- Employee search.
+- Department filters.
+- Position filters.
+- Employment status filters.
+- Employee registration.
+- Employee profile.
+- Employee details.
+- Employment documents.
+- Employment history.
+
+The employee directory should use a professional table on desktop and record cards on mobile.
+
+### Page 4: Employee Registration
+
+Create a structured registration interface with logically separated sections:
+
+- Personal information.
+- Contact information.
+- Employment information.
+- Department and position.
+- Employment dates.
+- Supporting documents.
+
+### Page 5: Employee Profile
+
+Create a detailed employee profile page.
+
+Use organised tabs or sections for:
+
+- Overview.
+- Personal information.
+- Employment details.
+- Contracts.
+- Attendance, where applicable.
+- Documents.
+- Employment history.
+
+Protect sensitive information using role-based permissions.
+
+### Page 6: Casual Workers
+
+Provide:
+
+- Casual worker directory.
+- Registration.
+- Assignment records.
+- Work history.
+- Status.
+- Related documentation.
+
+### Page 7: Past Workers
+
+Provide:
+
+- Former employee directory.
+- Termination or departure records.
+- Previous positions.
+- Employment history.
+- Relevant documents.
+
+Do not mix past workers with active employees in the default employee list.
+
+### Page 8: Employment Contracts
+
+Provide:
+
+- Contract directory.
+- Contract creation.
+- Contract details.
+- Start and end dates.
+- Renewal information.
+- Expiry warnings.
+- Supporting documents.
+
+### Page 9: Daily Performance
+
+Create a professional departmental daily performance submission interface.
+
+It should support:
+
+- Department selection.
+- Reporting date.
+- Work completed.
+- Activities.
+- Achievements.
+- Challenges.
+- Supporting attachments.
+- Submission status.
+- Management comments.
+
+### Page 10: Daily Performance Summary
+
+Provide a management-level view of submitted departmental reports.
+
+Display:
+
+- Departments that submitted.
+- Departments pending submission.
+- Reporting dates.
+- Performance summaries.
+- Management comments.
+- Historical records.
+
+---
+
+# MODULE C: ENGINEERING
+
+Engineering must have a specialised industrial operations interface.
+
+Its pages should feel like a professional engineering and production management system.
+
+### Page 11: Engineering Dashboard
+
+Display:
+
+- Production overview.
+- Active machinery.
+- Maintenance requests.
+- Outstanding safety issues.
+- Elution Plant activity.
+- Production reports.
+- Machinery status.
+
+Include suitable charts and activity summaries.
+
+### Page 12: Elution Plant
+
+Provide:
+
+- Elution job records.
+- Job registration.
+- Job details.
+- Job status.
+- Related production information.
+- Supporting documentation.
+- Historical records.
+
+Do not confuse estimated production with verified physical gold inventory.
+
+### Page 13: Production Reports
+
+Provide:
+
+- Production report directory.
+- Report creation.
+- Reporting dates.
+- Production details.
+- Responsible personnel.
+- Supporting documents.
+- Historical production analytics.
+
+Distinguish estimated and actual production.
+
+### Page 14: Safety Reports
+
+Create a professional safety management interface.
+
+Display:
+
+- Safety inspections.
+- Reported hazards.
+- Severity.
+- Responsible persons.
+- Corrective actions.
+- Due dates.
+- Close-out evidence.
+- Inspection history.
+
+Use meaningful warning and severity indicators.
+
+### Page 15: Maintenance
+
+Provide:
+
+- Maintenance request directory.
+- New maintenance request.
+- Maintenance work orders.
+- Assigned technicians.
+- Scheduled dates.
+- Completion status.
+- Maintenance history.
+
+### Page 16: Machinery
+
+Provide:
+
+- Machinery directory.
+- Machine registration.
+- Machine identification.
+- Machine status.
+- Location.
+- Maintenance history.
+- Related reports.
+- Supporting documents.
+
+Use professional machine cards where appropriate.
+
+---
+
+# MODULE D: FINANCE
+
+Finance is an independent operational department.
+
+It must have a particularly professional, controlled financial interface.
+
+### Page 17: Finance Dashboard
+
+Display:
+
+- Total sales revenue.
+- Expenses.
+- Outstanding debts.
+- Collections.
+- Miner advances outstanding.
+- Salary advances outstanding.
+- Payroll due.
+- Financial transactions awaiting approval.
+
+Include financial charts and transaction summaries.
+
+Do not confuse revenue with collected cash.
+
+### Page 18: Miner Advances
+
+Provide:
+
+- Miner directory or relevant party selection.
+- Advance registration.
+- Advance details.
+- Amount.
+- Date.
+- Responsible employee.
+- Recovery records.
+- Outstanding balance.
+- Approval status.
+- Historical transactions.
+
+### Page 19: Salary Advances
+
+Provide:
+
+- Employee selection.
+- Advance request.
+- Amount.
+- Request date.
+- Approval workflow.
+- Recovery schedule.
+- Outstanding balance.
+- Historical records.
+
+### Page 20: Payroll
+
+Create a complete payroll workspace.
+
+Provide:
+
+- Payroll periods.
+- Payroll preparation.
+- Employee payroll items.
+- Basic salary.
+- Allowances.
+- Overtime.
+- Bonuses.
+- Deductions.
+- PAYE.
+- NSSF.
+- Salary advance recovery.
+- Employer contributions.
+- Net salary.
+- Payroll approval.
+- Payroll posting.
+- Payslip generation.
+- Payroll history.
+
+Clearly distinguish employee deductions from employer contributions.
+
+Display payroll statuses clearly.
+
+Never make unapproved payroll calculations appear as final posted payroll.
+
+### Page 21: Sales
+
+Provide:
+
+- Sales dashboard.
+- Sales records.
+- New sale.
+- Customers.
+- Sale details.
+- Sale lines.
+- Discounts.
+- Tax treatment.
+- Payments.
+- Outstanding balances.
+- Invoice generation.
+- Sales reports.
+
+### Page 22: Office Expenses
+
+Provide:
+
+- Expense directory.
+- Expense registration.
+- Expense category.
+- Description.
+- Amount.
+- Date.
+- Responsible person.
+- Supporting documents.
+- Approval workflow.
+- Payment status.
+- Historical records.
+
+### Page 23: Debt Collection
+
+Provide:
+
+- Debtor directory.
+- Outstanding balances.
+- Debt transaction history.
+- Collection records.
+- Payment references.
+- Outstanding balance calculations.
+- Collection performance reports.
+- Ageing information where supported.
+
+---
+
+# MODULE E: CHEMICAL DEPARTMENT
+
+The chemical interface must emphasise inventory accuracy, safety and batch traceability.
+
+### Page 24: Chemical Dashboard
+
+Display:
+
+- Total chemical stock.
+- Available stock.
+- Reserved stock.
+- Low-stock alerts.
+- Expiring batches.
+- Recent receipts.
+- Recent issues.
+- Pending stock requests.
+
+### Page 25: Chemical Management
+
+Provide:
+
+- Chemical directory.
+- Chemical registration.
+- Chemical details.
+- Unit of measurement.
+- Hazard information.
+- Applicable documentation.
+- Safety Data Sheet references.
+
+### Page 26: Chemical Stock
+
+Create a professional inventory table with:
+
+- Chemical.
+- Batch.
+- Storage location.
+- Available quantity.
+- Reserved quantity.
+- Expiry date.
+- Reorder status.
+
+Display stock quantities with appropriate units.
+
+Allow authorised users to inspect stock movement history.
+
+### Page 27: Chemical Receipts
+
+Provide:
+
+- Goods receipt records.
+- Supplier details.
+- Chemical selection.
+- Batch information.
+- Received quantity.
+- Storage location.
+- Expiry date.
+- Supporting documents.
+- Authorisation and posting status.
+
+Only authorised goods receipts should affect physical stock.
+
+### Page 28: Chemical Issues
+
+Provide:
+
+- Issue request.
+- Requesting department.
+- Chemical.
+- Batch.
+- Available quantity.
+- Requested quantity.
+- Purpose.
+- Responsible person.
+- Approval status.
+- Issue confirmation.
+
+Show available stock before submission.
+
+Do not allow unauthorised or negative stock movements.
+
+### Page 29: Chemical Sales
+
+Provide:
+
+- Chemical sale records.
+- Customer information.
+- Chemical and batch selection.
+- Quantity.
+- Unit price.
+- Revenue.
+- Applicable tax treatment.
+- Payment information.
+- Supporting documents.
+
+### Page 30: Chemical Movements
+
+Provide a detailed movement ledger.
+
+Display:
+
+- Receipt.
+- Issue.
+- Sale.
+- Adjustment.
+- Reversal.
+- Batch.
+- Location.
+- Quantity.
+- Reference.
+- Responsible person.
+- Date and time.
+
+The authoritative stock balance must derive from authorised movements.
+
+### Page 31: Chemical Reports
+
+Provide:
+
+- Stock balance report.
+- Batch report.
+- Expiry report.
+- Receipt report.
+- Issue report.
+- Sales report.
+- Stock movement report.
+- Reconciliation report.
+
+---
+
+# MODULE F: PROCUREMENT MANAGEMENT UNIT (PMU)
+
+Procurement must visually communicate a controlled business workflow.
+
+### Page 32: Procurement Dashboard
+
+Display:
+
+- Total requisitions.
+- Pending requisitions.
+- Approved requisitions.
+- Active RFQs.
+- Purchase orders.
+- Pending goods receipts.
+- Supplier invoices.
+- Procurement spending.
+
+### Page 33: Department Requisitions
+
+Provide:
+
+- Requisition directory.
+- New requisition.
+- Requesting department.
+- Requested items or services.
+- Quantities.
+- Purpose.
+- Budget or need information.
+- Attachments.
+- Approval status.
+
+### Page 34: Requisition Details
+
+Show the full requisition lifecycle.
+
+Provide:
+
+- Request information.
+- Items.
+- Approval history.
+- Comments.
+- Documents.
+- Status timeline.
+
+### Page 35: Budget and Need Review
+
+Provide the appropriate review interface for authorised personnel.
+
+Display:
+
+- Requisition details.
+- Budget information where available.
+- Need assessment.
+- Review comments.
+- Decision.
+
+### Page 36: RFQ Management
+
+Provide:
+
+- RFQ creation.
+- Supplier selection.
+- Requested items.
+- Submission deadlines.
+- RFQ documents.
+- Supplier responses.
+- RFQ status.
+
+### Page 37: Supplier Quotations
+
+Provide:
+
+- Quotation directory.
+- Supplier.
+- Quoted items.
+- Prices.
+- Validity dates.
+- Attachments.
+- Comparison interface.
+
+### Page 38: Quotation Evaluation
+
+Create a professional supplier comparison interface.
+
+Allow authorised users to compare:
+
+- Supplier.
+- Item.
+- Quantity.
+- Unit price.
+- Total price.
+- Delivery information.
+- Relevant evaluation criteria.
+
+Clearly display evaluation decisions and approval history.
+
+### Page 39: Purchase Orders
+
+Provide:
+
+- Purchase order directory.
+- New purchase order.
+- Supplier.
+- Order lines.
+- Quantities.
+- Prices.
+- Terms.
+- Delivery information.
+- Approval.
+- Purchase order document generation.
+
+### Page 40: Goods and Service Receipts
+
+Provide:
+
+- Goods receipt records.
+- Purchase order reference.
+- Supplier.
+- Received items.
+- Quantities.
+- Inspection.
+- Acceptance or rejection.
+- Supporting documentation.
+
+For services, provide service-completion confirmation rather than incorrectly treating services as physical inventory.
+
+### Page 41: Supplier Invoices
+
+Provide:
+
+- Supplier invoice directory.
+- Invoice details.
+- Purchase order reference.
+- Goods receipt reference.
+- Invoice amount.
+- Tax information.
+- Three-way matching status.
+- Finance handover status.
+
+The interface must clearly communicate mismatches.
+
+---
+
+# MODULE G: GOLD DEALING UNIT
+
+Gold Dealing is a high-control transaction environment.
+
+Its interface must look premium, precise and professional.
+
+Do not use excessive gold-coloured backgrounds or decorative effects.
+
+Use the company navy, white and orange identity.
+
+### Page 42: Gold Dealing Dashboard
+
+Display:
+
+- Verified physical gold stock.
+- Gold purchases.
+- Gold sales.
+- Gold transfers.
+- Pending transactions.
+- Recent verified receipts.
+- Transaction approvals.
+- Regulatory reporting status.
+
+### Page 43: Gold Purchases
+
+Create a staged transaction workflow.
+
+The purchase workflow must have six clearly defined stages:
+
+1. Seller and KYC.
+2. Weight and Purity.
+3. Pricing.
+4. Payment.
+5. Documents.
+6. Approval.
+
+Each stage must have a professional form layout.
+
+Display:
+
+- Seller details.
+- Identification information.
+- Contact information.
+- Address.
+- Licence/source information where relevant.
+- Beneficial ownership information where applicable.
+- Gross weight.
+- Purity.
+- Unit price.
+- Gross value.
+- Deductions.
+- Net payable.
+- Payment method.
+- Payment reference.
+- Responsible employee.
+- Supporting documents.
+
+### Page 44: Gold Sales
+
+Provide:
+
+- Buyer information.
+- Gold lot selection.
+- Available stock.
+- Gross weight.
+- Purity.
+- Pricing.
+- Transaction value.
+- Payment information.
+- Documents.
+- Approval.
+
+### Page 45: Gold Inventory
+
+Provide:
+
+- Gold lot directory.
+- Verified quantities.
+- Weight.
+- Purity.
+- Custody location.
+- Receipt reference.
+- Transaction history.
+
+Never treat estimated Elution Plant production as physical Gold Dealing stock.
+
+Physical inventory must only increase following a verified custody receipt.
+
+### Page 46: Gold Transfers
+
+Provide:
+
+- Transfer request.
+- Source location.
+- Destination location.
+- Gold lot.
+- Weight.
+- Authorised personnel.
+- Dispatch details.
+- Receipt confirmation.
+- Supporting documentation.
+- Transfer status.
+
+### Page 47: Gold Adjustments
+
+Provide a controlled adjustment interface.
+
+Require:
+
+- Adjustment reason.
+- Affected lot.
+- Previous quantity.
+- Proposed adjustment.
+- Supporting evidence.
+- Approval.
+- Audit history.
+
+### Page 48: Seller KYC
+
+Provide a secure seller profile and KYC interface.
+
+Display:
+
+- Seller identity.
+- Contact information.
+- Address.
+- Identification documents.
+- Licence/source information where applicable.
+- Beneficial ownership where applicable.
+- KYC completeness.
+- Review status.
+- Restricted compliance information.
+
+Restrict sensitive KYC and AML information according to permissions.
+
+### Page 49: Gold Transaction Register
+
+Create a professional register showing:
+
+- Transaction reference.
+- Transaction type.
+- Seller/buyer.
+- Weight.
+- Purity.
+- Value.
+- Transaction date.
+- Status.
+- Custody information.
+- Responsible employee.
+
+Support relevant regulatory reporting and exports.
+
+---
+
+# MODULE H: SHARED SYSTEM PAGES
+
+### Page 50: Approvals Centre
+
+Build one central approval workspace.
+
+Organise approvals by:
+
+- Department.
+- Transaction type.
+- Amount.
+- Submission date.
+- Requesting employee.
+- Current approval stage.
+- Status.
+
+Provide:
+
+- Approval details.
+- Supporting documents.
+- Approval history.
+- Comments.
+- Approve.
+- Reject.
+- Return for correction.
+
+Do not allow a user to approve their own high-risk transaction where segregation of duties is required.
+
+### Page 51: Notifications
+
+Create a notification centre with:
+
+- Pending approvals.
+- Contract expiry alerts.
+- Low-stock alerts.
+- Expiry alerts.
+- Maintenance alerts.
+- Payroll notifications.
+- Important administrative announcements.
+
+Support read/unread states.
+
+### Page 52: Reports Centre
+
+Create a central reporting interface.
+
+Organise reports by department.
+
+Include:
+
+- Financial reports.
+- HR reports.
+- Engineering reports.
+- Production reports.
+- Safety reports.
+- Chemical reports.
+- Procurement reports.
+- Gold reports.
+- Audit reports.
+
+Every report must have appropriate filters and date ranges.
+
+Provide PDF, Excel and print options where supported.
+
+### Page 53: Audit Trail
+
+Create a professional audit history interface.
+
+Display:
+
+- User.
+- Action.
+- Module.
+- Record reference.
+- Date and time.
+- Previous value where applicable.
+- New value where applicable.
+- Relevant transaction reference.
+
+Use filters and detailed record inspection.
+
+The audit trail must not provide a mechanism to rewrite or delete historical audit records.
+
+### Page 54: User Management
+
+Provide:
+
+- User directory.
+- User creation.
+- User details.
+- User status.
+- Role assignment.
+- Department assignment.
+- Permission management.
+- Account activation/deactivation.
+- Session management where available.
+
+### Page 55: Roles and Permissions
+
+Create a permission management interface.
+
+Organise permissions by:
+
+- Module.
+- View.
+- Create.
+- Amend drafts.
+- Submit.
+- Approve.
+- Reverse.
+- Export.
+- Administration.
+
+Use clear permission groupings rather than a confusing collection of checkboxes.
+
+### Page 56: Settings
+
+Organise settings into appropriate sections:
+
+- Company information.
+- User profile.
+- Security.
+- Language.
+- Notification preferences.
+- Departments.
+- Positions.
+- Locations.
+- Units of measurement.
+- Tax configurations.
+- Approval configurations.
+- System preferences.
+
+Sensitive configurations must only be accessible to authorised administrators.
+
+---
+
+# 6. RESPONSIVE DESIGN REQUIREMENTS
+
+The application must be fully responsive.
+
+### Desktop
+
+- Full sidebar.
+- Full top navigation.
+- Multi-column dashboard cards.
+- Complete professional data tables.
+- Spacious forms.
+- Properly sized charts.
+
+### Tablet
+
+- Collapsible sidebar.
+- Adaptive card grids.
+- Responsive tables.
+- Appropriate form columns.
+
+### Mobile
+
+- Sidebar becomes a navigation drawer.
+- Compact top navigation.
+- Single-column dashboard cards.
+- Tables collapse into well-designed record cards.
+- Forms use full available width.
+- Buttons are touch-friendly.
+- No horizontal overflow.
+- Important actions remain visible.
+- Approval workflows remain fully usable.
+
+Never depend on hover to expose critical actions.
+
+Mobile must feel like a deliberately designed business application, not a desktop page squeezed into a small screen.
+
+---
+
+# 7. ENGLISH AND KISWAHILI LOCALISATION
+
+The application must support both English and Kiswahili.
+
+The language selector must be accessible from the top navigation.
+
+Requirements:
+
+1. All interface labels must have translation keys.
+2. Navigation labels must translate.
+3. Forms must translate.
+4. Status labels must translate.
+5. Validation messages must translate.
+6. Reports must support the selected language.
+7. Language preference must persist for each user.
+8. Long Kiswahili labels must not break the layout.
+9. Legal names, identifiers and stored business values must not be translated.
+10. Use one reviewed terminology glossary across all departments.
+
+Do not implement translations by scattering conditional English/Kiswahili strings throughout components.
+
+---
+
+# 8. INTERACTION AND UX REQUIREMENTS
+
+The application must feel responsive and polished.
+
+Implement appropriate:
+
+- Button hover states.
+- Input focus states.
+- Dropdown animations.
+- Sidebar transitions.
+- Modal transitions.
+- Loading skeletons.
+- Toast notifications.
+- Confirmation dialogs.
+- Empty states.
+- Error states.
+- Success states.
+- Form validation feedback.
+- Search feedback.
+
+Use restrained animations.
+
+Avoid unnecessary movement or distracting visual effects.
+
+Every visible interactive element must perform its advertised action.
+
+Do not create decorative buttons that do nothing.
+
+Do not use fake charts, fake transactions or hardcoded dashboard statistics in production.
+
+---
+
+# 9. HIGH-RISK FINANCIAL AND INVENTORY INTERFACE CONTROLS
+
+The appearance of the system must reinforce its transaction integrity.
+
+Finance, Payroll, Chemical Stock, Procurement and Gold Dealing must have clearly distinguishable transaction states.
+
+Important rules:
+
+1. Draft calculations must be visually distinguishable from posted transactions.
+2. Pending approvals must never appear as completed transactions.
+3. Reversed transactions must remain visible in history.
+4. Stock movements must have traceable references.
+5. Important actions must show confirmation dialogs.
+6. High-risk actions must display relevant warnings.
+7. Sensitive actions must respect role-based permissions.
+8. Supporting documents must be accessible only to authorised users.
+9. Transaction histories must remain traceable.
+10. Never provide unrestricted editing of posted financial or inventory records.
+
+For important transaction details, use a clear status timeline.
+
+For example, Gold Purchase:
+
+Draft → Verified → Approved → Paid → Received into Gold Stock.
+
+A reversal must be represented as a separate controlled transaction, not silent editing of the original transaction.
+
+---
+
+# 10. TECHNICAL IMPLEMENTATION RULES
+
+Before making changes, inspect the existing project thoroughly.
+
+Identify:
+
+- Current framework.
+- Existing routes.
+- Existing layouts.
+- Existing reusable components.
+- Existing styling framework.
+- Existing authentication.
+- Existing permission system.
+- Existing database structure.
+- Existing module functionality.
+
+The implementation must respect the current project architecture.
+
+If the project uses Laravel Blade and Livewire, maintain that architecture unless a documented technical reason requires otherwise.
+
+Do not unnecessarily introduce a new frontend framework.
+
+Do not replace existing backend functionality merely to achieve a visual redesign.
+
+### Component architecture
+
+Create reusable components for:
+
+- Application sidebar.
+- Top navigation.
+- Breadcrumbs.
+- Page headers.
+- KPI cards.
+- Data tables.
+- Status badges.
+- Form controls.
+- Search inputs.
+- Filter panels.
+- Modals.
+- Confirmation dialogs.
+- Notifications.
+- Empty states.
+- Loading skeletons.
+- Charts.
+- Pagination.
+
+Keep components consistent and reusable.
+
+### Styling architecture
+
+Establish central design tokens for:
+
+- Colours.
+- Typography.
+- Spacing.
+- Border radius.
+- Shadows.
+- Component heights.
+- Breakpoints.
+- Transitions.
+
+Avoid scattering unrelated CSS values throughout the project.
+
+Avoid duplicated styles.
+
+Do not use inline styles everywhere.
+
+Do not create a separate design system for every department.
+
+---
+
+# 11. STRICT VISUAL QUALITY CONTROL
+
+These requirements are NON-NEGOTIABLE.
+
+DO NOT:
+
+- Change the official company colour palette.
+- Replace the logo.
+- Introduce a different sidebar design.
+- Give each department a completely different visual identity.
+- Use random colours for KPI cards.
+- Use excessive gradients.
+- Use excessive shadows.
+- Use giant icons.
+- Use oversized page headings.
+- Create overcrowded forms.
+- Create inconsistent table designs.
+- Use unnecessary decorative graphics.
+- Leave pages visually unfinished.
+- Replace functional pages with static mockups.
+- Remove existing business functionality.
+- Invent business processes that contradict the documentation.
+- Hardcode production data.
+- Display inaccessible navigation items to users.
+- Break mobile layouts.
+
+The supplied visual references are the approved design direction.
+
+Reproduce their visual language as closely as technically possible.
+
+Do not claim 100% visual matching without comparing the actual implementation against the supplied reference images.
+
+---
+
+# 12. IMPLEMENTATION WORKFLOW
+
+Work systematically.
+
+### Phase 1: Project inspection
+
+Inspect the entire project and understand its existing structure.
+
+Do not begin by randomly editing files.
+
+Identify existing pages and map them to the page inventory in this prompt.
+
+### Phase 2: Establish the design system
+
+Implement:
+
+- Global colour tokens.
+- Typography.
+- Spacing.
+- Sidebar.
+- Top navigation.
+- Main application shell.
+- Reusable buttons.
+- Reusable cards.
+- Reusable tables.
+- Reusable form elements.
+- Responsive breakpoints.
+
+### Phase 3: Main dashboard
+
+Complete the management dashboard first.
+
+Ensure it closely follows the approved reference design.
+
+### Phase 4: Departmental implementation
+
+Implement the departments in this order:
+
+1. Management and HR.
+2. Engineering.
+3. Finance.
+4. Chemical Department.
+5. Procurement Management Unit.
+6. Gold Dealing Unit.
+
+### Phase 5: Shared pages
+
+Implement:
+
+- Approvals.
+- Notifications.
+- Reports.
+- Audit Trail.
+- User Management.
+- Roles and Permissions.
+- Settings.
+
+### Phase 6: Responsive implementation
+
+Test every page on:
+
+- Desktop.
+- Tablet.
+- Mobile.
+
+### Phase 7: Quality assurance
+
+Verify:
+
+- Visual consistency.
+- Functional navigation.
+- Working buttons.
+- Working forms.
+- Correct permission visibility.
+- Responsive tables.
+- Correct translations.
+- Correct loading states.
+- Correct empty states.
+- No horizontal overflow.
+- No console errors.
+- No broken existing functionality.
+
+---
+
+# 13. FINAL ACCEPTANCE CRITERIA
+
+The project is not complete simply because the pages exist.
+
+The following must be achieved:
+
+1. All pages use the approved KAZI SABA branding.
+2. The sidebar and header are visually consistent.
+3. All departmental dashboards have appropriate professional layouts.
+4. All forms follow the shared design system.
+5. All tables follow the shared design system.
+6. All status badges use consistent meanings and colours.
+7. All pages are responsive.
+8. English and Kiswahili work consistently.
+9. Existing backend functionality is preserved.
+10. Permissions are respected.
+11. High-risk transactions have appropriate visual controls.
+12. No major page is left with an unfinished or generic appearance.
+13. All visible interactions work.
+14. The actual interface is compared against the approved visual references.
+
+### Final instruction
+
+Treat this assignment as the development of a commercial enterprise management product for KAZI SABA COMPANY LIMITED.
+
+I am not asking for a basic admin dashboard.
+
+I want a unified, premium, professional, visually consistent enterprise system where every page feels like it belongs to the same carefully designed product.
+
+The main dashboard, departmental workspaces, forms, tables, reports, approvals, settings and mobile interfaces must all maintain the same design quality.
+
+**Do not improvise the visual identity. Do not simplify the approved layout. Do not redesign pages independently. Follow this specification consistently throughout the entire application.**
+
+Where the existing documentation or application does not provide enough information to implement a business function safely, preserve the existing behaviour and identify the missing requirement instead of inventing it.
+
+The final result must be worthy of being presented to the directors and management of KAZI SABA COMPANY LIMITED.
