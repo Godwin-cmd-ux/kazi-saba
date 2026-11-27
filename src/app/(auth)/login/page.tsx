@@ -7,17 +7,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t.auth.login.title };
 }
 
-export default async function LoginPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ next?: string }>;
-}) {
+export default async function LoginPage() {
   const { t } = await getDictionary();
-  const params = await searchParams;
-  const next =
-    typeof params.next === "string" && params.next.startsWith("/") && !params.next.startsWith("//")
-      ? params.next
-      : undefined;
-
-  return <LoginForm labels={t.auth.login} loadingLabel={t.common.loading} next={next} />;
+  return <LoginForm labels={t.auth.login} loadingLabel={t.common.loading} />;
 }

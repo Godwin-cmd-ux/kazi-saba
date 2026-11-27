@@ -18,6 +18,13 @@ import {
 } from "lucide-react";
 import type { Dictionary } from "@/i18n";
 import { hasAnyPermission } from "@/lib/rbac";
+import {
+  DEPARTMENT_KEYS,
+  departmentKeysForRoles,
+  hasSuperAdminRole,
+  isAssignableRoleKey,
+  type DepartmentKey,
+} from "@/lib/roles";
 
 export type NavLeaf = {
   label: string;
@@ -40,7 +47,31 @@ export type NavGroup = {
   entries: NavEntry[];
 };
 
-const departmentChildren: Record<string, { key: string; labelKey: keyof Dictionary["nav"] }[]> = {
+const DEPARTMENT_META: Record<
+  DepartmentKey,
+  { labelKey: keyof Dictionary["nav"]; icon: LucideIcon }
+> = {
+  management: { labelKey: "management", icon: Users2 },
+  engineering: { labelKey: "engineering", icon: Wrench },
+  finance: { labelKey: "finance", icon: Landmark },
+  chemicals: { labelKey: "chemicals", icon: FlaskConical },
+  procurement: { labelKey: "procurement", icon: ShoppingCart },
+  gold: { labelKey: "gold", icon: Gem },
+};
+
+const DEPARTMENT_PERMISSIONS: Record<DepartmentKey, string[]> = {
+  management: ["management.employees.view", "management.performance.view"],
+  engineering: ["engineering.production.view", "engineering.elution.view"],
+  finance: ["finance.sales.view", "finance.payroll.view", "finance.clearance.view"],
+  chemicals: ["chemical.inventory.view"],
+  procurement: ["procurement.requisitions.view", "procurement.invoices.view"],
+  gold: ["gold.purchases.view", "gold.inventory.view"],
+};
+
+const PERMISSION_DEPARTMENT_CHILDREN: Record<
+  DepartmentKey,
+  { key: string; labelKey: keyof Dictionary["nav"] }[]
+> = {
   management: [
     { key: "employees", labelKey: "employees" },
     { key: "casualWorkers", labelKey: "casualWorkers" },
@@ -62,6 +93,7 @@ const departmentChildren: Record<string, { key: string; labelKey: keyof Dictiona
     { key: "payroll", labelKey: "payroll" },
     { key: "debtCollection", labelKey: "debtCollection" },
     { key: "transactions", labelKey: "transactions" },
+    { key: "clearance", labelKey: "clearance" },
   ],
   chemicals: [
     { key: "chemicalStock", labelKey: "chemicalStock" },
@@ -90,14 +122,35 @@ const departmentChildren: Record<string, { key: string; labelKey: keyof Dictiona
   ],
 };
 
+type DepartmentWorkflowOptions = {
+  employeeWorkflows: boolean;
+  permissions: string[];
+};
+
+function workflowLeaves(t: Dictionary, permissions: string[], employeeWorkflows: boolean): NavLeaf[] {
+  return [
+    ...(employeeWorkflows ? [
+      { label: t.nav.leaveRequests, href: "/workflows/leave" },
+      { label: t.nav.dailyPerformance, href: "/workflows/performance" },
+    ] : []),
+    ...(permissions.includes("workflows.leave.represent") ? [
+      { label: t.management.leave.departmentTitle, href: "/workflows/leave/department" },
+    ] : []),
+  ];
+}
+
 function departmentEntry(
-  key: keyof typeof departmentChildren,
+  key: DepartmentKey,
   label: string,
   icon: LucideIcon,
   permitted: boolean,
   t: Dictionary,
+  workflows?: DepartmentWorkflowOptions,
 ): NavEntry | null {
   if (!permitted) return null;
+  const workflowChildren = workflows
+    ? workflowLeaves(t, workflows.permissions, workflows.employeeWorkflows)
+    : [];
   if (key === "management") {
     return {
       key,
@@ -110,9 +163,26 @@ function departmentEntry(
         { label: t.nav.casualWorkers, href: "/management/casual-workers" },
         { label: t.nav.pastWorkers, href: "/management/past-workers" },
         { label: t.nav.contracts, href: "/management/contracts" },
-        { label: t.nav.dailyPerformance, href: "/management/performance" },
+        { label: t.nav.externalContracts, href: "/management/external-contracts" },
+        {
+          label: t.nav.dailyPerformance,
+          href:
+            workflows?.employeeWorkflows &&
+            !workflows.permissions.includes("management.performance.view")
+              ? "/workflows/performance"
+              : "/management/performance",
+        },
         { label: t.nav.performanceSummary, href: "/management/performance/summary" },
-        { label: t.nav.leaveRequests, href: "/management/leave" },
+        {
+          label: t.nav.leaveRequests,
+          href:
+            workflows?.employeeWorkflows && !workflows.permissions.includes("management.leave.view")
+              ? "/workflows/leave"
+              : "/management/leave",
+        },
+        ...(workflows?.permissions.includes("workflows.leave.represent") ? [
+          { label: t.management.leave.departmentTitle, href: "/workflows/leave/department" },
+        ] : []),
       ],
     };
   }
@@ -129,6 +199,7 @@ function departmentEntry(
         { label: t.nav.safety, href: "/engineering/safety" },
         { label: t.nav.maintenance, href: "/engineering/maintenance" },
         { label: t.nav.machinery, href: "/engineering/machinery" },
+        ...workflowChildren,
       ],
     };
   }
@@ -147,6 +218,7 @@ function departmentEntry(
         { label: t.nav.sales, href: "/chemicals/sales" },
         { label: t.nav.adjustments, href: "/chemicals/adjustments" },
         { label: t.nav.movements, href: "/chemicals/movements" },
+        ...workflowChildren,
       ],
     };
   }
@@ -165,6 +237,8 @@ function departmentEntry(
         { label: t.nav.payroll, href: "/finance/payroll" },
         { label: t.nav.debtCollection, href: "/finance/debts" },
         { label: t.nav.transactions, href: "/finance/transactions" },
+        { label: t.nav.clearance, href: "/finance/clearance" },
+        ...workflowChildren,
       ],
     };
   }
@@ -182,6 +256,7 @@ function departmentEntry(
         { label: t.nav.purchaseOrders, href: "/procurement/purchase-orders" },
         { label: t.nav.goodsReceipts, href: "/procurement/receipts" },
         { label: t.nav.invoices, href: "/procurement/invoices" },
+        ...workflowChildren,
       ],
     };
   }
@@ -199,69 +274,18 @@ function departmentEntry(
         { label: t.nav.transfers, href: "/gold/transfers" },
         { label: t.nav.sales, href: "/gold/sales" },
         { label: t.nav.register, href: "/gold/register" },
+        ...workflowChildren,
       ],
     };
   }
-  return {
-    key,
-    label,
-    icon,
-    children: departmentChildren[key].map((child) => ({
-      label: t.nav[child.labelKey],
-      soon: true,
-    })),
-  };
+  const unreachable: never = key;
+  return unreachable;
 }
 
-export function buildNav(t: Dictionary, permissions: string[]): NavGroup[] {
+function buildSystemGroup(t: Dictionary, permissions: string[]): NavGroup {
   const can = (keys: string[]) => hasAnyPermission({ permissions }, keys);
-
-  const main: NavEntry[] = [
-    { key: "dashboard", label: t.nav.dashboard, icon: LayoutDashboard, href: "/dashboard" },
-  ];
-
-  const departments = [
-    departmentEntry(
-      "management",
-      t.nav.management,
-      Users2,
-      can(["management.employees.view", "management.performance.view"]),
-      t,
-    ),
-    departmentEntry(
-      "engineering",
-      t.nav.engineering,
-      Wrench,
-      can(["engineering.production.view", "engineering.elution.view"]),
-      t,
-    ),
-    departmentEntry(
-      "finance",
-      t.nav.finance,
-      Landmark,
-      can(["finance.sales.view", "finance.payroll.view"]),
-      t,
-    ),
-    departmentEntry(
-      "chemicals",
-      t.nav.chemicals,
-      FlaskConical,
-      can(["chemical.inventory.view"]),
-      t,
-    ),
-    departmentEntry(
-      "procurement",
-      t.nav.procurement,
-      ShoppingCart,
-      can(["procurement.requisitions.view", "procurement.invoices.view"]),
-      t,
-    ),
-    departmentEntry("gold", t.nav.gold, Gem, can(["gold.purchases.view", "gold.inventory.view"]), t),
-  ].filter((entry): entry is NavEntry => entry !== null);
-
-  main.push(...departments);
-
   const system: NavEntry[] = [];
+
   if (can(["reports.view"])) system.push({ key: "reports", label: t.nav.reports, icon: BarChart3, href: "/system/reports" });
   if (can(["approvals.view"])) system.push({ key: "approvals", label: t.nav.approvals, icon: ClipboardCheck, href: "/system/approvals" });
   if (can(["audit.view"])) system.push({ key: "audit", label: t.nav.audit, icon: ScrollText, href: "/system/audit" });
@@ -271,10 +295,92 @@ export function buildNav(t: Dictionary, permissions: string[]): NavGroup[] {
   if (can(["roles.manage"])) system.push({ key: "roles", label: t.nav.roles, icon: ShieldCheck, href: "/system/roles" });
   if (can(["settings.manage"])) system.push({ key: "settings", label: t.nav.settings, icon: Settings, href: "/system/settings" });
 
+  return { key: "system", label: t.nav.system, entries: system };
+}
+
+function buildPermissionNav(t: Dictionary, permissions: string[]): NavGroup[] {
+  const can = (keys: string[]) => hasAnyPermission({ permissions }, keys);
+  const main: NavEntry[] = [
+    { key: "dashboard", label: t.nav.dashboard, icon: LayoutDashboard, href: "/dashboard" },
+  ];
+
+  main.push(
+    ...DEPARTMENT_KEYS.map<NavEntry | null>((key) => {
+      if (!can(DEPARTMENT_PERMISSIONS[key])) return null;
+      return {
+        key,
+        label: t.nav[DEPARTMENT_META[key].labelKey],
+        icon: DEPARTMENT_META[key].icon,
+        children: PERMISSION_DEPARTMENT_CHILDREN[key].map((child) => ({
+          label: t.nav[child.labelKey],
+          soon: true,
+        })),
+      };
+    }).filter((entry): entry is NavEntry => entry !== null),
+  );
+
   return [
     { key: "main", label: t.nav.mainMenu, entries: main },
-    { key: "system", label: t.nav.system, entries: system },
+    buildSystemGroup(t, permissions),
   ];
+}
+
+export function buildNav(
+  t: Dictionary,
+  permissions: string[],
+  roleKeys: string[] = [],
+  employeeWorkflows = false,
+): NavGroup[] {
+  if (hasSuperAdminRole(roleKeys)) return buildPermissionNav(t, permissions);
+
+  const assignedDepartments = departmentKeysForRoles(roleKeys);
+  if (assignedDepartments.length === 0) return buildPermissionNav(t, permissions);
+
+  const can = (keys: string[]) => hasAnyPermission({ permissions }, keys);
+  const hasLegacyRole = roleKeys.some((key) => !isAssignableRoleKey(key));
+  const visibleDepartments = hasLegacyRole
+    ? DEPARTMENT_KEYS.filter(
+        (key) => assignedDepartments.includes(key) || can(DEPARTMENT_PERMISSIONS[key]),
+      )
+    : assignedDepartments;
+  const main: NavEntry[] = [
+    { key: "dashboard", label: t.nav.overview, icon: LayoutDashboard, href: "/dashboard" },
+    ...visibleDepartments
+      .map((key) =>
+        departmentEntry(
+          key,
+          t.nav[DEPARTMENT_META[key].labelKey],
+          DEPARTMENT_META[key].icon,
+          true,
+          t,
+          { employeeWorkflows, permissions },
+        ),
+      )
+      .filter((entry): entry is NavEntry => entry !== null),
+  ];
+
+  const hasCentralLeave = main.some((entry) =>
+    entry.children?.some((child) => child.href === "/management/leave"),
+  );
+  const hasCentralPerformance = main.some((entry) =>
+    entry.children?.some((child) => child.href === "/management/performance"),
+  );
+  const seenWorkflowHrefs = new Set<string>();
+  for (const entry of main) {
+    if (!entry.children) continue;
+    entry.children = entry.children.filter((child) => {
+      if (!child.href?.startsWith("/workflows/")) return true;
+      if (child.href === "/workflows/leave" && hasCentralLeave) return false;
+      if (child.href === "/workflows/performance" && hasCentralPerformance) return false;
+      if (seenWorkflowHrefs.has(child.href)) return false;
+      seenWorkflowHrefs.add(child.href);
+      return true;
+    });
+  }
+
+  const groups: NavGroup[] = [{ key: "main", label: t.nav.mainMenu, entries: main }];
+  if (hasLegacyRole) groups.push(buildSystemGroup(t, permissions));
+  return groups;
 }
 
 export function flattenNav(groups: NavGroup[]): { label: string; parent: string; href?: string; soon?: boolean }[] {

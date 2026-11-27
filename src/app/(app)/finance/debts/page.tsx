@@ -84,7 +84,7 @@ export default async function DebtsPage({
         </div>
         <p className="text-[12px] text-muted sm:ml-auto">
           {t.finance.debts.totalOutstanding}:{" "}
-          <span className="font-semibold tabular-nums text-navy">{formatTzs(totalOutstanding)}</span>
+          <span className={`font-semibold tabular-nums ${totalOutstanding > 0.005 ? "text-danger" : "text-navy"}`}>{formatTzs(totalOutstanding)}</span>
         </p>
       </form>
 
@@ -128,7 +128,7 @@ export default async function DebtsPage({
                         </Td>
                         <Td className="text-muted">{account.phone || "—"}</Td>
                         <Td align="right" className="text-muted">{account._count.transactions}</Td>
-                        <Td align="right" className={balance > 0.005 ? "font-semibold text-[#9a6a12]" : "text-muted"}>
+                        <Td align="right" className={balance > 0.005 ? "font-semibold text-danger" : "text-muted"}>
                           {formatTzs(balance)}
                         </Td>
                       </Tr>
@@ -153,7 +153,7 @@ export default async function DebtsPage({
                           {debtorNumber(account.seq)} · {t.finance.debts.accountTypes[account.type]}
                         </p>
                       </div>
-                      <span className="shrink-0 text-[12.5px] font-semibold tabular-nums text-[#9a6a12]">
+                      <span className={`shrink-0 text-[12.5px] font-semibold tabular-nums ${balance > 0.005 ? "text-danger" : "text-muted"}`}>
                         {formatTzs(balance)}
                       </span>
                     </div>

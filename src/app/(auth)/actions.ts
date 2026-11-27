@@ -16,12 +16,6 @@ import {
   recordFailure,
 } from "@/lib/rate-limit";
 
-function safeNextPath(value: FormDataEntryValue | null): string | undefined {
-  if (typeof value !== "string") return undefined;
-  if (!value.startsWith("/") || value.startsWith("//")) return undefined;
-  return value;
-}
-
 function loginSchema(t: Dictionary) {
   return z.object({
     email: z
@@ -32,45 +26,7 @@ function loginSchema(t: Dictionary) {
       .email(t.auth.validation.emailInvalid),
     password: z.string().min(1, t.auth.validation.passwordMin),
     remember: z.string().optional(),
-    next: z.string().optional(),
   });
-}
-
-function signupSchema(t: Dictionary) {
-  return z
-    .object({
-      fullName: z.string().trim().min(3, t.auth.validation.fullNameMin).max(120),
-      email: z
-        .string()
-        .trim()
-        .toLowerCase()
-        .min(1, t.auth.validation.emailInvalid)
-        .email(t.auth.validation.emailInvalid),
-      phone: z
-        .string()
-        .trim()
-        .optional()
-        .refine(
-          (value) => !value || /^\+?[0-9][0-9\s()-]{6,19}$/.test(value),
-          t.auth.validation.phoneInvalid,
-        ),
-      departmentId: z.string().trim().min(1, t.auth.validation.departmentRequired),
-      password: z
-        .string()
-        .min(8, t.auth.validation.passwordMin)
-        .regex(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/, t.auth.validation.passwordComplexity),
-      confirmPassword: z.string(),
-      terms: z.literal("on", { errorMap: () => ({ message: t.auth.validation.termsRequired }) }),
-    })
-    .superRefine((data, ctx) => {
-      if (data.password !== data.confirmPassword) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["confirmPassword"],
-          message: t.auth.validation.passwordMismatch,
-        });
-      }
-    });
 }
 
 export async function loginAction(
@@ -82,7 +38,6 @@ export async function loginAction(
     email: formData.get("email"),
     password: formData.get("password"),
     remember: formData.get("remember") ?? undefined,
-    next: formData.get("next") ?? undefined,
   });
 
   if (!parsed.success) {
@@ -151,100 +106,5 @@ export async function loginAction(
     },
   });
 
-  redirect(safeNextPath(formData.get("next")) ?? "/dashboard");
-}
-
-export async function signupAction(
-  _previous: AuthState,
-  formData: FormData,
-): Promise<AuthState> {
-  const { t } = await getDictionary();
-  const parsed = signupSchema(t).safeParse({
-    fullName: formData.get("fullName"),
-    email: formData.get("email"),
-    phone: formData.get("phone") || undefined,
-    departmentId: formData.get("departmentId") ?? "",
-    password: formData.get("password"),
-    confirmPassword: formData.get("confirmPassword"),
-    terms: formData.get("terms") ?? undefined,
-  });
-
-  if (!parsed.success) {
-    return {
-      status: "error",
-      fieldErrors: parsed.error.flatten().fieldErrors,
-      values: {
-        fullName: String(formData.get("fullName") ?? ""),
-        email: String(formData.get("email") ?? ""),
-        phone: String(formData.get("phone") ?? ""),
-      },
-    };
-  }
-
-  const { fullName, email, phone, departmentId, password } = parsed.data;
-  const headerStore = await headers();
-  const { ipAddress } = clientInfoFromHeaders(headerStore);
-
-  const [existing, department, readOnlyRole] = await Promise.all([
-    prisma.user.findUnique({ where: { email } }),
-    prisma.department.findUnique({ where: { id: departmentId } }),
-    prisma.role.findUnique({ where: { key: "read_only" } }),
-  ]);
-
-  if (existing) {
-    return {
-      status: "error",
-      message: t.auth.validation.emailTaken,
-      fieldErrors: { email: [t.auth.validation.emailTaken] },
-      values: { fullName, email, phone: phone ?? "" },
-    };
-  }
-  if (!department) {
-    return {
-      status: "error",
-      fieldErrors: { departmentId: [t.auth.validation.departmentRequired] },
-      values: { fullName, email, phone: phone ?? "" },
-    };
-  }
-  if (!readOnlyRole) {
-    return { status: "error", message: t.auth.validation.generic };
-  }
-
-  const passwordHash = await bcrypt.hash(password, 10);
-  const user = await prisma.$transaction(async (tx) => {
-    const created = await tx.user.create({
-      data: {
-        fullName,
-        email,
-        phone: phone || null,
-        passwordHash,
-        departmentId: department.id,
-        status: "ACTIVE",
-        roles: { create: { roleId: readOnlyRole.id } },
-        notifications: {
-          create: {
-            type: "account.welcome",
-            title: "Welcome to KAZI SABA IMS",
-            body: "Your read-only account is active. An administrator can grant departmental permissions.",
-          },
-        },
-      },
-    });
-    return created;
-  });
-
-  await recordAudit({
-    actorId: user.id,
-    actorEmail: user.email,
-    action: "auth.signup",
-    module: "auth",
-    entityType: "User",
-    entityId: user.id,
-    description: `Self-registration created a read-only account for ${department.name}`,
-    newValue: { email: user.email, department: department.code, role: "read_only" },
-    ipAddress,
-  });
-
-  await createSession(user.id);
   redirect("/dashboard");
 }

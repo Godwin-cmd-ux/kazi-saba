@@ -10,6 +10,7 @@ import { clientInfoFromHeaders, requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
 import { hasPermission } from "@/lib/rbac";
+import { assertDepartmentAccess } from "@/lib/hr/access";
 import type { ChemActionState } from "@/lib/chemicals/form-state";
 import {
   InsufficientStockError,
@@ -89,7 +90,9 @@ export async function createChemicalAction(
   _prev: ChemActionState,
   formData: FormData,
 ): Promise<ChemActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "chemicals");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "chemical.chemicals.manage")) return denied(t);
 
   const schema = z.object({
@@ -175,7 +178,9 @@ export async function createReceiptAction(
   _prev: ChemActionState,
   formData: FormData,
 ): Promise<ChemActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "chemicals");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "chemical.receipts.create")) return denied(t);
 
   const schema = z.object({
@@ -311,7 +316,9 @@ export async function postReceiptAction(
   _prev: ChemActionState,
   formData: FormData,
 ): Promise<ChemActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "chemicals");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "chemical.receipts.post")) return denied(t);
 
   const receiptId = text(formData, "receiptId");
@@ -389,7 +396,9 @@ export async function createIssueAction(
   _prev: ChemActionState,
   formData: FormData,
 ): Promise<ChemActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "chemicals");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "chemical.issues.create")) return denied(t);
 
   const schema = z.object({
@@ -479,7 +488,9 @@ export async function approveIssueAction(
   _prev: ChemActionState,
   formData: FormData,
 ): Promise<ChemActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "chemicals");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "chemical.issues.approve")) return denied(t);
 
   const issueId = text(formData, "issueId");
@@ -550,7 +561,9 @@ export async function rejectIssueAction(
   _prev: ChemActionState,
   formData: FormData,
 ): Promise<ChemActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "chemicals");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "chemical.issues.approve")) return denied(t);
 
   const issueId = text(formData, "issueId");
@@ -590,7 +603,9 @@ export async function createSaleAction(
   _prev: ChemActionState,
   formData: FormData,
 ): Promise<ChemActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "chemicals");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "chemical.sales.create")) return denied(t);
 
   const schema = z.object({
@@ -737,7 +752,9 @@ export async function createAdjustmentAction(
   _prev: ChemActionState,
   formData: FormData,
 ): Promise<ChemActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "chemicals");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "chemical.adjustments.create")) return denied(t);
 
   const schema = z.object({
@@ -791,7 +808,9 @@ export async function approveAdjustmentAction(
   _prev: ChemActionState,
   formData: FormData,
 ): Promise<ChemActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "chemicals");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "chemical.adjustments.approve")) return denied(t);
 
   const adjustmentId = text(formData, "adjustmentId");
@@ -861,7 +880,9 @@ export async function rejectAdjustmentAction(
   _prev: ChemActionState,
   formData: FormData,
 ): Promise<ChemActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "chemicals");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "chemical.adjustments.approve")) return denied(t);
 
   const adjustmentId = text(formData, "adjustmentId");

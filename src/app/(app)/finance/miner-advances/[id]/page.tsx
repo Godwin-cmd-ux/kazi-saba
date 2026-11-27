@@ -101,7 +101,7 @@ export default async function MinerAdvanceDetailPage({
           <section className="card overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4 sm:px-6">
               <h2 className="section-title">{t.finance.debts.transactionsTitle}</h2>
-              <span className="text-[12px] font-semibold tabular-nums text-[#9a6a12]">
+              <span className={`text-[12px] font-semibold tabular-nums ${outstanding > 0.005 ? "text-danger" : "text-muted"}`}>
                 {t.finance.minerAdvances.outstandingLabel}: {formatTzs(outstanding)}
               </span>
             </div>

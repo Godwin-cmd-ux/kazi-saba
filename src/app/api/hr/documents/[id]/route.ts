@@ -2,23 +2,31 @@ import { readFile } from "node:fs/promises";
 import { getSessionUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { resolveStoredPath } from "@/lib/hr/documents";
-import { hasPermission } from "@/lib/rbac";
+import { canViewHrDocument } from "@/lib/hr/access";
 
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const user = await getSessionUser();
-  if (!user || !hasPermission(user, "management.documents.view")) {
+  if (!user) {
     return new Response("Not found", { status: 404 });
   }
 
   const { id } = await params;
   const document = await prisma.hrDocument.findUnique({
     where: { id },
-    select: { fileName: true, mimeType: true, storageKey: true, size: true },
+    select: {
+      fileName: true,
+      mimeType: true,
+      storageKey: true,
+      size: true,
+      employeeId: true,
+      externalContractId: true,
+      performanceReport: { select: { employeeId: true } },
+    },
   });
-  if (!document) return new Response("Not found", { status: 404 });
+  if (!document || !canViewHrDocument(user, document)) return new Response("Not found", { status: 404 });
 
   let data: Buffer;
   try {

@@ -166,7 +166,7 @@ export default async function SalaryAdvanceDetailPage({
                 <p className="text-[11px] font-medium uppercase tracking-wide text-muted">
                   {t.finance.salaryAdvances.outstanding}
                 </p>
-                <p className="mt-0.5 text-[17px] font-bold tabular-nums text-[#9a6a12]">{formatTzs(outstanding)}</p>
+                <p className={`mt-0.5 text-[17px] font-bold tabular-nums ${outstanding > 0.005 ? "text-danger" : "text-navy"}`}>{formatTzs(outstanding)}</p>
               </div>
             </div>
             {advance.status === "REJECTED" && advance.decisionNote ? (

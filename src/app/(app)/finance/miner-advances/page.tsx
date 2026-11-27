@@ -56,7 +56,7 @@ export default async function MinerAdvancesPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
           <div>
             <p className="text-[12px] font-medium text-muted">{t.finance.minerAdvances.outstandingLabel}</p>
-            <p className="mt-1 text-[22px] font-bold leading-none text-navy">{formatTzs(totalOutstanding)}</p>
+            <p className={`mt-1 text-[22px] font-bold leading-none ${totalOutstanding > 0.005 ? "text-danger" : "text-navy"}`}>{formatTzs(totalOutstanding)}</p>
           </div>
           <Badge tone="navy">
             {accounts.length} {t.finance.minerAdvances.title}
@@ -102,7 +102,7 @@ export default async function MinerAdvancesPage() {
                       </Td>
                       <Td className="text-muted">{account.phone || "—"}</Td>
                       <Td align="right" className="text-muted">{account._count.transactions}</Td>
-                      <Td align="right" className={balance > 0.005 ? "font-semibold text-[#9a6a12]" : "text-muted"}>
+                      <Td align="right" className={balance > 0.005 ? "font-semibold text-danger" : "text-muted"}>
                         {formatTzs(balance)}
                       </Td>
                     </Tr>
@@ -126,7 +126,7 @@ export default async function MinerAdvancesPage() {
                     </Link>
                     <p className="mt-0.5 font-mono text-[11px] text-muted">{debtorNumber(account.seq)}</p>
                   </div>
-                  <span className="shrink-0 text-[12.5px] font-semibold tabular-nums text-[#9a6a12]">
+                  <span className={`shrink-0 text-[12.5px] font-semibold tabular-nums ${(balances.get(account.id) ?? 0) > 0.005 ? "text-danger" : "text-muted"}`}>
                     {formatTzs(Math.max(0, balances.get(account.id) ?? 0))}
                   </span>
                 </div>

@@ -1,7 +1,6 @@
 "use client";
 
 import { useActionState, useEffect } from "react";
-import Link from "next/link";
 import { loginAction } from "@/app/(auth)/actions";
 import { useSketchPageLoader } from "@/components/loading/sketch-page-loader-provider";
 import { initialAuthState, type AuthState } from "@/lib/auth/form-state";
@@ -14,11 +13,9 @@ import { PasswordInput } from "@/components/auth/password-input";
 export function LoginForm({
   labels,
   loadingLabel,
-  next,
 }: {
   labels: Dictionary["auth"]["login"];
   loadingLabel: string;
-  next?: string;
 }) {
   const [state, formAction] = useActionState<AuthState, FormData>(loginAction, initialAuthState);
   const errors = state.fieldErrors ?? {};
@@ -41,8 +38,6 @@ export function LoginForm({
         noValidate
         onSubmitCapture={() => pageLoader.start()}
       >
-        {next ? <input type="hidden" name="next" value={next} /> : null}
-
         {state.status === "error" && state.message ? (
           <ActionErrorToast message={state.message} />
         ) : null}
@@ -87,12 +82,6 @@ export function LoginForm({
         <SubmitButton pendingLabel={loadingLabel}>{labels.submit}</SubmitButton>
       </form>
 
-      <p className="text-center text-[13px] text-muted">
-        {labels.noAccount}{" "}
-        <Link href="/signup" className="font-semibold text-orange-700 underline-offset-4 hover:underline">
-          {labels.createAccount}
-        </Link>
-      </p>
     </div>
   );
 }

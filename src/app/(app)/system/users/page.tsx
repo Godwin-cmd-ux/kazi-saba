@@ -14,6 +14,7 @@ import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess } from "@/lib/hr/access";
+import { assignableRoleOptions } from "@/lib/system/roles";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -83,10 +84,7 @@ export default async function UsersPage({
       take: PAGE_SIZE,
     }),
     prisma.user.count({ where }),
-    prisma.role.findMany({
-      select: { key: true, name: true, nameSw: true },
-      orderBy: { name: "asc" },
-    }),
+    assignableRoleOptions(),
   ]);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 

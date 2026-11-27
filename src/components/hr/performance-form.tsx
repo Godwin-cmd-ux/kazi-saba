@@ -3,31 +3,41 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
+import { Loader2 } from "lucide-react";
 import { savePerformanceReportAction } from "@/app/(app)/management/actions";
 import { initialHrState, type HrActionState } from "@/lib/hr/form-state";
 import type { Dictionary } from "@/i18n";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { buttonClasses } from "@/components/ui/button";
-import { Loader2 } from "lucide-react";
 
-function PerformanceButtons({ t }: { t: Dictionary }) {
+function PerformanceButtons({
+  t,
+  cancelHref,
+  resubmit,
+}: {
+  t: Dictionary;
+  cancelHref: string;
+  resubmit: boolean;
+}) {
   const { pending } = useFormStatus();
   return (
     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-      <Link href="/management/performance" className={buttonClasses({ variant: "secondary" })}>
+      <Link href={cancelHref} className={buttonClasses({ variant: "secondary" })}>
         {t.common.cancel}
       </Link>
-      <button
-        type="submit"
-        name="intent"
-        value="draft"
-        disabled={pending}
-        className={buttonClasses({ variant: "secondary" })}
-      >
-        {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-        {t.management.performance.saveDraft}
-      </button>
+      {!resubmit ? (
+        <button
+          type="submit"
+          name="intent"
+          value="draft"
+          disabled={pending}
+          className={buttonClasses({ variant: "secondary" })}
+        >
+          {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+          {t.management.performance.saveDraft}
+        </button>
+      ) : null}
       <button
         type="submit"
         name="intent"
@@ -36,7 +46,7 @@ function PerformanceButtons({ t }: { t: Dictionary }) {
         className={buttonClasses({ variant: "primary" })}
       >
         {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-        {t.management.performance.submit}
+        {resubmit ? t.management.performance.resubmit : t.management.performance.submit}
       </button>
     </div>
   );
@@ -46,14 +56,21 @@ export function PerformanceForm({
   t,
   mode,
   departments,
+  employees,
   reportId,
+  cancelHref,
+  isReturned = false,
   defaultValues,
 }: {
   t: Dictionary;
   mode: "create" | "edit";
   departments: { id: string; label: string }[];
+  employees?: { id: string; label: string }[];
   reportId?: string;
+  cancelHref: string;
+  isReturned?: boolean;
   defaultValues: {
+    employeeId?: string;
     departmentId: string;
     reportDate: string;
     workCompleted: string;
@@ -67,6 +84,7 @@ export function PerformanceForm({
     initialHrState,
   );
   const errors = state.fieldErrors ?? {};
+  const resubmit = mode === "edit" && isReturned;
 
   return (
     <form action={formAction} className="space-y-5" noValidate>
@@ -78,26 +96,42 @@ export function PerformanceForm({
           <h2 className="section-title">{t.management.performance.title}</h2>
         </div>
         <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
+          {employees ? (
+            <Field
+              label={t.management.leave.employee}
+              htmlFor="employeeId"
+              required
+              error={errors.employeeId?.[0]}
+            >
+              <Select
+                id="employeeId"
+                name="employeeId"
+                defaultValue={defaultValues.employeeId}
+                invalid={Boolean(errors.employeeId)}
+                required
+              >
+                <option value="">{t.management.fields.selectOption}</option>
+                {employees.map((employee) => (
+                  <option key={employee.id} value={employee.id}>
+                    {employee.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          ) : null}
           <Field
             label={t.management.performance.department}
             htmlFor="departmentId"
             required
             error={errors.departmentId?.[0]}
           >
-            <Select
+            <input type="hidden" name="departmentId" value={defaultValues.departmentId} />
+            <Input
               id="departmentId"
-              name="departmentId"
-              defaultValue={defaultValues.departmentId}
-              invalid={Boolean(errors.departmentId)}
-              required
-            >
-              <option value="">{t.management.fields.selectOption}</option>
-              {departments.map((department) => (
-                <option key={department.id} value={department.id}>
-                  {department.label}
-                </option>
-              ))}
-            </Select>
+              value={departments.find((department) => department.id === defaultValues.departmentId)?.label ?? ""}
+              readOnly
+              aria-readonly="true"
+            />
           </Field>
           <Field
             label={t.management.performance.reportDate}
@@ -147,7 +181,7 @@ export function PerformanceForm({
         </div>
       </section>
 
-      {mode === "create" ? (
+      {mode === "create" || resubmit ? (
         <section className="card">
           <div className="border-b border-line px-5 py-4 sm:px-6">
             <h2 className="section-title">{t.management.performance.attachment}</h2>
@@ -170,7 +204,7 @@ export function PerformanceForm({
         </section>
       ) : null}
 
-      <PerformanceButtons t={t} />
+      <PerformanceButtons t={t} cancelHref={cancelHref} resubmit={resubmit} />
     </form>
   );
 }

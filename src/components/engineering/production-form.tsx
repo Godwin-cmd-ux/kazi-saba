@@ -81,31 +81,6 @@ export function ProductionForm({
               required
             />
           </Field>
-          <Field label={t.engineering.production.headGrade} htmlFor="headGrade" required error={errors.headGrade?.[0]}>
-            <Input
-              id="headGrade"
-              name="headGrade"
-              type="number"
-              step="0.01"
-              min="0"
-              inputMode="decimal"
-              invalid={Boolean(errors.headGrade)}
-              required
-            />
-          </Field>
-          <Field label={t.engineering.production.recoveryPct} htmlFor="recoveryPct" required error={errors.recoveryPct?.[0]}>
-            <Input
-              id="recoveryPct"
-              name="recoveryPct"
-              type="number"
-              step="0.1"
-              min="0"
-              max="100"
-              inputMode="decimal"
-              invalid={Boolean(errors.recoveryPct)}
-              required
-            />
-          </Field>
           <Field label={t.engineering.production.goldProduced} htmlFor="goldProduced" required error={errors.goldProduced?.[0]}>
             <Input
               id="goldProduced"
@@ -116,17 +91,6 @@ export function ProductionForm({
               inputMode="decimal"
               invalid={Boolean(errors.goldProduced)}
               required
-            />
-          </Field>
-          <Field label={t.engineering.production.tailingsGrade} htmlFor="tailingsGrade" error={errors.tailingsGrade?.[0]}>
-            <Input
-              id="tailingsGrade"
-              name="tailingsGrade"
-              type="number"
-              step="0.01"
-              min="0"
-              inputMode="decimal"
-              invalid={Boolean(errors.tailingsGrade)}
             />
           </Field>
           <Field label={t.engineering.production.notes} htmlFor="notes" error={errors.notes?.[0]} className="sm:col-span-2">

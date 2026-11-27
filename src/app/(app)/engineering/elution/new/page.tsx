@@ -5,7 +5,8 @@ import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess } from "@/lib/hr/access";
-import { machineNumber } from "@/lib/engineering/format";
+import { machineNumber, toDateTimeInput } from "@/lib/engineering/format";
+import { employeeNumber } from "@/lib/hr/format";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -26,9 +27,15 @@ export default async function NewElutionJobPage({
     select: { id: true, seq: true, name: true, code: true },
   });
 
+  const employees = await prisma.employee.findMany({
+    where: { status: "ACTIVE" },
+    orderBy: { fullName: "asc" },
+    select: { id: true, seq: true, fullName: true },
+  });
   const defaultMachineId = machines.some((machine) => machine.id === params.machineId)
     ? params.machineId
     : undefined;
+  const now = Date.now();
 
   return (
     <div className="mx-auto max-w-[860px] space-y-5">
@@ -45,7 +52,13 @@ export default async function NewElutionJobPage({
           id: machine.id,
           label: `${machine.code} · ${machine.name} (${machineNumber(machine.seq)})`,
         }))}
+        employees={employees.map((employee) => ({
+          id: employee.id,
+          label: `${employee.fullName} · ${employeeNumber(employee.seq)}`,
+        }))}
         defaultMachineId={defaultMachineId}
+        defaultStartedAt={toDateTimeInput(new Date(now - 3_600_000))}
+        defaultEndedAt={toDateTimeInput(new Date(now))}
         cancelHref="/engineering/elution"
       />
     </div>

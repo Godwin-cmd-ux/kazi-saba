@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess, canDo } from "@/lib/hr/access";
 import { employeeNumber, toDateInput } from "@/lib/hr/format";
+import { EMPLOYEE_DEPARTMENT_CODES } from "@/lib/hr/departments";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -22,7 +23,10 @@ export default async function EditEmployeePage({ params }: { params: Promise<{ i
   if (employee.status === "ARCHIVED") redirect(`/management/employees/${employee.id}`);
 
   const [departments, positions, supervisors] = await Promise.all([
-    prisma.department.findMany({ orderBy: { sortOrder: "asc" } }),
+    prisma.department.findMany({
+      where: { code: { in: [...EMPLOYEE_DEPARTMENT_CODES] } },
+      orderBy: { sortOrder: "asc" },
+    }),
     prisma.position.findMany({ orderBy: { title: "asc" } }),
     prisma.employee.findMany({
       where: { status: "ACTIVE", id: { not: employee.id } },

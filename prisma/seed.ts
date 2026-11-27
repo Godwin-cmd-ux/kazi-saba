@@ -11,7 +11,7 @@ const MODULE_LABELS: Record<string, string> = {
   finance: "Finance",
   chemical: "Chemical Department",
   procurement: "Procurement Management Unit",
-  gold: "Gold Dealing Unit",
+  gold: "Gold Unit Unit",
   approvals: "Approvals",
   reports: "Reports",
   audit: "Audit Trail",
@@ -19,6 +19,7 @@ const MODULE_LABELS: Record<string, string> = {
   roles: "Roles & Permissions",
   settings: "Settings",
   system: "System",
+  workflows: "My departmental workflows",
 };
 
 const ACTION_LABELS: Record<string, string> = {
@@ -42,6 +43,11 @@ const ACTION_LABELS: Record<string, string> = {
 
 const PERMISSION_CATALOGUE = [
   "dashboard.view",
+  "workflows.leave.view",
+  "workflows.leave.create",
+  "workflows.leave.represent",
+  "workflows.performance.view",
+  "workflows.performance.submit",
   "management.employees.view",
   "management.employees.create",
   "management.employees.edit",
@@ -53,6 +59,11 @@ const PERMISSION_CATALOGUE = [
   "management.contracts.view",
   "management.contracts.create",
   "management.contracts.renew",
+  "management.external_contracts.view",
+  "management.external_contracts.create",
+  "management.external_contracts.edit",
+  "management.external_contracts.archive",
+  "management.external_contracts.documents",
   "management.performance.view",
   "management.performance.submit",
   "management.performance.review",
@@ -97,6 +108,12 @@ const PERMISSION_CATALOGUE = [
   "finance.debts.view",
   "finance.debts.manage",
   "finance.debts.approve",
+  "finance.clearance.view",
+  "finance.clearance.act",
+  "finance.tax.view",
+  "finance.tax.create",
+  "finance.tax.assess",
+  "finance.tax.configure",
   "finance.export",
   "chemical.inventory.view",
   "chemical.chemicals.manage",
@@ -195,63 +212,11 @@ const ROLES: {
   },
   {
     key: "management_officer",
-    name: "Management Officer",
-    nameSw: "Afisa Utawala",
-    description: "Executive oversight, daily performance review and approvals.",
-    permissions: [
-      "dashboard.view",
-      "management.employees.view",
-      "management.casual_workers.view",
-      "management.contracts.view",
-      "management.performance.view",
-      "management.performance.review",
-      "management.performance.approve",
-      "management.leave.view",
-      "management.leave.approve",
-      "management.documents.view",
-      "management.export",
-      "engineering.elution.view",
-      "engineering.elution.verify",
-      "engineering.production.view",
-      "engineering.safety.view",
-      "engineering.safety.close",
-      "engineering.maintenance.view",
-      "engineering.maintenance.approve",
-      "engineering.maintenance.complete",
-      "engineering.machinery.view",
-      "engineering.export",
-      "chemical.inventory.view",
-      "chemical.receipts.view",
-      "chemical.receipts.post",
-      "chemical.issues.view",
-      "chemical.issues.approve",
-      "chemical.sales.view",
-      "chemical.adjustments.view",
-      "chemical.adjustments.approve",
-      "chemical.movements.view",
-      "chemical.reports.export",
-      ...byPrefix("finance.").filter(
-        (key) => key.endsWith(".view") || key.endsWith(".approve"),
-      ),
-      ...byPrefix("procurement.").filter(
-        (key) => key.endsWith(".view") || key.endsWith(".approve"),
-      ),
-      "procurement.invoices.pay",
-      "procurement.receipts.post",
-      ...byPrefix("gold.").filter(
-        (key) => key.endsWith(".view") || key.endsWith(".approve"),
-      ),
-      "gold.kyc.verify",
-      "gold.purchases.receive",
-      "gold.transfers.receive",
-      "approvals.view",
-      "approvals.act",
-      "reports.view",
-      "reports.export",
-      "audit.view",
-      "system.backups.view",
-      "system.backups.create",
-    ],
+    name: "Management and HR",
+    nameSw: "Utawala na Rasilimali Watu",
+    description:
+      "Employee lifecycle, casual workers, contracts, daily performance and leave administration.",
+    permissions: ["dashboard.view", ...byPrefix("management."), ...byPrefix("workflows.")],
   },
   {
     key: "hr_officer",
@@ -271,6 +236,11 @@ const ROLES: {
       "management.contracts.view",
       "management.contracts.create",
       "management.contracts.renew",
+      "management.external_contracts.view",
+      "management.external_contracts.create",
+      "management.external_contracts.edit",
+      "management.external_contracts.archive",
+      "management.external_contracts.documents",
       "management.performance.view",
       "management.performance.submit",
       "management.leave.view",
@@ -279,6 +249,7 @@ const ROLES: {
       "management.sensitive.view",
       "management.export",
       "reports.view",
+      ...byPrefix("workflows."),
     ],
   },
   {
@@ -316,6 +287,7 @@ const ROLES: {
       "approvals.view",
       "approvals.act",
       "reports.view",
+      ...byPrefix("workflows."),
     ],
   },
   {
@@ -331,7 +303,7 @@ const ROLES: {
           key !== "engineering.elution.verify" &&
           key !== "engineering.safety.close",
       ),
-      "reports.view",
+      ...byPrefix("workflows."),
     ],
   },
   {
@@ -341,11 +313,10 @@ const ROLES: {
     description: "Sales, expenses, advances, payroll preparation and debt collection.",
     permissions: [
       "dashboard.view",
-      ...byPrefix("finance.").filter((key) => !key.endsWith(".approve")),
-      "procurement.invoices.view",
-      "procurement.invoices.pay",
-      "reports.view",
-      "reports.export",
+      ...byPrefix("finance.").filter(
+        (key) => !key.endsWith(".approve") && key !== "finance.tax.configure",
+      ),
+      ...byPrefix("workflows."),
     ],
   },
   {
@@ -360,7 +331,7 @@ const ROLES: {
           key !== "procurement.purchase_orders.approve" &&
           key !== "procurement.invoices.approve",
       ),
-      "reports.view",
+      ...byPrefix("workflows."),
     ],
   },
   {
@@ -376,13 +347,13 @@ const ROLES: {
           key !== "chemical.issues.approve" &&
           key !== "chemical.adjustments.approve",
       ),
-      "reports.view",
+      ...byPrefix("workflows."),
     ],
   },
   {
     key: "gold_dealing_officer",
-    name: "Gold Dealing Officer",
-    nameSw: "Afisa Biashara ya Dhahabu",
+    name: "Gold Unit Officer",
+    nameSw: "Afisa wa Kitengo cha Dhahabu",
     description: "Gold purchases, custody, KYC, transfers and the transaction register.",
     permissions: [
       "dashboard.view",
@@ -394,7 +365,7 @@ const ROLES: {
           key !== "gold.kyc.verify" &&
           key !== "gold.transfers.receive",
       ),
-      "reports.view",
+      ...byPrefix("workflows."),
     ],
   },
   {
@@ -424,8 +395,8 @@ const ROLES: {
 const DEPARTMENTS = [
   {
     code: "MGMT",
-    name: "Management",
-    nameSw: "Utawala",
+    name: "Management and HR",
+    nameSw: "Utawala na Rasilimali Watu",
     description: "Executive oversight, human resources and daily performance coordination.",
     sortOrder: 1,
   },
@@ -445,24 +416,31 @@ const DEPARTMENTS = [
   },
   {
     code: "CHEM",
-    name: "Chemical Department",
-    nameSw: "Idara ya Kemikali",
+    name: "Chemical Store",
+    nameSw: "Hifadhi ya Kemikali",
     description: "Regulated chemical stock, receipts, issues, sales and batch traceability.",
     sortOrder: 4,
   },
   {
     code: "PMU",
-    name: "Procurement Management Unit",
-    nameSw: "Kitengo cha Ununuzi na Ugavi",
+    name: "Procurement",
+    nameSw: "Ununuzi",
     description: "Requisitions, RFQs, quotations, purchase orders and supplier invoices.",
     sortOrder: 5,
   },
   {
     code: "GOLD",
-    name: "Gold Dealing Unit",
-    nameSw: "Kitengo cha Biashara ya Dhahabu",
+    name: "Gold Unit",
+    nameSw: "Kitengo cha Dhahabu",
     description: "Verified gold custody, purchases, sales, transfers and regulatory records.",
     sortOrder: 6,
+  },
+  {
+    code: "OTHER",
+    name: "Other",
+    nameSw: "Nyingine",
+    description: "Employees whose responsibilities fall outside the six operational departments.",
+    sortOrder: 7,
   },
 ];
 
@@ -477,7 +455,7 @@ const POSITIONS = [
   { title: "Finance Officer", titleSw: "Afisa Fedha", dept: "FIN" },
   { title: "Chemical Store Officer", titleSw: "Afisa Stoo ya Kemikali", dept: "CHEM" },
   { title: "Procurement Officer", titleSw: "Afisa Ununuzi", dept: "PMU" },
-  { title: "Gold Dealing Officer", titleSw: "Afisa Biashara ya Dhahabu", dept: "GOLD" },
+  { title: "Gold Unit Officer", titleSw: "Afisa Kitengo cha Dhahabu", dept: "GOLD" },
 ];
 
 const LOCATIONS = [
@@ -513,7 +491,7 @@ const ACCOUNTS = [
   {
     email: "hr@kazisaba.co.tz",
     fullName: "HR Officer",
-    role: "hr_officer",
+    role: "management_officer",
     dept: "MGMT",
     position: "HR Officer",
   },
@@ -561,10 +539,10 @@ const ACCOUNTS = [
   },
   {
     email: "gold@kazisaba.co.tz",
-    fullName: "Gold Dealing Officer",
+    fullName: "Gold Unit Officer",
     role: "gold_dealing_officer",
     dept: "GOLD",
-    position: "Gold Dealing Officer",
+    position: "Gold Unit Officer",
   },
   {
     email: "viewer@kazisaba.co.tz",
@@ -671,25 +649,57 @@ async function main() {
   const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
   for (const account of ACCOUNTS) {
     const role = await prisma.role.findUniqueOrThrow({ where: { key: account.role } });
-    const user = await prisma.user.upsert({
-      where: { email: account.email },
-      update: {
-        fullName: account.fullName,
-        departmentId: departmentIds.get(account.dept),
-        positionId: positionIds.get(account.position),
-        locale: Locale.EN,
-        status: UserStatus.ACTIVE,
-      },
-      create: {
-        email: account.email,
-        passwordHash,
-        fullName: account.fullName,
-        departmentId: departmentIds.get(account.dept),
-        positionId: positionIds.get(account.position),
-        locale: Locale.EN,
-        status: UserStatus.ACTIVE,
-        emailVerifiedAt: new Date(),
-      },
+    const departmentId = departmentIds.get(account.dept)!;
+    const positionId = positionIds.get(account.position);
+    const user = await prisma.$transaction(async (tx) => {
+      const existingEmployee = await tx.employee.findFirst({
+        where: { email: { equals: account.email, mode: "insensitive" } },
+        orderBy: { createdAt: "asc" },
+      });
+      const employee = existingEmployee
+        ? await tx.employee.update({
+            where: { id: existingEmployee.id },
+            data: {
+              fullName: account.fullName,
+              departmentId: departmentId,
+              positionId: positionId,
+            },
+          })
+        : await tx.employee.create({
+            data: {
+              fullName: account.fullName,
+              phone: "",
+              email: account.email,
+              departmentId: departmentId,
+              positionId: positionId,
+              hiredAt: new Date(),
+              notes: "Employee record provisioned with the foundation system account.",
+            },
+          });
+
+      return tx.user.upsert({
+        where: { email: account.email },
+        update: {
+          fullName: account.fullName,
+          employeeId: employee.id,
+          departmentId: employee.departmentId,
+          positionId: employee.positionId,
+          locale: Locale.EN,
+          status: UserStatus.ACTIVE,
+        },
+        create: {
+          email: account.email,
+          passwordHash,
+          fullName: account.fullName,
+          phone: employee.phone,
+          employeeId: employee.id,
+          departmentId: employee.departmentId,
+          positionId: employee.positionId,
+          locale: Locale.EN,
+          status: UserStatus.ACTIVE,
+          emailVerifiedAt: new Date(),
+        },
+      });
     });
 
     await prisma.userRole.upsert({

@@ -11,7 +11,13 @@ import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess, canDo } from "@/lib/hr/access";
 import { formatDay, formatDayTime } from "@/lib/hr/format";
-import { elutionNumber, engineeringStatusKey, formatGrams } from "@/lib/engineering/format";
+import {
+  elutionNumber,
+  engineeringStatusKey,
+  formatElutionDateTime,
+  formatGrams,
+  formatHours,
+} from "@/lib/engineering/format";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -46,6 +52,7 @@ export default async function ElutionJobPage({
     where: { id },
     include: {
       machine: true,
+      responsibleEmployee: { select: { fullName: true } },
       createdBy: { select: { fullName: true } },
       verifiedBy: { select: { fullName: true } },
     },
@@ -102,6 +109,16 @@ export default async function ElutionJobPage({
             <dl className="grid gap-x-6 gap-y-4 p-5 sm:grid-cols-2 sm:p-6">
               <Detail label={t.engineering.elution.jobDate} value={formatDay(job.jobDate, localeKey)} />
               <Detail label={t.engineering.elution.machine} value={`${job.machine.code} · ${job.machine.name}`} />
+              <Detail
+                label={t.engineering.elution.startedAt}
+                value={job.startedAt ? formatElutionDateTime(job.startedAt, localeKey) : null}
+              />
+              <Detail
+                label={t.engineering.elution.endedAt}
+                value={job.endedAt ? formatElutionDateTime(job.endedAt, localeKey) : null}
+              />
+              <Detail label={t.engineering.elution.totalHours} value={formatHours(job.totalHours, localeKey)} />
+              <Detail label={t.engineering.elution.responsible} value={job.responsibleEmployee?.fullName} />
               <Detail label={t.engineering.elution.customer} value={job.customerName} />
               <Detail label={t.engineering.elution.contact} value={job.customerContact} />
               <Detail label={t.engineering.elution.notes} value={job.notes} />

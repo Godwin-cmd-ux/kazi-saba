@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { PageHeader } from "@/components/ui/page-header";
 import { UserForm } from "@/components/system/user-form";
 import { requireUser } from "@/lib/auth/session";
-import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess } from "@/lib/hr/access";
+import { assignableRoleOptions } from "@/lib/system/roles";
+import { prisma } from "@/lib/db";
+import { employeeNumber } from "@/lib/hr/format";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -12,12 +14,14 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function NewUserPage() {
-  const [{ t, locale }, user, roles] = await Promise.all([
+  const [{ t, locale }, user, roles, employees] = await Promise.all([
     getDictionary(),
     requireUser(),
-    prisma.role.findMany({
-      select: { id: true, key: true, name: true, nameSw: true },
-      orderBy: { name: "asc" },
+    assignableRoleOptions(),
+    prisma.employee.findMany({
+      where: { status: "ACTIVE", user: null },
+      orderBy: { fullName: "asc" },
+      select: { id: true, seq: true, fullName: true },
     }),
   ]);
   assertPageAccess(user, ["users.manage"]);
@@ -31,7 +35,16 @@ export default async function NewUserPage() {
         backHref="/system/users"
         backLabel={t.system.users.backToList}
       />
-      <UserForm t={t} locale={locale} roles={roles} mode="create" />
+      <UserForm
+        t={t}
+        locale={locale}
+        roles={roles}
+        employees={employees.map((employee) => ({
+          id: employee.id,
+          label: `${employee.fullName} · ${employeeNumber(employee.seq)}`,
+        }))}
+        mode="create"
+      />
     </div>
   );
 }

@@ -11,6 +11,7 @@ import { clientInfoFromHeaders, requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
 import { hasPermission } from "@/lib/rbac";
+import { assertDepartmentAccess } from "@/lib/hr/access";
 import type { GoldActionState } from "@/lib/gold/form-state";
 import {
   InsufficientStockError,
@@ -100,7 +101,9 @@ export async function createKycAction(
   _prev: GoldActionState,
   formData: FormData,
 ): Promise<GoldActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "gold");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "gold.kyc.create")) return denied(t);
 
   const schema = z.object({
@@ -183,7 +186,9 @@ export async function verifyKycAction(
   _prev: GoldActionState,
   formData: FormData,
 ): Promise<GoldActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "gold");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "gold.kyc.verify")) return denied(t);
 
   const kycId = text(formData, "kycId");
@@ -223,7 +228,9 @@ export async function rejectKycAction(
   _prev: GoldActionState,
   formData: FormData,
 ): Promise<GoldActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "gold");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "gold.kyc.verify")) return denied(t);
 
   const kycId = text(formData, "kycId");
@@ -267,7 +274,9 @@ export async function createPurchaseAction(
   _prev: GoldActionState,
   formData: FormData,
 ): Promise<GoldActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "gold");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "gold.purchases.create")) return denied(t);
 
   const schema = z.object({
@@ -351,7 +360,9 @@ export async function approvePurchaseAction(
   _prev: GoldActionState,
   formData: FormData,
 ): Promise<GoldActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "gold");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "gold.purchases.approve")) return denied(t);
 
   const purchaseId = text(formData, "purchaseId");
@@ -400,7 +411,9 @@ export async function rejectPurchaseAction(
   _prev: GoldActionState,
   formData: FormData,
 ): Promise<GoldActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "gold");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "gold.purchases.approve")) return denied(t);
 
   const purchaseId = text(formData, "purchaseId");
@@ -444,7 +457,9 @@ export async function receivePurchaseAction(
   _prev: GoldActionState,
   formData: FormData,
 ): Promise<GoldActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "gold");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "gold.purchases.receive")) return denied(t);
 
   const purchaseId = text(formData, "purchaseId");
@@ -528,7 +543,9 @@ export async function createTransferAction(
   _prev: GoldActionState,
   formData: FormData,
 ): Promise<GoldActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "gold");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "gold.transfers.create")) return denied(t);
 
   const schema = z.object({
@@ -622,7 +639,9 @@ export async function receiveTransferAction(
   _prev: GoldActionState,
   formData: FormData,
 ): Promise<GoldActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "gold");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "gold.transfers.receive")) return denied(t);
 
   const transferId = text(formData, "transferId");
@@ -678,7 +697,9 @@ export async function createSaleAction(
   _prev: GoldActionState,
   formData: FormData,
 ): Promise<GoldActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "gold");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "gold.sales.create")) return denied(t);
 
   const schema = z.object({
@@ -753,7 +774,9 @@ export async function approveSaleAction(
   _prev: GoldActionState,
   formData: FormData,
 ): Promise<GoldActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "gold");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "gold.sales.approve")) return denied(t);
 
   const saleId = text(formData, "saleId");
@@ -822,7 +845,9 @@ export async function rejectSaleAction(
   _prev: GoldActionState,
   formData: FormData,
 ): Promise<GoldActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "gold");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "gold.sales.approve")) return denied(t);
 
   const saleId = text(formData, "saleId");

@@ -5,6 +5,7 @@ import {
   uploadContractDocumentAction,
   uploadEmployeeDocumentAction,
 } from "@/app/(app)/management/actions";
+import { uploadExternalContractDocumentAction } from "@/app/(app)/management/external-contracts/actions";
 import { initialHrState, type HrActionState } from "@/lib/hr/form-state";
 import type { Dictionary } from "@/i18n";
 import { Field, Input } from "@/components/ui/field";
@@ -17,16 +18,24 @@ export function DocumentUploadForm({
   id,
 }: {
   t: Dictionary;
-  target: "employee" | "contract";
+  target: "employee" | "contract" | "externalContract";
   id: string;
 }) {
-  const action = target === "employee" ? uploadEmployeeDocumentAction : uploadContractDocumentAction;
+  const action = target === "employee"
+    ? uploadEmployeeDocumentAction
+    : target === "externalContract"
+      ? uploadExternalContractDocumentAction
+      : uploadContractDocumentAction;
   const [state, formAction] = useActionState<HrActionState, FormData>(action, initialHrState);
   const errors = state.fieldErrors ?? {};
 
   return (
     <form action={formAction} className="space-y-3" noValidate>
-      <input type="hidden" name={target === "employee" ? "employeeId" : "contractId"} value={id} />
+      <input
+        type="hidden"
+        name={target === "employee" ? "employeeId" : target === "externalContract" ? "externalContractId" : "contractId"}
+        value={id}
+      />
       {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={t.management.documents.titleLabel} htmlFor={`document-title-${id}`} error={errors.title?.[0]}>

@@ -1,10 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { createElutionJobAction } from "@/app/(app)/engineering/actions";
 import { initialEngState, type EngActionState } from "@/lib/engineering/form-state";
-import { toDateInput, todayUtc } from "@/lib/hr/format";
 import type { Dictionary } from "@/i18n";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
@@ -14,12 +13,18 @@ import { buttonClasses } from "@/components/ui/button";
 export function ElutionForm({
   t,
   machines,
+  employees,
   defaultMachineId,
+  defaultStartedAt,
+  defaultEndedAt,
   cancelHref,
 }: {
   t: Dictionary;
   machines: { id: string; label: string }[];
+  employees: { id: string; label: string }[];
   defaultMachineId?: string;
+  defaultStartedAt: string;
+  defaultEndedAt: string;
   cancelHref: string;
 }) {
   const [state, formAction] = useActionState<EngActionState, FormData>(
@@ -27,6 +32,12 @@ export function ElutionForm({
     initialEngState,
   );
   const errors = state.fieldErrors ?? {};
+  const [startedAt, setStartedAt] = useState(defaultStartedAt);
+  const [endedAt, setEndedAt] = useState(defaultEndedAt);
+  const elapsed = startedAt && endedAt
+    ? (new Date(endedAt).getTime() - new Date(startedAt).getTime()) / 3_600_000
+    : 0;
+  const totalHours = elapsed > 0 ? elapsed.toFixed(2) : "—";
 
   return (
     <form action={formAction} className="space-y-5" noValidate>
@@ -34,15 +45,20 @@ export function ElutionForm({
 
       <section className="card">
         <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
-          <Field label={t.engineering.elution.jobDate} htmlFor="jobDate" required error={errors.jobDate?.[0]}>
-            <Input
-              id="jobDate"
-              name="jobDate"
-              type="date"
-              defaultValue={toDateInput(todayUtc())}
-              invalid={Boolean(errors.jobDate)}
-              required
-            />
+          <Field label={t.engineering.elution.startedAt} htmlFor="startedAt" required error={errors.startedAt?.[0]}>
+            <Input id="startedAt" name="startedAt" type="datetime-local" value={startedAt} onChange={(event) => setStartedAt(event.target.value)} invalid={Boolean(errors.startedAt)} required />
+          </Field>
+          <Field label={t.engineering.elution.endedAt} htmlFor="endedAt" required error={errors.endedAt?.[0]}>
+            <Input id="endedAt" name="endedAt" type="datetime-local" value={endedAt} onChange={(event) => setEndedAt(event.target.value)} invalid={Boolean(errors.endedAt)} required />
+          </Field>
+          <Field label={t.engineering.elution.totalHours} htmlFor="totalHours">
+            <Input id="totalHours" type="text" value={totalHours === "—" ? "—" : `${totalHours} h`} readOnly aria-readonly="true" className="bg-canvas text-muted" />
+          </Field>
+          <Field label={t.engineering.elution.responsible} htmlFor="responsibleEmployeeId" required error={errors.responsibleEmployeeId?.[0]}>
+            <Select id="responsibleEmployeeId" name="responsibleEmployeeId" defaultValue="" invalid={Boolean(errors.responsibleEmployeeId)} required>
+              <option value="">{t.management.fields.selectOption}</option>
+              {employees.map((employee) => <option key={employee.id} value={employee.id}>{employee.label}</option>)}
+            </Select>
           </Field>
           <Field label={t.engineering.elution.customer} htmlFor="customerName" required error={errors.customerName?.[0]}>
             <Input id="customerName" name="customerName" invalid={Boolean(errors.customerName)} required />

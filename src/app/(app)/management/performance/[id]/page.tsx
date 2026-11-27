@@ -9,9 +9,10 @@ import { PerformanceReviewForm } from "@/components/hr/performance-review";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
-import { assertPageAccess, canDo } from "@/lib/hr/access";
+import { assertDepartmentAccess, assertPageAccess, canDo } from "@/lib/hr/access";
 import {
   documentNumber,
+  employeeNumber,
   formatDay,
   formatDayTime,
   hrStatusKey,
@@ -37,6 +38,7 @@ export default async function PerformanceReportPage({
     params,
     searchParams,
   ]);
+  assertDepartmentAccess(user, "management");
   assertPageAccess(user, ["management.performance.view"]);
 
   const report = await prisma.dailyPerformanceReport.findUnique({
@@ -45,29 +47,24 @@ export default async function PerformanceReportPage({
       department: true,
       submittedBy: { select: { id: true, fullName: true } },
       reviewedBy: { select: { id: true, fullName: true } },
+      employee: { select: { id: true, fullName: true, seq: true } },
+      reviewEvents: {
+        orderBy: { createdAt: "asc" },
+        include: { actor: { select: { fullName: true } } },
+      },
       documents: { orderBy: { createdAt: "desc" } },
     },
   });
   if (!report) notFound();
-
-  const audits = await prisma.auditLog.findMany({
-    where: { entityType: "DailyPerformanceReport", entityId: report.id },
-    orderBy: { createdAt: "asc" },
-    take: 20,
-  });
 
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const isOwner = report.submittedById === user.id;
 
   const allowed = {
     review: report.status === "SUBMITTED" && !isOwner && canDo(user, "management.performance.review"),
-    approve: report.status === "REVIEWED" && !isOwner && canDo(user, "management.performance.approve"),
-    return:
-      (report.status === "SUBMITTED" || report.status === "REVIEWED") &&
-      !isOwner &&
-      canDo(user, "management.performance.review"),
+    return: report.status === "SUBMITTED" && !isOwner && canDo(user, "management.performance.review"),
   };
-  const canReview = allowed.review || allowed.approve || allowed.return;
+  const canReview = allowed.review || allowed.return;
 
   const savedMessage =
     query.saved === "draft"
@@ -89,13 +86,13 @@ export default async function PerformanceReportPage({
         actions={
           <>
             <StatusBadge status={hrStatusKey(report.status)} label={t.management.performance.statuses[report.status]} />
-            {report.status === "DRAFT" && isOwner && canDo(user, "management.performance.submit") ? (
+            {(report.status === "DRAFT" || report.status === "RETURNED") && isOwner && canDo(user, "management.performance.submit") ? (
               <Link
                 href={`/management/performance/${report.id}/edit`}
                 className={buttonClasses({ variant: "navy" })}
               >
                 <Pencil className="h-4 w-4" aria-hidden />
-                {t.management.performance.editDraft}
+                {report.status === "RETURNED" ? t.management.performance.resubmit : t.management.performance.editDraft}
               </Link>
             ) : null}
           </>
@@ -191,13 +188,22 @@ export default async function PerformanceReportPage({
                   {report.submittedBy?.fullName ?? "—"} · {formatDayTime(report.createdAt, localeKey)}
                 </p>
               </li>
-              {audits.map((entry) => (
-                <li key={entry.id} className="relative border-l border-line pl-4">
+              {report.reviewEvents.map((event) => (
+                <li key={event.id} className="relative border-l border-line pl-4">
                   <span className="absolute -left-[4.5px] top-1.5 h-2 w-2 rounded-full bg-orange-600" aria-hidden />
-                  <p className="text-[12.5px] font-semibold text-navy">{entry.description}</p>
-                  <p className="mt-0.5 text-[11px] text-muted">
-                    {entry.actorEmail} · {formatDayTime(entry.createdAt, localeKey)}
+                  <p className="text-[12.5px] font-semibold text-navy">
+                    {event.action === "RESUBMITTED"
+                      ? t.management.performance.resubmit
+                      : t.management.performance.statuses[event.action]}
                   </p>
+                  <p className="mt-0.5 text-[11px] text-muted">
+                    {event.actor.fullName} · {formatDayTime(event.createdAt, localeKey)}
+                  </p>
+                  {event.comment ? (
+                    <p className="mt-1.5 whitespace-pre-wrap rounded-lg bg-canvas/70 px-3 py-2 text-[11.5px] leading-5 text-ink">
+                      {event.comment}
+                    </p>
+                  ) : null}
                 </li>
               ))}
             </ol>
@@ -239,6 +245,12 @@ export default async function PerformanceReportPage({
 
           <section className="card card-pad">
             <dl className="space-y-2.5 text-[12px]">
+              <div className="flex items-start justify-between gap-3">
+                <dt className="text-muted">{t.management.leave.employee}</dt>
+                <dd className="text-right font-medium text-ink">
+                  {report.employee ? `${report.employee.fullName} · ${employeeNumber(report.employee.seq)}` : t.management.performance.legacyReport}
+                </dd>
+              </div>
               <div className="flex items-start justify-between gap-3">
                 <dt className="text-muted">{t.management.performance.submittedBy}</dt>
                 <dd className="text-right font-medium text-ink">{report.submittedBy?.fullName ?? "—"}</dd>

@@ -15,3 +15,9 @@ export type ShellNotification = {
   createdAt: string;
   readAt: string | null;
 };
+
+export type ShellNavigationProps = {
+  permissions: string[];
+  roleKeys: string[];
+  employeeWorkflows: boolean;
+};

@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/ui/badge";
 import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FlashToast } from "@/components/ui/flash-toast";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
@@ -26,13 +27,14 @@ const PAGE_SIZE = 12;
 export default async function PastWorkersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; page?: string; saved?: string }>;
+  searchParams: Promise<{ q?: string; page?: string; saved?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
   assertPageAccess(user, ["management.employees.view"]);
 
   const q = (params.q ?? "").trim();
   const page = Math.max(1, Number(params.page) || 1);
+  const print = params.print === "1";
   const seqMatch =
     /^ks[- ]?emp[- ]?0*(\d+)$/i.exec(q)?.[1] ?? (/^0*\d+$/.test(q) ? q.replace(/^0+/, "") : null);
 
@@ -50,8 +52,8 @@ export default async function PastWorkersPage({
       where,
       include: { department: true, position: true },
       orderBy: [{ archivedAt: "desc" }, { fullName: "asc" }],
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      skip: print ? 0 : (page - 1) * PAGE_SIZE,
+      take: print ? undefined : PAGE_SIZE,
     }),
     prisma.employee.count({ where }),
   ]);
@@ -61,19 +63,23 @@ export default async function PastWorkersPage({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
-        eyebrow={t.management.eyebrow}
-        title={t.management.past.title}
-        description={t.management.past.body}
-      />
+      <ReportPrintHeader title={t.management.past.title} filters={q ? [`${t.management.fields.search}: ${q}`] : []} />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.management.eyebrow}
+          title={t.management.past.title}
+          description={t.management.past.body}
+          actions={<PrintReportButton label={t.common.print} />}
+        />
+      </div>
 
-      {params.saved === "archived" ? <FlashToast>{t.management.employees.archived}</FlashToast> : null}
+      {params.saved === "archived" ? <div className="print-hidden"><FlashToast>{t.management.employees.archived}</FlashToast></div> : null}
 
-      <div className="rounded-xl border border-line bg-canvas/70 px-4 py-3">
+      <div className="print-hidden rounded-xl border border-line bg-canvas/70 px-4 py-3">
         <p className="text-[12px] leading-5 text-muted">{t.management.past.notMixNote}</p>
       </div>
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+      <form method="get" className="card print-hidden flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
         <div className="relative flex-1">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted/60"
@@ -108,7 +114,7 @@ export default async function PastWorkersPage({
           <EmptyState icon={Archive} title={t.management.past.empty} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table>
                 <thead>
                   <tr>
@@ -118,7 +124,7 @@ export default async function PastWorkersPage({
                     <Th>{t.management.past.archivedOn}</Th>
                     <Th>{t.management.past.reason}</Th>
                     <Th>{t.management.fields.status}</Th>
-                    <Th align="right">{t.common.actions}</Th>
+                    <Th align="right" className="print-hidden">{t.common.actions}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -141,7 +147,7 @@ export default async function PastWorkersPage({
                       <Td>
                         <StatusBadge status="archived" label={t.management.statuses.ARCHIVED} />
                       </Td>
-                      <Td align="right">
+                      <Td align="right" className="print-hidden">
                         <Link
                           href={`/management/employees/${employee.id}`}
                           className={buttonClasses({ variant: "ghost", size: "sm" })}
@@ -156,7 +162,7 @@ export default async function PastWorkersPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {employees.map((employee) => (
                 <li key={employee.id}>
                   <Link href={`/management/employees/${employee.id}`} className="block px-5 py-4 hover:bg-canvas/50">
@@ -182,14 +188,14 @@ export default async function PastWorkersPage({
           </>
         )}
 
-        <Pagination
+        {!print ? <Pagination
           page={page}
           totalPages={totalPages}
           basePath="/management/past-workers"
           params={{ q, page: String(page) }}
           previousLabel={t.common.previous}
           nextLabel={t.common.next}
-        />
+        /> : null}
       </section>
     </div>
   );

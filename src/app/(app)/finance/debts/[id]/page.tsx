@@ -89,7 +89,7 @@ export default async function DebtorAccountPage({
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <section className="card p-4 sm:p-5">
           <p className="text-[12px] font-medium text-muted">{t.finance.debts.totalOutstanding}</p>
-          <p className="mt-1.5 text-[20px] font-bold leading-none text-[#9a6a12]">{formatTzs(outstanding)}</p>
+          <p className={`mt-1.5 text-[20px] font-bold leading-none ${outstanding > 0.005 ? "text-danger" : "text-navy"}`}>{formatTzs(outstanding)}</p>
         </section>
         {(["ADVANCE", "CHARGE", "REPAYMENT", "CREDIT"] as const).map((type) => (
           <section key={type} className="card p-4 sm:p-5">

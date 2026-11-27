@@ -7,23 +7,25 @@ import { ChevronDown, ChevronsUpDown } from "lucide-react";
 import type { Dictionary } from "@/i18n";
 import { BrandMark, Logo } from "@/components/brand/logo";
 import { buildNav } from "@/components/shell/nav-items";
+import type { ShellNavigationProps } from "@/components/shell/types";
 import { cn } from "@/lib/utils";
 
 export function Sidebar({
   t,
   permissions,
+  roleKeys,
+  employeeWorkflows,
   collapsed,
   mobileOpen,
   onNavigate,
-}: {
+}: ShellNavigationProps & {
   t: Dictionary;
-  permissions: string[];
   collapsed: boolean;
   mobileOpen: boolean;
   onNavigate: () => void;
 }) {
   const pathname = usePathname();
-  const groups = buildNav(t, permissions);
+  const groups = buildNav(t, permissions, roleKeys, employeeWorkflows);
   const compact = collapsed && !mobileOpen;
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
@@ -34,7 +36,7 @@ export function Sidebar({
     <aside
       aria-label={t.nav.mainMenu}
       className={cn(
-        "fixed inset-y-0 left-0 z-40 flex flex-col bg-navy-950 text-white shadow-sidebar transition-[width,transform] duration-200",
+        "print-hidden fixed inset-y-0 left-0 z-40 flex flex-col bg-navy-950 text-white shadow-sidebar transition-[width,transform] duration-200",
         compact ? "w-[80px]" : "w-[272px]",
         mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
       )}

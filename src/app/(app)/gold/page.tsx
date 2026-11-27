@@ -111,7 +111,7 @@ export default async function GoldOverviewPage() {
     { label: t.gold.overview.steps.stock, icon: Vault, href: "/gold/inventory" },
     { label: t.gold.overview.steps.sale, icon: Scale, href: "/gold/sales" },
     { label: t.gold.overview.steps.saleApproval, icon: FileCheck2, href: "/gold/sales" },
-    { label: t.gold.overview.steps.ledger, icon: Coins, href: "/finance/transactions" },
+    { label: t.gold.overview.steps.ledger, icon: Coins, href: "/gold/register" },
     { label: t.gold.overview.steps.register, icon: ClipboardList, href: "/gold/register" },
   ];
 

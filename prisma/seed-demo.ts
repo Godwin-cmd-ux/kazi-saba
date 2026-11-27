@@ -264,7 +264,7 @@ async function seed(ids: {
     "Finance Officer",
     "Chemical Store Officer",
     "Procurement Officer",
-    "Gold Dealing Officer",
+    "Gold Unit Officer",
   ];
 
   const employees: { id: string; basic: number; status: string }[] = [];
@@ -442,6 +442,7 @@ async function seed(ids: {
       data: {
         id: `${DEMO}leave-${String(i + 1).padStart(2, "0")}`,
         employeeId: employees[i].id,
+        departmentId: deptIds[i % 6],
         type: leaveTypes[i % leaveTypes.length],
         startDate: start,
         endDate: end,
@@ -449,6 +450,7 @@ async function seed(ids: {
         reason: "Family responsibilities and personal matters.",
         status: decided ? (i === 13 ? "REJECTED" : "APPROVED") : "PENDING",
         requestedById: ids.hr,
+        submittedAt: at(day(-(2 + (i % 8))), 9),
         decidedById: decided ? ids.manager : null,
         decidedAt: decided ? at(day(-(1 + (i % 5))), 10) : null,
         decisionNote: decided ? (i === 13 ? "Operational coverage insufficient." : "Approved — cover arranged.") : null,

@@ -9,16 +9,22 @@ export function SubmitButton({
   pendingLabel,
   className,
   variant = "primary",
+  name,
+  value,
 }: {
   children: React.ReactNode;
   pendingLabel: string;
   className?: string;
   variant?: "primary" | "navy" | "secondary" | "ghost" | "success" | "danger";
+  name?: string;
+  value?: string;
 }) {
   const { pending } = useFormStatus();
   return (
     <button
       type="submit"
+      name={name}
+      value={value}
       disabled={pending}
       aria-busy={pending}
       className={buttonClasses({ className: `w-full ${className ?? ""}`, variant })}

@@ -3,7 +3,11 @@
 import { usePathname } from "next/navigation";
 import { Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import type { Dictionary, Locale } from "@/i18n";
-import type { ShellNotification, ShellUser } from "@/components/shell/types";
+import type {
+  ShellNavigationProps,
+  ShellNotification,
+  ShellUser,
+} from "@/components/shell/types";
 import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 import { QuickSearch } from "@/components/shell/quick-search";
 import { NotificationsMenu } from "@/components/shell/notifications-menu";
@@ -33,15 +37,16 @@ export function Topbar({
   locale,
   user,
   permissions,
+  roleKeys,
+  employeeWorkflows,
   notifications,
   collapsed,
   onToggleCollapsed,
   onOpenMobile,
-}: {
+}: ShellNavigationProps & {
   t: Dictionary;
   locale: Locale;
   user: ShellUser;
-  permissions: string[];
   notifications: ShellNotification[];
   collapsed: boolean;
   onToggleCollapsed: () => void;
@@ -51,7 +56,7 @@ export function Topbar({
   const pageTitle = pageTitleFor(pathname, t);
 
   return (
-    <header className="sticky top-0 z-20 border-b border-line bg-white/95 backdrop-blur">
+    <header className="print-hidden sticky top-0 z-20 border-b border-line bg-white/95 backdrop-blur">
       <div className="flex h-[64px] items-center gap-2 px-3 sm:gap-3 sm:px-5">
         <button
           type="button"
@@ -81,7 +86,12 @@ export function Topbar({
         </nav>
 
         <div className="ml-auto flex items-center gap-1 sm:gap-2">
-          <QuickSearch t={t} permissions={permissions} />
+          <QuickSearch
+            t={t}
+            permissions={permissions}
+            roleKeys={roleKeys}
+            employeeWorkflows={employeeWorkflows}
+          />
           <LanguageSwitcher locale={locale} label={t.shell.language} />
           <NotificationsMenu t={t} notifications={notifications} locale={locale} />
           <span className="mx-1 hidden h-6 w-px bg-line sm:block" aria-hidden />

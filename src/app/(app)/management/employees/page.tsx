@@ -13,6 +13,7 @@ import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess, canDo } from "@/lib/hr/access";
 import { employeeNumber, formatDay, hrStatusKey } from "@/lib/hr/format";
+import { EMPLOYEE_DEPARTMENT_CODES } from "@/lib/hr/departments";
 import { buttonClasses } from "@/components/ui/button";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -68,7 +69,10 @@ export default async function EmployeesPage({
       take: PAGE_SIZE,
     }),
     prisma.employee.count({ where }),
-    prisma.department.findMany({ orderBy: { sortOrder: "asc" } }),
+    prisma.department.findMany({
+      where: { code: { in: [...EMPLOYEE_DEPARTMENT_CODES] } },
+      orderBy: { sortOrder: "asc" },
+    }),
     prisma.position.findMany({ orderBy: { title: "asc" } }),
   ]);
 

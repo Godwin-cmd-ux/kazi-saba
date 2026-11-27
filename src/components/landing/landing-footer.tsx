@@ -47,7 +47,6 @@ export function LandingFooter({ t, locale }: { t: Dictionary; locale: Locale }) 
             </h3>
             <ul className="mt-4 space-y-2.5 text-[13px] text-muted">
               <li><Link href="/login" className="transition-colors hover:text-navy">{t.landing.footer.signIn}</Link></li>
-              <li><Link href="/signup" className="transition-colors hover:text-navy">{t.landing.footer.signUp}</Link></li>
             </ul>
             <div className="mt-5">
               <LanguageSwitcher locale={locale} label={t.locale.switchTo} />

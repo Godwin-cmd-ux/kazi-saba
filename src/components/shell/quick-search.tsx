@@ -5,15 +5,26 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Search } from "lucide-react";
 import type { Dictionary } from "@/i18n";
 import { buildNav, flattenNav } from "@/components/shell/nav-items";
+import type { ShellNavigationProps } from "@/components/shell/types";
 import { cn } from "@/lib/utils";
 
-export function QuickSearch({ t, permissions }: { t: Dictionary; permissions: string[] }) {
+export function QuickSearch({
+  t,
+  permissions,
+  roleKeys,
+  employeeWorkflows,
+}: ShellNavigationProps & {
+  t: Dictionary;
+}) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
-  const entries = useMemo(() => flattenNav(buildNav(t, permissions)), [t, permissions]);
+  const entries = useMemo(
+    () => flattenNav(buildNav(t, permissions, roleKeys, employeeWorkflows)),
+    [t, permissions, roleKeys, employeeWorkflows],
+  );
   const results = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     const source = normalized ? entries.filter((entry) => entry.label.toLowerCase().includes(normalized)) : entries;

@@ -147,7 +147,7 @@ export default async function SalesPage({
                         <Td align="right" className="font-semibold text-navy">
                           {formatTzs(sale.total)}
                         </Td>
-                        <Td align="right" className={outstanding > 0.005 ? "font-semibold text-[#9a6a12]" : "text-muted"}>
+                        <Td align="right" className={outstanding > 0.005 ? "font-semibold text-danger" : "text-muted"}>
                           {formatTzs(outstanding)}
                         </Td>
                         <Td>

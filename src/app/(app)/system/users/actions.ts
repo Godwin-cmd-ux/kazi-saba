@@ -5,13 +5,21 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import type { Dictionary } from "@/i18n";
 import { clientInfoFromHeaders, requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { hasPermission } from "@/lib/rbac";
 import { recordAudit } from "@/lib/audit";
 import { getDictionary } from "@/lib/locale";
+import { employeeNumber } from "@/lib/hr/format";
 import type { AdminActionState } from "@/lib/system/form-state";
+import {
+  SUPER_ADMIN_ROLE_KEY,
+  hasSuperAdminRole,
+  isAssignableRoleKey,
+  violatesSuperAdminExclusivity,
+} from "@/lib/roles";
 
 const STATUSES = ["ACTIVE", "INVITED", "SUSPENDED"] as const;
 
@@ -38,15 +46,24 @@ async function auditIp(): Promise<string | null> {
   return clientInfoFromHeaders(await headers()).ipAddress ?? null;
 }
 
+type ResolvedRole = { id: string; key: string; name: string };
+
 async function resolveRoles(formData: FormData, t: Dictionary) {
   const ids = [...new Set(formData.getAll("roleIds").map(String).filter(Boolean))];
-  if (ids.length === 0) return { error: failure(t.system.users.errors.noRoles) as AdminActionState };
-  const roles = await prisma.role.findMany({
+  if (ids.length === 0) {
+    return { error: failure(t.system.users.errors.noRoles) as AdminActionState };
+  }
+  const roles: ResolvedRole[] = await prisma.role.findMany({
     where: { id: { in: ids } },
     select: { id: true, key: true, name: true },
   });
-  if (roles.length !== ids.length) {
+  if (roles.length !== ids.length || roles.some((role) => !isAssignableRoleKey(role.key))) {
     return { error: failure(t.system.users.errors.invalid) as AdminActionState };
+  }
+  if (violatesSuperAdminExclusivity(roles.map((role) => role.key))) {
+    return {
+      error: failure(t.system.users.errors.superAdminExclusive) as AdminActionState,
+    };
   }
   return { roles };
 }
@@ -57,6 +74,8 @@ function revalidateUsers(id?: string) {
   if (id) revalidatePath(`/system/users/${id}`);
 }
 
+class LastSuperAdminError extends Error {}
+
 export async function createUserAction(
   _prev: AdminActionState,
   formData: FormData,
@@ -66,18 +85,14 @@ export async function createUserAction(
   const u = t.system.users;
 
   const schema = z.object({
-    fullName: z.string().trim().min(3, u.errors.invalid).max(120),
+    employeeId: z.string().min(1, u.errors.invalid),
     email: z.string().trim().toLowerCase().email(u.errors.invalid).max(160),
-    phone: z.string().trim().max(40).optional(),
-    employeeNumber: z.string().trim().max(40).optional(),
     password: z.string().min(8, u.errors.weakPassword).max(72),
     confirmPassword: z.string(),
   });
   const parsed = schema.safeParse({
-    fullName: text(formData, "fullName"),
+    employeeId: text(formData, "employeeId"),
     email: text(formData, "email"),
-    phone: optional(text(formData, "phone")),
-    employeeNumber: optional(text(formData, "employeeNumber")),
     password: text(formData, "password"),
     confirmPassword: text(formData, "confirmPassword"),
   });
@@ -88,6 +103,20 @@ export async function createUserAction(
 
   const roles = await resolveRoles(formData, t);
   if ("error" in roles && roles.error) return roles.error;
+  if (
+    roles.roles.some((role) => role.key === SUPER_ADMIN_ROLE_KEY) &&
+    !hasSuperAdminRole(user.roles.map((role) => role.key))
+  ) {
+    return failure(u.errors.superAdminDenied);
+  }
+
+  const employee = await prisma.employee.findUnique({
+    where: { id: parsed.data.employeeId },
+    include: { user: { select: { id: true } } },
+  });
+  if (!employee || employee.status !== "ACTIVE" || employee.user) {
+    return failure(u.errors.employeeUnavailable, { employeeId: [u.errors.employeeUnavailable] });
+  }
 
   const existing = await prisma.user.findUnique({
     where: { email: parsed.data.email },
@@ -100,10 +129,13 @@ export async function createUserAction(
   try {
     const created = await prisma.user.create({
       data: {
-        fullName: parsed.data.fullName,
+        fullName: employee.fullName,
         email: parsed.data.email,
-        phone: parsed.data.phone,
-        employeeNumber: parsed.data.employeeNumber,
+        phone: employee.phone,
+        employeeNumber: employeeNumber(employee.seq),
+        employeeId: employee.id,
+        departmentId: employee.departmentId,
+        positionId: employee.positionId,
         passwordHash,
         status: "ACTIVE",
         roles: { create: roles.roles.map((role) => ({ roleId: role.id })) },
@@ -112,7 +144,7 @@ export async function createUserAction(
     });
     createdId = created.id;
   } catch {
-    return failure(u.errors.emailTaken, { email: [u.errors.emailTaken] });
+    return failure(u.errors.invalid);
   }
 
   await recordAudit({
@@ -122,10 +154,11 @@ export async function createUserAction(
     module: "users",
     entityType: "User",
     entityId: createdId,
-    description: `Created user account ${parsed.data.email} with role profiles ${roles.roles.map((role) => role.key).join(", ")}.`,
+    description: `Created user account ${parsed.data.email} for employee ${employee.fullName} with role profiles ${roles.roles.map((role) => role.key).join(", ")}.`,
     newValue: {
       email: parsed.data.email,
-      fullName: parsed.data.fullName,
+      employeeId: employee.id,
+      departmentId: employee.departmentId,
       roles: roles.roles.map((role) => role.key),
     },
     ipAddress: await auditIp(),
@@ -146,7 +179,7 @@ export async function updateUserAction(
   const id = text(formData, "id");
   const target = await prisma.user.findUnique({
     where: { id },
-    include: { roles: { select: { roleId: true } } },
+    include: { roles: { select: { roleId: true, role: { select: { key: true } } } } },
   });
   if (!target) return failure(u.errors.notFound);
 
@@ -171,6 +204,16 @@ export async function updateUserAction(
 
   const currentRoleIds = new Set(target.roles.map((role) => role.roleId));
   const nextRoleIds = new Set(roles.roles.map((role) => role.id));
+  const currentRoleKeys = target.roles.map((role) => role.role.key);
+  const nextRoleKeys = roles.roles.map((role) => role.key);
+  const targetIsSuperAdmin = currentRoleKeys.includes(SUPER_ADMIN_ROLE_KEY);
+  const nextIsSuperAdmin = nextRoleKeys.includes(SUPER_ADMIN_ROLE_KEY);
+  const actorIsSuperAdmin = hasSuperAdminRole(user.roles.map((role) => role.key));
+
+  if ((targetIsSuperAdmin || nextIsSuperAdmin) && !actorIsSuperAdmin) {
+    return failure(u.errors.superAdminDenied);
+  }
+
   const rolesChanged =
     currentRoleIds.size !== nextRoleIds.size ||
     [...currentRoleIds].some((roleId) => !nextRoleIds.has(roleId));
@@ -187,42 +230,49 @@ export async function updateUserAction(
     return failure(u.errors.emailTaken, { email: [u.errors.emailTaken] });
   }
 
-  const previousRoleKeys = await prisma.role.findMany({
-    where: { id: { in: [...currentRoleIds] } },
-    select: { key: true },
-  });
-
   try {
-    await prisma.$transaction([
-      prisma.user.update({
-        where: { id: target.id },
-        data: {
-          fullName: parsed.data.fullName,
-          email: parsed.data.email,
-          phone: parsed.data.phone ?? null,
-          employeeNumber: parsed.data.employeeNumber ?? null,
-          status: parsed.data.status,
-        },
-      }),
-      prisma.userRole.deleteMany({
-        where: { userId: target.id, roleId: { notIn: [...nextRoleIds] } },
-      }),
-      prisma.userRole.createMany({
-        data: [...nextRoleIds]
-          .filter((roleId) => !currentRoleIds.has(roleId))
-          .map((roleId) => ({ userId: target.id, roleId })),
-        skipDuplicates: true,
-      }),
-      ...(parsed.data.status !== "ACTIVE"
-        ? [
-            prisma.session.updateMany({
-              where: { userId: target.id, revokedAt: null },
-              data: { revokedAt: new Date() },
-            }),
-          ]
-        : []),
-    ]);
-  } catch {
+    await prisma.$transaction(
+      async (tx) => {
+        if (
+          targetIsSuperAdmin &&
+          target.status === "ACTIVE" &&
+          (!nextIsSuperAdmin || parsed.data.status !== "ACTIVE")
+        ) {
+          const activeSuperAdmins = await tx.user.count({
+            where: {
+              status: "ACTIVE",
+              roles: { some: { role: { key: SUPER_ADMIN_ROLE_KEY } } },
+            },
+          });
+          if (activeSuperAdmins <= 1) throw new LastSuperAdminError();
+        }
+
+        await tx.user.update({
+          where: { id: target.id },
+          data: {
+            fullName: parsed.data.fullName,
+            email: parsed.data.email,
+            phone: parsed.data.phone ?? null,
+            employeeNumber: parsed.data.employeeNumber ?? null,
+            status: parsed.data.status,
+          },
+        });
+        await tx.userRole.deleteMany({ where: { userId: target.id } });
+        await tx.userRole.createMany({
+          data: roles.roles.map((role) => ({ userId: target.id, roleId: role.id })),
+          skipDuplicates: true,
+        });
+        if (parsed.data.status !== "ACTIVE") {
+          await tx.session.updateMany({
+            where: { userId: target.id, revokedAt: null },
+            data: { revokedAt: new Date() },
+          });
+        }
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  } catch (error) {
+    if (error instanceof LastSuperAdminError) return failure(u.errors.lastSuperAdmin);
     return failure(u.errors.invalid);
   }
 
@@ -240,13 +290,13 @@ export async function updateUserAction(
       email: target.email,
       fullName: target.fullName,
       status: target.status,
-      roles: previousRoleKeys.map((role) => role.key),
+      roles: currentRoleKeys,
     },
     newValue: {
       email: parsed.data.email,
       fullName: parsed.data.fullName,
       status: parsed.data.status,
-      roles: roles.roles.map((role) => role.key),
+      roles: nextRoleKeys,
     },
     ipAddress: await auditIp(),
   });
@@ -273,8 +323,17 @@ export async function resetPasswordAction(
     return failure(u.passwordMismatch, { confirmPassword: [u.passwordMismatch] });
   }
 
-  const target = await prisma.user.findUnique({ where: { id }, select: { id: true, email: true } });
+  const target = await prisma.user.findUnique({
+    where: { id },
+    include: { roles: { select: { role: { select: { key: true } } } } },
+  });
   if (!target) return failure(u.errors.notFound);
+  if (
+    target.roles.some(({ role }) => role.key === SUPER_ADMIN_ROLE_KEY) &&
+    !hasSuperAdminRole(user.roles.map((role) => role.key))
+  ) {
+    return failure(u.errors.superAdminDenied);
+  }
 
   await prisma.$transaction([
     prisma.user.update({

@@ -10,8 +10,10 @@ import { clientInfoFromHeaders, requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
 import { hasPermission } from "@/lib/rbac";
+import { assertDepartmentAccess } from "@/lib/hr/access";
 import type { EngActionState } from "@/lib/engineering/form-state";
 import { parseDateInput } from "@/lib/hr/format";
+import { elutionHours, elutionJobDate, parseElutionDateTime } from "@/lib/engineering/format";
 
 const MACHINE_CATEGORIES = [
   "ELUTION_PLANT",
@@ -72,12 +74,15 @@ function revalidateEngineering(path?: string) {
 const requiredDate = (t: Dictionary) =>
   z.custom<Date>((value) => value instanceof Date, { message: t.engineering.validation.dateInvalid });
 const dateInput = (formData: FormData, key: string) => parseDateInput(formData.get(key));
+const timestampInput = (formData: FormData, key: string) => parseElutionDateTime(formData.get(key));
 
 export async function createMachineAction(
   _prev: EngActionState,
   formData: FormData,
 ): Promise<EngActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "engineering");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "engineering.machinery.create")) return denied(t);
 
   const schema = z.object({
@@ -134,7 +139,9 @@ export async function updateMachineStatusAction(
   _prev: EngActionState,
   formData: FormData,
 ): Promise<EngActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "engineering");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "engineering.machinery.create")) return denied(t);
 
   const machineId = text(formData, "machineId");
@@ -175,11 +182,15 @@ export async function createElutionJobAction(
   _prev: EngActionState,
   formData: FormData,
 ): Promise<EngActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "engineering");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "engineering.elution.create")) return denied(t);
 
   const schema = z.object({
-    jobDate: requiredDate(t),
+    startedAt: z.custom<Date>((value) => value instanceof Date && !Number.isNaN(value.getTime()), { message: t.engineering.validation.dateTimeRequired }),
+    endedAt: z.custom<Date>((value) => value instanceof Date && !Number.isNaN(value.getTime()), { message: t.engineering.validation.dateTimeRequired }),
+    responsibleEmployeeId: z.string().min(1, t.engineering.validation.employeeRequired),
     customerName: z.string().trim().min(2, t.engineering.validation.required).max(120),
     customerContact: z.string().trim().max(80).optional(),
     machineId: z.string().min(1, t.engineering.validation.machineRequired),
@@ -188,7 +199,9 @@ export async function createElutionJobAction(
   });
 
   const parsed = schema.safeParse({
-    jobDate: dateInput(formData, "jobDate"),
+    startedAt: timestampInput(formData, "startedAt"),
+    endedAt: timestampInput(formData, "endedAt"),
+    responsibleEmployeeId: text(formData, "responsibleEmployeeId"),
     customerName: text(formData, "customerName"),
     customerContact: optionalText(formData, "customerContact"),
     machineId: text(formData, "machineId"),
@@ -198,14 +211,27 @@ export async function createElutionJobAction(
   if (!parsed.success) return toFieldErrors(parsed.error);
   const data = parsed.data;
 
-  const machine = await prisma.machine.findUnique({ where: { id: data.machineId } });
+  if (data.endedAt <= data.startedAt) {
+    return { status: "error", fieldErrors: { endedAt: [t.engineering.validation.endAfterStart] } };
+  }
+  const [machine, responsible] = await Promise.all([
+    prisma.machine.findUnique({ where: { id: data.machineId } }),
+    prisma.employee.findUnique({ where: { id: data.responsibleEmployeeId }, select: { id: true, status: true } }),
+  ]);
   if (!machine) {
     return { status: "error", fieldErrors: { machineId: [t.engineering.validation.machineRequired] } };
+  }
+  if (!responsible || responsible.status !== "ACTIVE") {
+    return { status: "error", fieldErrors: { responsibleEmployeeId: [t.engineering.validation.employeeRequired] } };
   }
 
   const job = await prisma.elutionJob.create({
     data: {
-      jobDate: data.jobDate,
+      jobDate: elutionJobDate(data.startedAt),
+      startedAt: data.startedAt,
+      endedAt: data.endedAt,
+      totalHours: String(elutionHours(data.startedAt, data.endedAt)),
+      responsibleEmployeeId: data.responsibleEmployeeId,
       customerName: data.customerName,
       customerContact: data.customerContact,
       machineId: data.machineId,
@@ -223,7 +249,14 @@ export async function createElutionJobAction(
     entityType: "ElutionJob",
     entityId: job.id,
     description: `Recorded elution job for ${job.customerName} on ${machine.code} (estimate only)`,
-    newValue: { machine: machine.code, estimatedProduct: String(job.estimatedProduct) },
+    newValue: {
+      machine: machine.code,
+      estimatedProduct: String(job.estimatedProduct),
+      startedAt: job.startedAt?.toISOString(),
+      endedAt: job.endedAt?.toISOString(),
+      totalHours: String(job.totalHours),
+      responsibleEmployeeId: job.responsibleEmployeeId,
+    },
     ipAddress: await auditContext(),
   });
 
@@ -235,7 +268,9 @@ export async function verifyElutionJobAction(
   _prev: EngActionState,
   formData: FormData,
 ): Promise<EngActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "engineering");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "engineering.elution.verify")) return denied(t);
 
   const jobId = text(formData, "jobId");
@@ -285,7 +320,9 @@ export async function createProductionReportAction(
   _prev: EngActionState,
   formData: FormData,
 ): Promise<EngActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "engineering");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "engineering.production.create")) return denied(t);
 
   const schema = z.object({
@@ -293,8 +330,8 @@ export async function createProductionReportAction(
     shift: z.enum(SHIFT_TYPES),
     machineId: z.string().optional(),
     tonsMilled: z.number().positive(t.engineering.validation.positive).max(100_000),
-    headGrade: z.number().nonnegative(t.engineering.validation.numberInvalid).max(10_000),
-    recoveryPct: z.number().min(0, t.engineering.validation.percentage).max(100, t.engineering.validation.percentage),
+    headGrade: z.number().nonnegative(t.engineering.validation.numberInvalid).max(10_000).optional(),
+    recoveryPct: z.number().min(0, t.engineering.validation.percentage).max(100, t.engineering.validation.percentage).optional(),
     goldProduced: z.number().positive(t.engineering.validation.positive).max(1_000_000),
     tailingsGrade: z.number().nonnegative(t.engineering.validation.numberInvalid).max(10_000).optional(),
     notes: z.string().trim().max(2000).optional(),
@@ -305,8 +342,8 @@ export async function createProductionReportAction(
     shift: text(formData, "shift") || "DAY",
     machineId: optionalText(formData, "machineId"),
     tonsMilled: numberValue(formData, "tonsMilled"),
-    headGrade: numberValue(formData, "headGrade"),
-    recoveryPct: numberValue(formData, "recoveryPct"),
+    headGrade: optionalNumberValue(formData, "headGrade"),
+    recoveryPct: optionalNumberValue(formData, "recoveryPct"),
     goldProduced: numberValue(formData, "goldProduced"),
     tailingsGrade: optionalNumberValue(formData, "tailingsGrade"),
     notes: optionalText(formData, "notes"),
@@ -327,8 +364,8 @@ export async function createProductionReportAction(
       shift: data.shift,
       machineId: data.machineId,
       tonsMilled: String(data.tonsMilled),
-      headGrade: String(data.headGrade),
-      recoveryPct: String(data.recoveryPct),
+      headGrade: String(data.headGrade ?? 0),
+      recoveryPct: String(data.recoveryPct ?? 0),
       goldProduced: String(data.goldProduced),
       tailingsGrade: data.tailingsGrade !== undefined ? String(data.tailingsGrade) : undefined,
       notes: data.notes,
@@ -347,6 +384,7 @@ export async function createProductionReportAction(
     newValue: {
       tonsMilled: String(report.tonsMilled),
       recoveryPct: String(report.recoveryPct),
+      headGrade: String(report.headGrade),
       goldProduced: String(report.goldProduced),
     },
     ipAddress: await auditContext(),
@@ -360,7 +398,9 @@ export async function createSafetyInspectionAction(
   _prev: EngActionState,
   formData: FormData,
 ): Promise<EngActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "engineering");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "engineering.safety.create")) return denied(t);
 
   const schema = z.object({
@@ -425,7 +465,9 @@ export async function closeSafetyInspectionAction(
   _prev: EngActionState,
   formData: FormData,
 ): Promise<EngActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "engineering");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "engineering.safety.close")) return denied(t);
 
   const inspectionId = text(formData, "inspectionId");
@@ -466,7 +508,9 @@ export async function createWorkOrderAction(
   _prev: EngActionState,
   formData: FormData,
 ): Promise<EngActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "engineering");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "engineering.maintenance.create")) return denied(t);
 
   const schema = z.object({
@@ -520,7 +564,9 @@ export async function approveWorkOrderAction(
   _prev: EngActionState,
   formData: FormData,
 ): Promise<EngActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "engineering");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "engineering.maintenance.approve")) return denied(t);
 
   const orderId = text(formData, "orderId");
@@ -558,7 +604,9 @@ export async function cancelWorkOrderAction(
   _prev: EngActionState,
   formData: FormData,
 ): Promise<EngActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "engineering");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "engineering.maintenance.approve")) return denied(t);
 
   const orderId = text(formData, "orderId");
@@ -592,7 +640,9 @@ export async function startWorkOrderAction(
   _prev: EngActionState,
   formData: FormData,
 ): Promise<EngActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "engineering");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "engineering.maintenance.complete")) return denied(t);
 
   const orderId = text(formData, "orderId");
@@ -635,7 +685,9 @@ export async function completeWorkOrderAction(
   _prev: EngActionState,
   formData: FormData,
 ): Promise<EngActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "engineering");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "engineering.maintenance.complete")) return denied(t);
 
   const orderId = text(formData, "orderId");

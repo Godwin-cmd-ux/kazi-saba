@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import {
   Archive,
   CalendarPlus,
+  ClipboardCheck,
   Download,
   FileText,
   Pencil,
@@ -19,6 +20,7 @@ import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess, canDo } from "@/lib/hr/access";
+import { OTHER_DEPARTMENT_CODE } from "@/lib/hr/departments";
 import {
   contractNumber,
   documentNumber,
@@ -27,6 +29,7 @@ import {
   formatDayTime,
   hrStatusKey,
   leaveNumber,
+  reportNumber,
 } from "@/lib/hr/format";
 import { buttonClasses } from "@/components/ui/button";
 import { initials } from "@/lib/utils";
@@ -67,6 +70,7 @@ export default async function EmployeeProfilePage({
       position: true,
       supervisor: true,
       createdBy: { select: { fullName: true } },
+      user: { select: { id: true, email: true, status: true } },
       contracts: { orderBy: { version: "desc" } },
       events: { orderBy: [{ effectiveDate: "desc" }, { createdAt: "desc" }] },
       documents: { orderBy: { createdAt: "desc" } },
@@ -76,6 +80,14 @@ export default async function EmployeeProfilePage({
         include: {
           requestedBy: { select: { fullName: true } },
           decidedBy: { select: { fullName: true } },
+        },
+      },
+      performanceReports: {
+        orderBy: { reportDate: "desc" },
+        take: 10,
+        include: {
+          submittedBy: { select: { fullName: true } },
+          reviewedBy: { select: { fullName: true } },
         },
       },
     },
@@ -108,8 +120,8 @@ export default async function EmployeeProfilePage({
         eyebrow={t.management.eyebrow}
         title={employee.fullName}
         description={`${employeeNumber(employee.seq)} · ${departmentName}${positionName ? ` · ${positionName}` : ""}`}
-        backHref="/management/employees"
-        backLabel={t.management.employees.back}
+        backHref={isActive ? "/management/employees" : "/management/past-workers"}
+        backLabel={isActive ? t.management.employees.back : t.common.back}
         actions={
           <>
             {isActive && canDo(user, "management.contracts.create") ? (
@@ -121,13 +133,22 @@ export default async function EmployeeProfilePage({
                 {t.management.contracts.new}
               </Link>
             ) : null}
-            {isActive && canDo(user, "management.leave.request") ? (
+            {isActive && employee.department.code === OTHER_DEPARTMENT_CODE && canDo(user, "management.leave.request") ? (
               <Link
                 href={`/management/leave/new?employeeId=${employee.id}`}
                 className={buttonClasses({ variant: "secondary" })}
               >
                 <CalendarPlus className="h-4 w-4" aria-hidden />
                 {t.management.leave.new}
+              </Link>
+            ) : null}
+            {isActive && employee.department.code === OTHER_DEPARTMENT_CODE && canDo(user, "management.performance.submit") ? (
+              <Link
+                href={`/management/performance/new?employeeId=${employee.id}`}
+                className={buttonClasses({ variant: "secondary" })}
+              >
+                <ClipboardCheck className="h-4 w-4" aria-hidden />
+                {t.management.performance.new}
               </Link>
             ) : null}
             {isActive && canDo(user, "management.employees.edit") ? (
@@ -189,6 +210,18 @@ export default async function EmployeeProfilePage({
             </div>
             <dl className="grid gap-x-6 gap-y-4 p-5 sm:grid-cols-2 sm:p-6 lg:grid-cols-3">
               <Detail label={t.management.fields.department} value={departmentName} />
+              <Detail
+                label={t.system.users.fields.employee}
+                value={
+                  employee.user ? (
+                    <Link href={`/system/users/${employee.user.id}`} className="text-orange-700 hover:underline">
+                      {employee.user.email} · {t.system.users.statuses[employee.user.status]}
+                    </Link>
+                  ) : (
+                    t.system.users.noAccount
+                  )
+                }
+              />
               <Detail label={t.management.fields.position} value={positionName} />
               <Detail label={t.management.fields.supervisor} value={employee.supervisor?.fullName ?? t.management.employees.noSupervisor} />
               <Detail label={t.management.fields.hiredAt} value={formatDay(employee.hiredAt, localeKey)} />
@@ -319,6 +352,50 @@ export default async function EmployeeProfilePage({
                         <StatusBadge
                           status={hrStatusKey(request.status)}
                           label={t.management.statuses[request.status]}
+                        />
+                      </Td>
+                    </Tr>
+                  ))}
+                </tbody>
+              </Table>
+            )}
+          </section>
+
+          <section className="card">
+            <div className="border-b border-line px-5 py-4 sm:px-6">
+              <h2 className="section-title">{t.management.performance.title}</h2>
+            </div>
+            {employee.performanceReports.length === 0 ? (
+              <p className="px-5 py-8 text-center text-[12.5px] text-muted">{t.management.performance.noResults}</p>
+            ) : (
+              <Table minWidth="min-w-[640px]">
+                <thead>
+                  <tr>
+                    <Th>{t.management.performance.reportDate}</Th>
+                    <Th>{t.management.performance.workCompleted}</Th>
+                    <Th>{t.management.performance.submittedBy}</Th>
+                    <Th>{t.management.performance.reviewedBy}</Th>
+                    <Th>{t.management.fields.status}</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {employee.performanceReports.map((report) => (
+                    <Tr key={report.id}>
+                      <Td className="whitespace-nowrap">
+                        <Link
+                          href={`/management/performance/${report.id}`}
+                          className="font-mono text-[11px] font-semibold text-navy hover:text-orange-700 hover:underline"
+                        >
+                          {reportNumber(report.seq, report.reportDate)}
+                        </Link>
+                      </Td>
+                      <Td className="max-w-[280px] truncate">{report.workCompleted}</Td>
+                      <Td>{report.submittedBy?.fullName ?? "—"}</Td>
+                      <Td>{report.reviewedBy?.fullName ?? "—"}</Td>
+                      <Td>
+                        <StatusBadge
+                          status={hrStatusKey(report.status)}
+                          label={t.management.performance.statuses[report.status]}
                         />
                       </Td>
                     </Tr>

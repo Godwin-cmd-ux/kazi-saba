@@ -15,13 +15,14 @@ export function StatCard({
   value: string | number;
   hint?: string;
   href?: string;
-  tone?: "navy" | "orange" | "success" | "warning";
+  tone?: "navy" | "orange" | "success" | "warning" | "danger";
 }) {
   const iconTone = {
     navy: "bg-navy-100/70 text-navy",
     orange: "bg-orange-50 text-orange-600",
     success: "bg-success/10 text-success",
     warning: "bg-warning/10 text-[#9a6a12]",
+    danger: "bg-danger/10 text-danger",
   }[tone];
 
   const body = (

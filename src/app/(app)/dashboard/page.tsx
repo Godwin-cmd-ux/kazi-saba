@@ -100,8 +100,7 @@ export default async function DashboardPage() {
     <div className="mx-auto max-w-[1400px] space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="eyebrow">{t.dashboard.foundationBadge}</p>
-          <h1 className="mt-2 page-title">
+          <h1 className="page-title">
             {t.dashboard.welcome}, {user.fullName}
           </h1>
           <p className="mt-1.5 text-body text-muted">

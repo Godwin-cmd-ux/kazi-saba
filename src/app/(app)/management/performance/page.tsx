@@ -11,7 +11,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
-import { assertPageAccess, canDo } from "@/lib/hr/access";
+import { assertDepartmentAccess, assertPageAccess, canDo, canUseEmployeeWorkflows } from "@/lib/hr/access";
 import { formatDay, hrStatusKey, reportNumber } from "@/lib/hr/format";
 import { buttonClasses } from "@/components/ui/button";
 
@@ -28,6 +28,7 @@ export default async function PerformancePage({
   searchParams: Promise<{ q?: string; status?: string; department?: string; page?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
+  assertDepartmentAccess(user, "management");
   assertPageAccess(user, ["management.performance.view"]);
 
   const q = (params.q ?? "").trim();
@@ -44,6 +45,7 @@ export default async function PerformancePage({
     where.OR = [
       { workCompleted: { contains: q, mode: "insensitive" } },
       { department: { name: { contains: q, mode: "insensitive" } } },
+      { employee: { fullName: { contains: q, mode: "insensitive" } } },
     ];
   }
 
@@ -52,6 +54,7 @@ export default async function PerformancePage({
       where,
       include: {
         department: true,
+        employee: { select: { fullName: true } },
         submittedBy: { select: { id: true, fullName: true } },
       },
       orderBy: [{ reportDate: "desc" }, { createdAt: "desc" }],
@@ -73,6 +76,12 @@ export default async function PerformancePage({
         description={t.management.performance.body}
         actions={
           <>
+            {canUseEmployeeWorkflows(user) ? (
+              <Link href="/workflows/performance" className={buttonClasses({ variant: "secondary" })}>
+                <Eye className="h-4 w-4" aria-hidden />
+                {t.management.performance.myReports}
+              </Link>
+            ) : null}
             <Link href="/management/performance/summary" className={buttonClasses({ variant: "secondary" })}>
               {t.management.performance.summaryTitle}
             </Link>
@@ -142,6 +151,7 @@ export default async function PerformancePage({
                 <thead>
                   <tr>
                     <Th>{t.management.performance.reportDate}</Th>
+                    <Th>{t.management.leave.employee}</Th>
                     <Th>{t.management.performance.department}</Th>
                     <Th>{t.management.performance.submittedBy}</Th>
                     <Th>{t.management.performance.submittedAt}</Th>
@@ -163,6 +173,7 @@ export default async function PerformancePage({
                           {reportNumber(report.seq, report.reportDate)}
                         </span>
                       </Td>
+                      <Td className="text-muted">{report.employee?.fullName ?? "—"}</Td>
                       <Td>{locale === "sw" ? report.department.nameSw : report.department.name}</Td>
                       <Td className="text-muted">{report.submittedBy?.fullName ?? "—"}</Td>
                       <Td className="whitespace-nowrap text-muted">
@@ -176,7 +187,7 @@ export default async function PerformancePage({
                       </Td>
                       <Td align="right">
                         <div className="flex items-center justify-end gap-1">
-                          {report.status === "DRAFT" &&
+                          {(report.status === "DRAFT" || report.status === "RETURNED") &&
                           report.submittedById === user.id &&
                           canDo(user, "management.performance.submit") ? (
                             <Link
@@ -184,7 +195,7 @@ export default async function PerformancePage({
                               className={buttonClasses({ variant: "ghost", size: "sm" })}
                             >
                               <Pencil className="h-3.5 w-3.5" aria-hidden />
-                              {t.management.performance.editDraft}
+                              {report.status === "RETURNED" ? t.management.performance.edit : t.management.performance.editDraft}
                             </Link>
                           ) : null}
                           <Link
@@ -214,6 +225,7 @@ export default async function PerformancePage({
                         <p className="mt-0.5 text-[11.5px] text-muted">
                           {locale === "sw" ? report.department.nameSw : report.department.name}
                         </p>
+                        {report.employee ? <p className="text-[11px] text-muted">{report.employee.fullName}</p> : null}
                       </div>
                       <StatusBadge
                         status={hrStatusKey(report.status)}

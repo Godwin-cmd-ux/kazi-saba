@@ -13,6 +13,7 @@ import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess } from "@/lib/hr/access";
+import { hasSuperAdminRole } from "@/lib/roles";
 import { formatDay, formatTzs } from "@/lib/hr/format";
 import { ledgerNumber, toAmount } from "@/lib/finance/format";
 
@@ -56,6 +57,7 @@ export default async function TransactionsPage({
     "finance.salary_advances.view",
   ]);
 
+  const showManagement = hasSuperAdminRole(user.roles.map((role) => role.key));
   const directionParam = DIRECTIONS.includes(params.direction as (typeof DIRECTIONS)[number])
     ? (params.direction as (typeof DIRECTIONS)[number])
     : undefined;
@@ -149,6 +151,7 @@ export default async function TransactionsPage({
         backLabel={t.finance.back}
       />
 
+      {showManagement ? (
       <div className="grid gap-4 sm:grid-cols-3">
         <section className="card p-4 sm:p-5">
           <p className="text-[12px] font-medium text-muted">{t.finance.ledger.inflows}</p>
@@ -165,8 +168,9 @@ export default async function TransactionsPage({
           </p>
         </section>
       </div>
+      ) : null}
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+      <form method="get" className="card print-hidden flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
         <Select
           name="direction"
           defaultValue={directionParam ?? ""}

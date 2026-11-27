@@ -20,10 +20,28 @@ CREATE TYPE "EmployeeEventType" AS ENUM ('JOINED', 'TRANSFERRED', 'PROMOTED', 'C
 CREATE TYPE "ContractStatus" AS ENUM ('ACTIVE', 'RENEWED', 'TERMINATED');
 
 -- CreateEnum
+CREATE TYPE "ExternalContractCategory" AS ENUM ('SUPPLIER', 'CONTRACTOR', 'SERVICE_PROVIDER', 'CONSULTANT', 'PARTNER', 'OTHER');
+
+-- CreateEnum
+CREATE TYPE "ExternalContractStatus" AS ENUM ('DRAFT', 'ACTIVE', 'COMPLETED', 'TERMINATED', 'ARCHIVED');
+
+-- CreateEnum
+CREATE TYPE "FinanceClearanceStatus" AS ENUM ('PENDING', 'CLEARED', 'REJECTED');
+
+-- CreateEnum
+CREATE TYPE "CompanyTaxType" AS ENUM ('CIT', 'VAT', 'WHT', 'SDL', 'OTHER');
+
+-- CreateEnum
+CREATE TYPE "CompanyTaxStatus" AS ENUM ('DRAFT', 'ESTIMATED', 'ASSESSED', 'PAID');
+
+-- CreateEnum
 CREATE TYPE "CasualWorkerStatus" AS ENUM ('ACTIVE', 'INACTIVE');
 
 -- CreateEnum
 CREATE TYPE "PerformanceStatus" AS ENUM ('DRAFT', 'SUBMITTED', 'REVIEWED', 'APPROVED', 'RETURNED');
+
+-- CreateEnum
+CREATE TYPE "PerformanceReviewAction" AS ENUM ('SUBMITTED', 'REVIEWED', 'RETURNED', 'RESUBMITTED', 'APPROVED');
 
 -- CreateEnum
 CREATE TYPE "LeaveType" AS ENUM ('ANNUAL', 'SICK', 'MATERNITY', 'PATERNITY', 'COMPASSIONATE', 'UNPAID');
@@ -68,7 +86,7 @@ CREATE TYPE "ChemicalReceiptStatus" AS ENUM ('PENDING', 'POSTED', 'CANCELLED');
 CREATE TYPE "ChemicalIssueStatus" AS ENUM ('PENDING', 'APPROVED', 'REJECTED');
 
 -- CreateEnum
-CREATE TYPE "ChemicalSaleStatus" AS ENUM ('POSTED');
+CREATE TYPE "ChemicalSaleStatus" AS ENUM ('SUBMITTED', 'POSTED', 'REJECTED');
 
 -- CreateEnum
 CREATE TYPE "ChemicalAdjustmentType" AS ENUM ('POSITIVE', 'NEGATIVE');
@@ -111,6 +129,9 @@ CREATE TYPE "LedgerDirection" AS ENUM ('INFLOW', 'OUTFLOW');
 
 -- CreateEnum
 CREATE TYPE "LedgerCategory" AS ENUM ('SALES', 'COLLECTION', 'EXPENSE', 'MINER_ADVANCE', 'MINER_REPAYMENT', 'SALARY_ADVANCE', 'PAYROLL', 'PROCUREMENT', 'GOLD_PURCHASE', 'GOLD_SALE', 'OTHER');
+
+-- CreateEnum
+CREATE TYPE "SalePaymentStatus" AS ENUM ('PENDING', 'POSTED', 'REJECTED');
 
 -- CreateEnum
 CREATE TYPE "RequisitionStatus" AS ENUM ('SUBMITTED', 'APPROVED', 'REJECTED');
@@ -209,6 +230,7 @@ CREATE TABLE "User" (
     "fullName" TEXT NOT NULL,
     "phone" TEXT,
     "employeeNumber" TEXT,
+    "employeeId" TEXT,
     "status" "UserStatus" NOT NULL DEFAULT 'ACTIVE',
     "locale" "Locale" NOT NULL DEFAULT 'EN',
     "departmentId" TEXT,
@@ -356,6 +378,47 @@ CREATE TABLE "EmploymentContract" (
 );
 
 -- CreateTable
+CREATE TABLE "ExternalContract" (
+    "id" TEXT NOT NULL,
+    "seq" SERIAL NOT NULL,
+    "title" TEXT NOT NULL,
+    "reference" TEXT NOT NULL,
+    "externalParty" TEXT NOT NULL,
+    "contactName" TEXT,
+    "contactPhone" TEXT,
+    "contactEmail" TEXT,
+    "category" "ExternalContractCategory" NOT NULL,
+    "contractType" TEXT,
+    "description" TEXT,
+    "startDate" DATE NOT NULL,
+    "endDate" DATE,
+    "valueTzs" DECIMAL(20,2),
+    "terms" TEXT,
+    "status" "ExternalContractStatus" NOT NULL DEFAULT 'DRAFT',
+    "archivedAt" TIMESTAMP(3),
+    "archiveReason" TEXT,
+    "createdById" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ExternalContract_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ExternalContractEvent" (
+    "id" TEXT NOT NULL,
+    "contractId" TEXT NOT NULL,
+    "actorId" TEXT NOT NULL,
+    "action" TEXT NOT NULL,
+    "description" TEXT NOT NULL,
+    "oldValue" JSONB,
+    "newValue" JSONB,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "ExternalContractEvent_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "EmploymentEvent" (
     "id" TEXT NOT NULL,
     "employeeId" TEXT NOT NULL,
@@ -405,6 +468,7 @@ CREATE TABLE "CasualAssignment" (
 CREATE TABLE "DailyPerformanceReport" (
     "id" TEXT NOT NULL,
     "seq" SERIAL NOT NULL,
+    "employeeId" TEXT,
     "departmentId" TEXT NOT NULL,
     "reportDate" DATE NOT NULL,
     "workCompleted" TEXT NOT NULL,
@@ -428,6 +492,8 @@ CREATE TABLE "LeaveRequest" (
     "id" TEXT NOT NULL,
     "seq" SERIAL NOT NULL,
     "employeeId" TEXT NOT NULL,
+    "departmentId" TEXT NOT NULL,
+    "submittedAt" TIMESTAMP(3),
     "type" "LeaveType" NOT NULL,
     "startDate" DATE NOT NULL,
     "endDate" DATE NOT NULL,
@@ -445,6 +511,20 @@ CREATE TABLE "LeaveRequest" (
 );
 
 -- CreateTable
+CREATE TABLE "PerformanceReviewEvent" (
+    "id" TEXT NOT NULL,
+    "reportId" TEXT NOT NULL,
+    "actorId" TEXT NOT NULL,
+    "action" "PerformanceReviewAction" NOT NULL,
+    "fromStatus" "PerformanceStatus" NOT NULL,
+    "toStatus" "PerformanceStatus" NOT NULL,
+    "comment" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "PerformanceReviewEvent_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "HrDocument" (
     "id" TEXT NOT NULL,
     "seq" SERIAL NOT NULL,
@@ -455,6 +535,7 @@ CREATE TABLE "HrDocument" (
     "storageKey" TEXT NOT NULL,
     "employeeId" TEXT,
     "contractId" TEXT,
+    "externalContractId" TEXT,
     "workerId" TEXT,
     "performanceReportId" TEXT,
     "uploadedById" TEXT,
@@ -486,6 +567,10 @@ CREATE TABLE "ElutionJob" (
     "id" TEXT NOT NULL,
     "seq" SERIAL NOT NULL,
     "jobDate" DATE NOT NULL,
+    "startedAt" TIMESTAMP(3),
+    "endedAt" TIMESTAMP(3),
+    "totalHours" DECIMAL(10,2),
+    "responsibleEmployeeId" TEXT,
     "customerName" TEXT NOT NULL,
     "customerContact" TEXT,
     "machineId" TEXT NOT NULL,
@@ -680,7 +765,7 @@ CREATE TABLE "ChemicalSale" (
     "batchId" TEXT NOT NULL,
     "quantity" DECIMAL(20,6) NOT NULL,
     "unitPriceTzs" DECIMAL(20,2) NOT NULL,
-    "status" "ChemicalSaleStatus" NOT NULL DEFAULT 'POSTED',
+    "status" "ChemicalSaleStatus" NOT NULL DEFAULT 'SUBMITTED',
     "notes" TEXT,
     "createdById" TEXT NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -797,6 +882,8 @@ CREATE TABLE "SalePayment" (
     "method" "FinancePaymentMethod" NOT NULL,
     "reference" TEXT,
     "notes" TEXT,
+    "status" "SalePaymentStatus" NOT NULL DEFAULT 'POSTED',
+    "idempotencyKey" TEXT,
     "receivedById" TEXT NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -969,6 +1056,105 @@ CREATE TABLE "FinanceSetting" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "FinanceSetting_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "CompanyTaxProfile" (
+    "id" TEXT NOT NULL DEFAULT 'company',
+    "legalName" TEXT,
+    "tin" TEXT,
+    "jurisdiction" TEXT NOT NULL DEFAULT 'TANZANIA_MAINLAND',
+    "taxYearStartMonth" INTEGER,
+    "configuration" JSONB NOT NULL DEFAULT '{}',
+    "updatedById" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "CompanyTaxProfile_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "CompanyTaxRule" (
+    "id" TEXT NOT NULL,
+    "key" TEXT NOT NULL,
+    "taxType" "CompanyTaxType" NOT NULL,
+    "label" TEXT NOT NULL,
+    "effectiveFrom" DATE NOT NULL,
+    "effectiveTo" DATE,
+    "rate" DECIMAL(9,6) NOT NULL,
+    "threshold" DECIMAL(20,2),
+    "configuration" JSONB NOT NULL DEFAULT '{}',
+    "sourceTitle" TEXT NOT NULL,
+    "sourceUrl" TEXT NOT NULL,
+    "notes" TEXT,
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
+    "createdById" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "CompanyTaxRule_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "CompanyTaxCalculation" (
+    "id" TEXT NOT NULL,
+    "seq" SERIAL NOT NULL,
+    "taxType" "CompanyTaxType" NOT NULL,
+    "periodStart" DATE NOT NULL,
+    "periodEnd" DATE NOT NULL,
+    "status" "CompanyTaxStatus" NOT NULL DEFAULT 'DRAFT',
+    "baseAmount" DECIMAL(20,2) NOT NULL DEFAULT 0,
+    "deductions" DECIMAL(20,2) NOT NULL DEFAULT 0,
+    "adjustments" DECIMAL(20,2) NOT NULL DEFAULT 0,
+    "taxableAmount" DECIMAL(20,2) NOT NULL DEFAULT 0,
+    "rate" DECIMAL(9,6) NOT NULL,
+    "estimatedAmount" DECIMAL(20,2) NOT NULL DEFAULT 0,
+    "assessedAmount" DECIMAL(20,2),
+    "paidAmount" DECIMAL(20,2) NOT NULL DEFAULT 0,
+    "paidAt" TIMESTAMP(3),
+    "ruleId" TEXT,
+    "ruleSnapshot" JSONB NOT NULL,
+    "inputs" JSONB NOT NULL,
+    "notes" TEXT,
+    "createdById" TEXT NOT NULL,
+    "updatedById" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "CompanyTaxCalculation_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "FinanceClearance" (
+    "id" TEXT NOT NULL,
+    "seq" SERIAL NOT NULL,
+    "sourceType" TEXT NOT NULL,
+    "sourceId" TEXT NOT NULL,
+    "departmentCode" TEXT NOT NULL,
+    "description" TEXT NOT NULL,
+    "amount" DECIMAL(20,2) NOT NULL,
+    "status" "FinanceClearanceStatus" NOT NULL DEFAULT 'PENDING',
+    "requestedById" TEXT NOT NULL,
+    "requestedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "decidedById" TEXT,
+    "decidedAt" TIMESTAMP(3),
+    "decisionNote" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "FinanceClearance_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "FinanceClearanceEvent" (
+    "id" TEXT NOT NULL,
+    "clearanceId" TEXT NOT NULL,
+    "actorId" TEXT NOT NULL,
+    "action" TEXT NOT NULL,
+    "note" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "FinanceClearanceEvent_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -1379,6 +1565,9 @@ CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
 CREATE UNIQUE INDEX "User_employeeNumber_key" ON "User"("employeeNumber");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "User_employeeId_key" ON "User"("employeeId");
+
+-- CreateIndex
 CREATE INDEX "User_departmentId_idx" ON "User"("departmentId");
 
 -- CreateIndex
@@ -1415,6 +1604,9 @@ CREATE INDEX "Employee_fullName_idx" ON "Employee"("fullName");
 CREATE UNIQUE INDEX "EmploymentContract_seq_key" ON "EmploymentContract"("seq");
 
 -- CreateIndex
+CREATE INDEX "EmploymentContract_employeeId_version_idx" ON "EmploymentContract"("employeeId", "version");
+
+-- CreateIndex
 CREATE INDEX "EmploymentContract_employeeId_idx" ON "EmploymentContract"("employeeId");
 
 -- CreateIndex
@@ -1422,6 +1614,21 @@ CREATE INDEX "EmploymentContract_endDate_idx" ON "EmploymentContract"("endDate")
 
 -- CreateIndex
 CREATE INDEX "EmploymentContract_status_idx" ON "EmploymentContract"("status");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "ExternalContract_seq_key" ON "ExternalContract"("seq");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "ExternalContract_reference_key" ON "ExternalContract"("reference");
+
+-- CreateIndex
+CREATE INDEX "ExternalContract_status_endDate_idx" ON "ExternalContract"("status", "endDate");
+
+-- CreateIndex
+CREATE INDEX "ExternalContract_externalParty_idx" ON "ExternalContract"("externalParty");
+
+-- CreateIndex
+CREATE INDEX "ExternalContractEvent_contractId_createdAt_idx" ON "ExternalContractEvent"("contractId", "createdAt");
 
 -- CreateIndex
 CREATE INDEX "EmploymentEvent_employeeId_effectiveDate_idx" ON "EmploymentEvent"("employeeId", "effectiveDate");
@@ -1448,6 +1655,9 @@ CREATE INDEX "CasualAssignment_workerId_workDate_idx" ON "CasualAssignment"("wor
 CREATE UNIQUE INDEX "DailyPerformanceReport_seq_key" ON "DailyPerformanceReport"("seq");
 
 -- CreateIndex
+CREATE INDEX "DailyPerformanceReport_employeeId_reportDate_idx" ON "DailyPerformanceReport"("employeeId", "reportDate");
+
+-- CreateIndex
 CREATE INDEX "DailyPerformanceReport_departmentId_reportDate_idx" ON "DailyPerformanceReport"("departmentId", "reportDate");
 
 -- CreateIndex
@@ -1463,10 +1673,19 @@ CREATE UNIQUE INDEX "LeaveRequest_seq_key" ON "LeaveRequest"("seq");
 CREATE INDEX "LeaveRequest_employeeId_idx" ON "LeaveRequest"("employeeId");
 
 -- CreateIndex
+CREATE INDEX "LeaveRequest_departmentId_status_idx" ON "LeaveRequest"("departmentId", "status");
+
+-- CreateIndex
 CREATE INDEX "LeaveRequest_status_idx" ON "LeaveRequest"("status");
 
 -- CreateIndex
 CREATE INDEX "LeaveRequest_startDate_idx" ON "LeaveRequest"("startDate");
+
+-- CreateIndex
+CREATE INDEX "PerformanceReviewEvent_reportId_createdAt_idx" ON "PerformanceReviewEvent"("reportId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "PerformanceReviewEvent_actorId_idx" ON "PerformanceReviewEvent"("actorId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "HrDocument_seq_key" ON "HrDocument"("seq");
@@ -1479,6 +1698,9 @@ CREATE INDEX "HrDocument_employeeId_idx" ON "HrDocument"("employeeId");
 
 -- CreateIndex
 CREATE INDEX "HrDocument_contractId_idx" ON "HrDocument"("contractId");
+
+-- CreateIndex
+CREATE INDEX "HrDocument_externalContractId_idx" ON "HrDocument"("externalContractId");
 
 -- CreateIndex
 CREATE INDEX "HrDocument_workerId_idx" ON "HrDocument"("workerId");
@@ -1506,6 +1728,12 @@ CREATE UNIQUE INDEX "ElutionJob_seq_key" ON "ElutionJob"("seq");
 
 -- CreateIndex
 CREATE INDEX "ElutionJob_jobDate_idx" ON "ElutionJob"("jobDate");
+
+-- CreateIndex
+CREATE INDEX "ElutionJob_startedAt_idx" ON "ElutionJob"("startedAt");
+
+-- CreateIndex
+CREATE INDEX "ElutionJob_responsibleEmployeeId_idx" ON "ElutionJob"("responsibleEmployeeId");
 
 -- CreateIndex
 CREATE INDEX "ElutionJob_machineId_idx" ON "ElutionJob"("machineId");
@@ -1655,7 +1883,13 @@ CREATE INDEX "FinanceSaleLine_saleId_idx" ON "FinanceSaleLine"("saleId");
 CREATE UNIQUE INDEX "SalePayment_seq_key" ON "SalePayment"("seq");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "SalePayment_idempotencyKey_key" ON "SalePayment"("idempotencyKey");
+
+-- CreateIndex
 CREATE INDEX "SalePayment_saleId_paidAt_idx" ON "SalePayment"("saleId", "paidAt");
+
+-- CreateIndex
+CREATE INDEX "SalePayment_status_idx" ON "SalePayment"("status");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "Expense_seq_key" ON "Expense"("seq");
@@ -1719,6 +1953,36 @@ CREATE UNIQUE INDEX "PayrollTaxBand_effectiveFrom_sortOrder_key" ON "PayrollTaxB
 
 -- CreateIndex
 CREATE UNIQUE INDEX "FinanceSetting_key_key" ON "FinanceSetting"("key");
+
+-- CreateIndex
+CREATE INDEX "CompanyTaxRule_taxType_effectiveFrom_idx" ON "CompanyTaxRule"("taxType", "effectiveFrom");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "CompanyTaxRule_key_effectiveFrom_key" ON "CompanyTaxRule"("key", "effectiveFrom");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "CompanyTaxCalculation_seq_key" ON "CompanyTaxCalculation"("seq");
+
+-- CreateIndex
+CREATE INDEX "CompanyTaxCalculation_taxType_periodStart_idx" ON "CompanyTaxCalculation"("taxType", "periodStart");
+
+-- CreateIndex
+CREATE INDEX "CompanyTaxCalculation_status_idx" ON "CompanyTaxCalculation"("status");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "FinanceClearance_seq_key" ON "FinanceClearance"("seq");
+
+-- CreateIndex
+CREATE INDEX "FinanceClearance_status_requestedAt_idx" ON "FinanceClearance"("status", "requestedAt");
+
+-- CreateIndex
+CREATE INDEX "FinanceClearance_departmentCode_status_idx" ON "FinanceClearance"("departmentCode", "status");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "FinanceClearance_sourceType_sourceId_key" ON "FinanceClearance"("sourceType", "sourceId");
+
+-- CreateIndex
+CREATE INDEX "FinanceClearanceEvent_clearanceId_createdAt_idx" ON "FinanceClearanceEvent"("clearanceId", "createdAt");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "FinanceLedgerEntry_seq_key" ON "FinanceLedgerEntry"("seq");
@@ -1901,6 +2165,9 @@ ALTER TABLE "Position" ADD CONSTRAINT "Position_departmentId_fkey" FOREIGN KEY (
 ALTER TABLE "Location" ADD CONSTRAINT "Location_departmentId_fkey" FOREIGN KEY ("departmentId") REFERENCES "Department"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "User" ADD CONSTRAINT "User_employeeId_fkey" FOREIGN KEY ("employeeId") REFERENCES "Employee"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "User" ADD CONSTRAINT "User_departmentId_fkey" FOREIGN KEY ("departmentId") REFERENCES "Department"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -1943,6 +2210,15 @@ ALTER TABLE "Employee" ADD CONSTRAINT "Employee_createdById_fkey" FOREIGN KEY ("
 ALTER TABLE "EmploymentContract" ADD CONSTRAINT "EmploymentContract_employeeId_fkey" FOREIGN KEY ("employeeId") REFERENCES "Employee"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "ExternalContract" ADD CONSTRAINT "ExternalContract_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ExternalContractEvent" ADD CONSTRAINT "ExternalContractEvent_contractId_fkey" FOREIGN KEY ("contractId") REFERENCES "ExternalContract"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ExternalContractEvent" ADD CONSTRAINT "ExternalContractEvent_actorId_fkey" FOREIGN KEY ("actorId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "EmploymentEvent" ADD CONSTRAINT "EmploymentEvent_employeeId_fkey" FOREIGN KEY ("employeeId") REFERENCES "Employee"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -1953,6 +2229,9 @@ ALTER TABLE "CasualAssignment" ADD CONSTRAINT "CasualAssignment_workerId_fkey" F
 
 -- AddForeignKey
 ALTER TABLE "CasualAssignment" ADD CONSTRAINT "CasualAssignment_departmentId_fkey" FOREIGN KEY ("departmentId") REFERENCES "Department"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "DailyPerformanceReport" ADD CONSTRAINT "DailyPerformanceReport_employeeId_fkey" FOREIGN KEY ("employeeId") REFERENCES "Employee"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "DailyPerformanceReport" ADD CONSTRAINT "DailyPerformanceReport_departmentId_fkey" FOREIGN KEY ("departmentId") REFERENCES "Department"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -1967,16 +2246,28 @@ ALTER TABLE "DailyPerformanceReport" ADD CONSTRAINT "DailyPerformanceReport_revi
 ALTER TABLE "LeaveRequest" ADD CONSTRAINT "LeaveRequest_employeeId_fkey" FOREIGN KEY ("employeeId") REFERENCES "Employee"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "LeaveRequest" ADD CONSTRAINT "LeaveRequest_departmentId_fkey" FOREIGN KEY ("departmentId") REFERENCES "Department"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "LeaveRequest" ADD CONSTRAINT "LeaveRequest_requestedById_fkey" FOREIGN KEY ("requestedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "LeaveRequest" ADD CONSTRAINT "LeaveRequest_decidedById_fkey" FOREIGN KEY ("decidedById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "PerformanceReviewEvent" ADD CONSTRAINT "PerformanceReviewEvent_reportId_fkey" FOREIGN KEY ("reportId") REFERENCES "DailyPerformanceReport"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PerformanceReviewEvent" ADD CONSTRAINT "PerformanceReviewEvent_actorId_fkey" FOREIGN KEY ("actorId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "HrDocument" ADD CONSTRAINT "HrDocument_employeeId_fkey" FOREIGN KEY ("employeeId") REFERENCES "Employee"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "HrDocument" ADD CONSTRAINT "HrDocument_contractId_fkey" FOREIGN KEY ("contractId") REFERENCES "EmploymentContract"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "HrDocument" ADD CONSTRAINT "HrDocument_externalContractId_fkey" FOREIGN KEY ("externalContractId") REFERENCES "ExternalContract"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "HrDocument" ADD CONSTRAINT "HrDocument_workerId_fkey" FOREIGN KEY ("workerId") REFERENCES "CasualWorker"("id") ON DELETE CASCADE ON UPDATE CASCADE;
@@ -1989,6 +2280,9 @@ ALTER TABLE "HrDocument" ADD CONSTRAINT "HrDocument_uploadedById_fkey" FOREIGN K
 
 -- AddForeignKey
 ALTER TABLE "Machine" ADD CONSTRAINT "Machine_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ElutionJob" ADD CONSTRAINT "ElutionJob_responsibleEmployeeId_fkey" FOREIGN KEY ("responsibleEmployeeId") REFERENCES "Employee"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "ElutionJob" ADD CONSTRAINT "ElutionJob_machineId_fkey" FOREIGN KEY ("machineId") REFERENCES "Machine"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
@@ -2166,6 +2460,33 @@ ALTER TABLE "PayrollItem" ADD CONSTRAINT "PayrollItem_runId_fkey" FOREIGN KEY ("
 
 -- AddForeignKey
 ALTER TABLE "PayrollItem" ADD CONSTRAINT "PayrollItem_employeeId_fkey" FOREIGN KEY ("employeeId") REFERENCES "Employee"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "CompanyTaxProfile" ADD CONSTRAINT "CompanyTaxProfile_updatedById_fkey" FOREIGN KEY ("updatedById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "CompanyTaxRule" ADD CONSTRAINT "CompanyTaxRule_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "CompanyTaxCalculation" ADD CONSTRAINT "CompanyTaxCalculation_ruleId_fkey" FOREIGN KEY ("ruleId") REFERENCES "CompanyTaxRule"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "CompanyTaxCalculation" ADD CONSTRAINT "CompanyTaxCalculation_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "CompanyTaxCalculation" ADD CONSTRAINT "CompanyTaxCalculation_updatedById_fkey" FOREIGN KEY ("updatedById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "FinanceClearance" ADD CONSTRAINT "FinanceClearance_requestedById_fkey" FOREIGN KEY ("requestedById") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "FinanceClearance" ADD CONSTRAINT "FinanceClearance_decidedById_fkey" FOREIGN KEY ("decidedById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "FinanceClearanceEvent" ADD CONSTRAINT "FinanceClearanceEvent_clearanceId_fkey" FOREIGN KEY ("clearanceId") REFERENCES "FinanceClearance"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "FinanceClearanceEvent" ADD CONSTRAINT "FinanceClearanceEvent_actorId_fkey" FOREIGN KEY ("actorId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "FinanceLedgerEntry" ADD CONSTRAINT "FinanceLedgerEntry_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;

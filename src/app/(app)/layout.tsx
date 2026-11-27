@@ -3,6 +3,7 @@ import { AppShell } from "@/components/shell/app-shell";
 import type { ShellNotification } from "@/components/shell/types";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
+import { isDepartmentalEmployee } from "@/lib/hr/departments";
 import { getDictionary } from "@/lib/locale";
 import { initials } from "@/lib/utils";
 
@@ -12,6 +13,10 @@ export const metadata: Metadata = {
 
 export default async function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
   const [{ t, locale }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const employeeWorkflows = Boolean(
+    user.employee?.status === "ACTIVE" &&
+      isDepartmentalEmployee(user.employee.department.code),
+  );
 
   const notifications = await prisma.notification.findMany({
     where: { userId: user.id },
@@ -34,6 +39,8 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
       t={t}
       locale={locale}
       permissions={user.permissions}
+      roleKeys={user.roles.map((role) => role.key)}
+      employeeWorkflows={employeeWorkflows}
       notifications={shellNotifications}
       user={{
         fullName: user.fullName,

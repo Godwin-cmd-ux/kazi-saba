@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Menu, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { buttonClasses } from "@/components/ui/button";
 import { LanguageSwitcher } from "@/components/i18n/language-switcher";
@@ -54,13 +54,6 @@ export function LandingNavbar({
           >
             {signedIn ? t.nav.dashboard : t.landing.nav.signIn}
           </Link>
-          <Link
-            href={signedIn ? "/dashboard" : "/signup"}
-            className={buttonClasses({ variant: "primary", size: "sm", className: "hidden sm:inline-flex" })}
-          >
-            {t.landing.nav.getStarted}
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-          </Link>
           <button
             type="button"
             onClick={() => setOpen((value) => !value)}
@@ -94,12 +87,6 @@ export function LandingNavbar({
                 className={buttonClasses({ variant: "secondary", size: "sm", className: "ml-auto" })}
               >
                 {signedIn ? t.nav.dashboard : t.landing.nav.signIn}
-              </Link>
-              <Link
-                href={signedIn ? "/dashboard" : "/signup"}
-                className={buttonClasses({ variant: "primary", size: "sm" })}
-              >
-                {t.landing.nav.getStarted}
               </Link>
             </div>
           </nav>

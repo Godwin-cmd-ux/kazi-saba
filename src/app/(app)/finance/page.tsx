@@ -21,6 +21,7 @@ import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess, canDo } from "@/lib/hr/access";
+import { hasSuperAdminRole } from "@/lib/roles";
 import { formatDay, formatTzs } from "@/lib/hr/format";
 import {
   debtorBalances,
@@ -59,6 +60,7 @@ export default async function FinanceOverviewPage() {
   ]);
 
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
+  const showManagement = hasSuperAdminRole(user.roles.map((role) => role.key));
   const trendBuckets = recentDayBuckets(7, localeKey);
   const trendStart = seriesStart(trendBuckets);
 
@@ -250,7 +252,9 @@ export default async function FinanceOverviewPage() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className={`grid gap-4 sm:grid-cols-2 ${showManagement ? "xl:grid-cols-4" : ""}`}>
+        {showManagement ? (
+          <>
         <StatCard
           icon={CircleDollarSign}
           label={t.finance.kpis.revenue}
@@ -279,7 +283,7 @@ export default async function FinanceOverviewPage() {
           icon={BadgeDollarSign}
           label={t.finance.kpis.outstandingDebts}
           value={formatTzs(outstandingDebts)}
-          tone="warning"
+          tone={outstandingDebts > 0.005 ? "danger" : "success"}
           hint={t.finance.kpis.outstandingDebtsHint}
           href="/finance/debts"
         />
@@ -287,7 +291,7 @@ export default async function FinanceOverviewPage() {
           icon={Users}
           label={t.finance.kpis.minerAdvances}
           value={formatTzs(minerAdvances)}
-          tone="warning"
+          tone={minerAdvances > 0.005 ? "danger" : "success"}
           hint={t.finance.kpis.minerAdvancesHint}
           href="/finance/miner-advances"
         />
@@ -295,7 +299,7 @@ export default async function FinanceOverviewPage() {
           icon={Banknote}
           label={t.finance.kpis.salaryAdvances}
           value={formatTzs(salaryOutstanding)}
-          tone="warning"
+          tone={salaryOutstanding > 0.005 ? "danger" : "success"}
           hint={t.finance.kpis.salaryAdvancesHint}
           href="/finance/salary-advances"
         />
@@ -307,6 +311,8 @@ export default async function FinanceOverviewPage() {
           hint={t.finance.kpis.payrollDueHint}
           href="/finance/payroll"
         />
+          </>
+        ) : null}
         <StatCard
           icon={ShieldCheck}
           label={t.finance.kpis.pendingApprovals}
@@ -317,6 +323,7 @@ export default async function FinanceOverviewPage() {
         />
       </div>
 
+      {showManagement ? (
       <div className="grid gap-4 lg:grid-cols-3">
         <section className="card">
           <div className="border-b border-line px-5 py-4 sm:px-6">
@@ -355,6 +362,7 @@ export default async function FinanceOverviewPage() {
           />
         </section>
       </div>
+      ) : null}
 
       <div className="grid gap-5 xl:grid-cols-3">
         <div className="space-y-5 xl:col-span-2">
@@ -394,7 +402,7 @@ export default async function FinanceOverviewPage() {
                         <p className="text-[12.5px] font-bold tabular-nums text-navy">
                           {formatTzs(sale.total)}
                         </p>
-                        <p className="text-[11px] text-muted">
+                        <p className={`text-[11px] ${outstanding > 0.005 ? "font-semibold text-danger" : "text-muted"}`}>
                           {outstanding > 0.005
                             ? `${t.finance.sales.outstanding}: ${formatTzs(outstanding)}`
                             : t.finance.statuses.PAID}
@@ -471,6 +479,7 @@ export default async function FinanceOverviewPage() {
             )}
           </section>
 
+          {showManagement ? (
           <section className="card">
             <div className="border-b border-line px-5 py-4">
               <h2 className="section-title">{t.finance.overview.ageingTitle}</h2>
@@ -478,6 +487,7 @@ export default async function FinanceOverviewPage() {
             </div>
             <BarChart items={ageingItems} emptyLabel={t.finance.overview.ageingEmpty} />
           </section>
+          ) : null}
 
           {quickActions.length > 0 ? (
             <section className="card">
@@ -505,6 +515,7 @@ export default async function FinanceOverviewPage() {
             </section>
           ) : null}
 
+          {showManagement ? (
           <section className="card">
             <div className="flex items-center justify-between border-b border-line px-5 py-4">
               <h2 className="section-title">{t.finance.overview.recentLedger}</h2>
@@ -537,6 +548,7 @@ export default async function FinanceOverviewPage() {
               </ul>
             )}
           </section>
+          ) : null}
 
           <section className="card card-pad">
             <div className="flex items-start gap-3">

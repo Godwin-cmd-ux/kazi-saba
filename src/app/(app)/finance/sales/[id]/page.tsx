@@ -172,7 +172,7 @@ export default async function SaleDetailPage({
                 <dt>{t.finance.sales.paidAmount}</dt>
                 <dd className="font-semibold tabular-nums text-ink">{formatTzs(sale.paidAmount)}</dd>
               </div>
-              <div className="flex items-center justify-between text-[#9a6a12]">
+              <div className={`flex items-center justify-between ${outstanding > 0.005 ? "text-danger" : "text-muted"}`}>
                 <dt className="font-semibold">{t.finance.sales.outstanding}</dt>
                 <dd className="font-bold tabular-nums">{formatTzs(outstanding)}</dd>
               </div>

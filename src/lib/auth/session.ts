@@ -18,6 +18,12 @@ export type SessionUser = {
   locale: "EN" | "SW";
   department: { id: string; code: string; name: string; nameSw: string } | null;
   position: { id: string; title: string; titleSw: string | null } | null;
+  employee: {
+    id: string;
+    status: "ACTIVE" | "ARCHIVED";
+    departmentId: string;
+    department: { code: string };
+  } | null;
   roles: { id: string; key: string; name: string; nameSw: string }[];
   permissions: string[];
 };
@@ -103,6 +109,7 @@ async function loadSessionUser(): Promise<SessionUser | null> {
         include: {
           department: true,
           position: true,
+          employee: { select: { id: true, status: true, departmentId: true, department: { select: { code: true } } } },
           roles: {
             include: {
               role: {
@@ -157,6 +164,7 @@ async function loadSessionUser(): Promise<SessionUser | null> {
           titleSw: session.user.position.titleSw,
         }
       : null,
+    employee: session.user.employee,
     roles,
     permissions,
   };

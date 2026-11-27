@@ -1,4 +1,24 @@
 import { prisma } from "@/lib/db";
+import { ASSIGNABLE_ROLE_KEYS, assignableRoleRank } from "@/lib/roles";
+
+export type AssignableRoleOption = {
+  id: string;
+  key: string;
+  name: string;
+  nameSw: string;
+};
+
+/**
+ * Returns only the seven roles that may be assigned from User Management,
+ * in the canonical order defined by the role catalogue.
+ */
+export async function assignableRoleOptions(): Promise<AssignableRoleOption[]> {
+  const roles = await prisma.role.findMany({
+    where: { key: { in: [...ASSIGNABLE_ROLE_KEYS] } },
+    select: { id: true, key: true, name: true, nameSw: true },
+  });
+  return roles.sort((a, b) => assignableRoleRank(a.key) - assignableRoleRank(b.key));
+}
 
 export type PermissionGroup = {
   module: string;

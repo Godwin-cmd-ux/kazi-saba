@@ -15,7 +15,7 @@ function ReviewButtons({
   allowed,
 }: {
   t: Dictionary;
-  allowed: { review: boolean; approve: boolean; return: boolean };
+  allowed: { review: boolean; return: boolean };
 }) {
   const { pending } = useFormStatus();
   return (
@@ -38,18 +38,6 @@ function ReviewButtons({
           {t.management.performance.markReviewed}
         </button>
       ) : null}
-      {allowed.approve ? (
-        <button
-          type="submit"
-          name="decision"
-          value="approve"
-          disabled={pending}
-          className={buttonClasses({ variant: "success" })}
-        >
-          {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-          {t.management.performance.approve}
-        </button>
-      ) : null}
     </div>
   );
 }
@@ -62,7 +50,7 @@ export function PerformanceReviewForm({
 }: {
   t: Dictionary;
   reportId: string;
-  allowed: { review: boolean; approve: boolean; return: boolean };
+  allowed: { review: boolean; return: boolean };
   defaultComment: string;
 }) {
   const [state, formAction] = useActionState<HrActionState, FormData>(

@@ -121,9 +121,9 @@ export default async function MaintenancePage({
                     <Th>{t.engineering.maintenance.machine}</Th>
                     <Th>{t.engineering.maintenance.titleField}</Th>
                     <Th>{t.engineering.maintenance.priority}</Th>
-                    <Th>{t.engineering.maintenance.filterStatus}</Th>
-                    <Th>{t.engineering.maintenance.requestedBy}</Th>
                     <Th>{t.engineering.maintenance.createdLabel}</Th>
+                    <Th>{t.engineering.maintenance.requestedBy}</Th>
+                    <Th>{t.engineering.maintenance.filterStatus}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -151,14 +151,14 @@ export default async function MaintenancePage({
                           {t.engineering.maintenance.priorities[order.priority]}
                         </Badge>
                       </Td>
+                      <Td className="whitespace-nowrap text-muted">{formatDay(order.createdAt, localeKey)}</Td>
+                      <Td className="text-muted">{order.requestedBy.fullName}</Td>
                       <Td>
                         <StatusBadge
                           status={engineeringStatusKey(order.status)}
                           label={t.engineering.maintenance.statuses[order.status]}
                         />
                       </Td>
-                      <Td className="text-muted">{order.requestedBy.fullName}</Td>
-                      <Td className="whitespace-nowrap text-muted">{formatDay(order.createdAt, localeKey)}</Td>
                     </Tr>
                   ))}
                 </tbody>

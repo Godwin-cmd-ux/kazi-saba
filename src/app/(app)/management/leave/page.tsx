@@ -13,7 +13,7 @@ import { LeaveDecisionForm } from "@/components/hr/leave-decision";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
-import { assertPageAccess, canDo } from "@/lib/hr/access";
+import { assertDepartmentAccess, assertPageAccess, canDo, canUseEmployeeWorkflows } from "@/lib/hr/access";
 import { formatDay, hrStatusKey, leaveNumber } from "@/lib/hr/format";
 import { buttonClasses } from "@/components/ui/button";
 
@@ -24,12 +24,21 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const PAGE_SIZE = 12;
 
+function formatSubmittedAt(value: Date | null, locale: string) {
+  return value
+    ? new Intl.DateTimeFormat(locale, {
+        dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Dar_es_Salaam",
+      }).format(value)
+    : "—";
+}
+
 export default async function LeaveRequestsPage({
   searchParams,
 }: {
   searchParams: Promise<{ status?: string; page?: string; saved?: string; updated?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
+  assertDepartmentAccess(user, "management");
   assertPageAccess(user, ["management.leave.view"]);
 
   const statusParam = params.status ?? "";
@@ -47,6 +56,7 @@ export default async function LeaveRequestsPage({
       where,
       include: {
         employee: true,
+        department: { select: { name: true, nameSw: true } },
         requestedBy: { select: { fullName: true } },
         decidedBy: { select: { fullName: true } },
       },
@@ -60,6 +70,7 @@ export default async function LeaveRequestsPage({
           where: { status: "PENDING" },
           include: {
             employee: true,
+            department: { select: { name: true, nameSw: true } },
             requestedBy: { select: { fullName: true } },
           },
           orderBy: [{ startDate: "asc" }],
@@ -70,6 +81,20 @@ export default async function LeaveRequestsPage({
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
+  const requestHistory = (request: (typeof requests)[number]) => (
+    <details className="text-[11px] text-muted">
+      <summary className="cursor-pointer font-medium text-navy">{t.management.leave.history}</summary>
+      <div className="mt-2 space-y-1.5 border-l border-line pl-3">
+        <p>{t.management.leave.submittedAt}: {formatSubmittedAt(request.submittedAt ?? request.createdAt, localeKey)} · {request.requestedBy.fullName}</p>
+        <p>{t.management.leave.status}: {t.management.leave.leaveStatuses[request.status]}</p>
+        {request.decidedAt ? (
+          <p>{t.management.leave.reviewer}: {request.decidedBy?.fullName ?? "—"} · {formatSubmittedAt(request.decidedAt, localeKey)}</p>
+        ) : null}
+        {request.decisionNote ? <p>{t.management.leave.decideNote}: {request.decisionNote}</p> : null}
+      </div>
+    </details>
+  );
+
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
       <PageHeader
@@ -77,12 +102,20 @@ export default async function LeaveRequestsPage({
         title={t.management.leave.title}
         description={t.management.leave.body}
         actions={
-          canDo(user, "management.leave.request") ? (
-            <Link href="/management/leave/new" className={buttonClasses()}>
-              <CalendarPlus className="h-4 w-4" aria-hidden />
-              {t.management.leave.new}
-            </Link>
-          ) : null
+          <>
+            {canUseEmployeeWorkflows(user) ? (
+              <Link href="/workflows/leave" className={buttonClasses({ variant: "secondary" })}>
+                <CalendarRange className="h-4 w-4" aria-hidden />
+                {t.management.leave.myRequests}
+              </Link>
+            ) : null}
+            {canDo(user, "management.leave.request") ? (
+              <Link href="/management/leave/new" className={buttonClasses()}>
+                <CalendarPlus className="h-4 w-4" aria-hidden />
+                {t.management.leave.new}
+              </Link>
+            ) : null}
+          </>
         }
       />
 
@@ -108,7 +141,7 @@ export default async function LeaveRequestsPage({
                       {t.management.leaveTypes[request.type]} · {leaveNumber(request.seq, request.startDate)}
                     </p>
                   </div>
-                  <StatusBadge status={hrStatusKey(request.status)} label={t.management.statuses[request.status]} />
+                  <StatusBadge status={hrStatusKey(request.status)} label={t.management.leave.leaveStatuses[request.status]} />
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-canvas/70 p-3 text-[12px]">
                   <p>
@@ -132,7 +165,10 @@ export default async function LeaveRequestsPage({
                     <span className="text-ink">{request.reason || "—"}</span>
                   </p>
                   <p className="col-span-2 text-[11px] text-muted">
-                    {t.management.leave.tableRequested}: {request.requestedBy.fullName}
+                    {t.management.leave.tableDepartment}: {locale === "sw" ? request.department.nameSw : request.department.name}
+                  </p>
+                  <p className="col-span-2 text-[11px] text-muted">
+                    {t.management.leave.tableRequested}: {request.requestedBy.fullName} · {t.management.leave.submittedAt}: {formatSubmittedAt(request.submittedAt ?? request.createdAt, localeKey)}
                   </p>
                 </div>
                 <div className="mt-4 border-t border-line pt-3">
@@ -147,10 +183,10 @@ export default async function LeaveRequestsPage({
       <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
         <Select name="status" defaultValue={statusParam} className="sm:w-56" aria-label={t.management.leave.status}>
           <option value="">{t.management.fields.allStatuses}</option>
-          <option value="PENDING">{t.management.statuses.PENDING}</option>
-          <option value="APPROVED">{t.management.statuses.APPROVED}</option>
-          <option value="REJECTED">{t.management.statuses.REJECTED}</option>
-          <option value="CANCELLED">{t.management.statuses.CANCELLED}</option>
+          <option value="PENDING">{t.management.leave.leaveStatuses.PENDING}</option>
+          <option value="APPROVED">{t.management.leave.leaveStatuses.APPROVED}</option>
+          <option value="REJECTED">{t.management.leave.leaveStatuses.REJECTED}</option>
+          <option value="CANCELLED">{t.management.leave.leaveStatuses.CANCELLED}</option>
         </Select>
         <div className="flex items-center gap-2">
           <button type="submit" className={buttonClasses({ variant: "navy" })}>
@@ -181,12 +217,16 @@ export default async function LeaveRequestsPage({
                   <tr>
                     <Th>{t.management.leave.requestNumber}</Th>
                     <Th>{t.management.leave.employee}</Th>
+                    <Th>{t.management.leave.tableDepartment}</Th>
                     <Th>{t.management.leave.type}</Th>
                     <Th>{t.management.leave.period}</Th>
                     <Th>{t.management.leave.days}</Th>
                     <Th>{t.management.leave.tableRequested}</Th>
+                    <Th>{t.management.leave.submittedAt}</Th>
+                    <Th>{t.management.leave.reason}</Th>
                     <Th>{t.management.leave.status}</Th>
                     <Th>{t.management.leave.decideNote}</Th>
+                    <Th>{t.management.leave.history}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -203,18 +243,23 @@ export default async function LeaveRequestsPage({
                           {request.employee.fullName}
                         </Link>
                       </Td>
+                      <Td>{locale === "sw" ? request.department.nameSw : request.department.name}</Td>
                       <Td>{t.management.leaveTypes[request.type]}</Td>
                       <Td className="whitespace-nowrap text-muted">
                         {formatDay(request.startDate, localeKey)} – {formatDay(request.endDate, localeKey)}
                       </Td>
                       <Td>{request.days}</Td>
                       <Td className="text-muted">{request.requestedBy.fullName}</Td>
+                      <Td className="whitespace-nowrap text-muted">{formatSubmittedAt(request.submittedAt ?? request.createdAt, localeKey)}</Td>
+                      <Td className="max-w-[220px] text-muted">{request.reason || "—"}</Td>
                       <Td>
-                        <StatusBadge status={hrStatusKey(request.status)} label={t.management.statuses[request.status]} />
+                        <StatusBadge status={hrStatusKey(request.status)} label={t.management.leave.leaveStatuses[request.status]} />
                       </Td>
-                      <Td className="max-w-[220px] truncate text-muted">
-                        {request.decisionNote ?? request.decidedBy?.fullName ?? "—"}
+                      <Td className="max-w-[220px] text-muted">
+                        {request.decisionNote || "—"}
+                        {request.decidedBy ? <span className="block text-[10.5px]">{t.management.leave.reviewer}: {request.decidedBy.fullName}</span> : null}
                       </Td>
+                      <Td>{requestHistory(request)}</Td>
                     </Tr>
                   ))}
                 </tbody>
@@ -231,11 +276,20 @@ export default async function LeaveRequestsPage({
                         {t.management.leaveTypes[request.type]} · {request.days} {t.management.leave.days.toLowerCase()}
                       </p>
                     </div>
-                    <StatusBadge status={hrStatusKey(request.status)} label={t.management.statuses[request.status]} />
+                    <StatusBadge status={hrStatusKey(request.status)} label={t.management.leave.leaveStatuses[request.status]} />
                   </div>
                   <p className="mt-2 text-[11.5px] text-muted">
                     {formatDay(request.startDate, localeKey)} – {formatDay(request.endDate, localeKey)}
                   </p>
+                  <p className="mt-2 text-[11.5px] text-muted">
+                    {t.management.leave.tableDepartment}: {locale === "sw" ? request.department.nameSw : request.department.name}
+                  </p>
+                  <p className="mt-1 text-[11.5px] text-muted">
+                    {t.management.leave.tableRequested}: {request.requestedBy.fullName} · {t.management.leave.submittedAt}: {formatSubmittedAt(request.submittedAt ?? request.createdAt, localeKey)}
+                  </p>
+                  {request.reason ? <p className="mt-2 text-[11.5px] text-muted">{t.management.leave.reason}: {request.reason}</p> : null}
+                  {request.decisionNote ? <p className="mt-2 text-[11.5px] text-muted">{t.management.leave.decideNote}: {request.decisionNote}</p> : null}
+                  <div className="mt-2">{requestHistory(request)}</div>
                 </li>
               ))}
             </ul>

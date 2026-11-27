@@ -5,7 +5,7 @@ import { SESSION_COOKIE } from "@/lib/constants";
 const secret = new TextEncoder().encode(process.env.AUTH_SECRET ?? "");
 
 export async function middleware(request: NextRequest) {
-  const { pathname, search } = request.nextUrl;
+  const { pathname } = request.nextUrl;
   const token = request.cookies.get(SESSION_COOKIE)?.value;
 
   let authenticated = false;
@@ -20,14 +20,8 @@ export async function middleware(request: NextRequest) {
 
   const isAuthRoute = pathname === "/login" || pathname === "/signup";
 
-  if (isAuthRoute && authenticated) {
-    return NextResponse.redirect(new URL("/dashboard", request.url));
-  }
-
   if (!authenticated && !isAuthRoute) {
-    const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("next", `${pathname}${search}`);
-    return NextResponse.redirect(loginUrl);
+    return NextResponse.redirect(new URL("/login", request.url));
   }
 
   return NextResponse.next();
@@ -40,6 +34,10 @@ export const config = {
     "/engineering/:path*",
     "/finance/:path*",
     "/chemicals/:path*",
+    "/procurement/:path*",
+    "/gold/:path*",
+    "/system/:path*",
+    "/workflows/:path*",
     "/login",
     "/signup",
   ],

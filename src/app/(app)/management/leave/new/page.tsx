@@ -4,8 +4,9 @@ import { LeaveRequestForm } from "@/components/hr/leave-form";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
-import { assertPageAccess } from "@/lib/hr/access";
+import { assertDepartmentAccess, assertPageAccess } from "@/lib/hr/access";
 import { employeeNumber } from "@/lib/hr/format";
+import { OTHER_DEPARTMENT_CODE } from "@/lib/hr/departments";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -18,10 +19,11 @@ export default async function NewLeaveRequestPage({
   searchParams: Promise<{ employeeId?: string }>;
 }) {
   const [{ t }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
+  assertDepartmentAccess(user, "management");
   assertPageAccess(user, ["management.leave.request"]);
 
   const employees = await prisma.employee.findMany({
-    where: { status: "ACTIVE" },
+    where: { status: "ACTIVE", department: { code: OTHER_DEPARTMENT_CODE } },
     orderBy: { fullName: "asc" },
     select: { id: true, seq: true, fullName: true },
   });
@@ -41,6 +43,7 @@ export default async function NewLeaveRequestPage({
       />
       <LeaveRequestForm
         t={t}
+        mode="management"
         employees={employees.map((employee) => ({
           id: employee.id,
           label: `${employee.fullName} · ${employeeNumber(employee.seq)}`,

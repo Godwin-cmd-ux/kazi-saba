@@ -140,6 +140,12 @@ export default async function ManagementDashboardPage() {
       allowed: canDo(user, "management.contracts.create"),
     },
     {
+      href: "/management/external-contracts/new",
+      label: t.management.quick.newExternalContract,
+      icon: FileWarning,
+      allowed: canDo(user, "management.external_contracts.create"),
+    },
+    {
       href: "/management/performance/new",
       label: t.management.quick.submitReport,
       icon: ClipboardCheck,

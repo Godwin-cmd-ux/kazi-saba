@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
-import { FlaskConical, Plus } from "lucide-react";
+import { FileText, FlaskConical, Plus } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Select } from "@/components/ui/field";
@@ -13,7 +13,13 @@ import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess, canDo } from "@/lib/hr/access";
 import { formatDay } from "@/lib/hr/format";
-import { elutionNumber, engineeringStatusKey, formatGrams } from "@/lib/engineering/format";
+import {
+  elutionNumber,
+  engineeringStatusKey,
+  formatElutionDateTime,
+  formatGrams,
+  formatHours,
+} from "@/lib/engineering/format";
 import { buttonClasses } from "@/components/ui/button";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -39,11 +45,17 @@ export default async function ElutionPage({
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
 
   const where: Prisma.ElutionJobWhereInput = statusParam ? { status: statusParam } : {};
+  const reportHref = statusParam
+    ? `/engineering/elution/report?status=${encodeURIComponent(statusParam)}`
+    : "/engineering/elution/report";
 
   const [jobs, total] = await Promise.all([
     prisma.elutionJob.findMany({
       where,
-      include: { machine: { select: { code: true, name: true } } },
+      include: {
+        machine: { select: { code: true, name: true } },
+        responsibleEmployee: { select: { fullName: true } },
+      },
       orderBy: [{ jobDate: "desc" }, { createdAt: "desc" }],
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
@@ -62,12 +74,18 @@ export default async function ElutionPage({
         backHref="/engineering"
         backLabel={t.engineering.back}
         actions={
-          canDo(user, "engineering.elution.create") ? (
-            <Link href="/engineering/elution/new" className={buttonClasses()}>
-              <Plus className="h-4 w-4" aria-hidden />
-              {t.engineering.elution.new}
+          <>
+            <Link href={reportHref} className={buttonClasses({ variant: "secondary" })}>
+              <FileText className="h-4 w-4" aria-hidden />
+              {t.engineering.elution.report}
             </Link>
-          ) : null
+            {canDo(user, "engineering.elution.create") ? (
+              <Link href="/engineering/elution/new" className={buttonClasses()}>
+                <Plus className="h-4 w-4" aria-hidden />
+                {t.engineering.elution.new}
+              </Link>
+            ) : null}
+          </>
         }
       />
 
@@ -104,13 +122,17 @@ export default async function ElutionPage({
         ) : (
           <>
             <div className="hidden md:block">
-              <Table>
+              <Table minWidth="min-w-[1180px]">
                 <thead>
                   <tr>
                     <Th>{t.engineering.elution.number}</Th>
                     <Th>{t.engineering.elution.jobDate}</Th>
                     <Th>{t.engineering.elution.customer}</Th>
                     <Th>{t.engineering.elution.machine}</Th>
+                    <Th>{t.engineering.elution.startedAt}</Th>
+                    <Th>{t.engineering.elution.endedAt}</Th>
+                    <Th align="right">{t.engineering.elution.totalHours}</Th>
+                    <Th>{t.engineering.elution.responsible}</Th>
                     <Th align="right">{t.engineering.elution.estimated}</Th>
                     <Th align="right">{t.engineering.elution.actual}</Th>
                     <Th>{t.engineering.elution.status}</Th>
@@ -137,6 +159,16 @@ export default async function ElutionPage({
                         </Link>
                       </Td>
                       <Td className="text-muted">{job.machine.code}</Td>
+                      <Td className="whitespace-nowrap text-[12px] text-muted">
+                        {job.startedAt ? formatElutionDateTime(job.startedAt, localeKey) : "—"}
+                      </Td>
+                      <Td className="whitespace-nowrap text-[12px] text-muted">
+                        {job.endedAt ? formatElutionDateTime(job.endedAt, localeKey) : "—"}
+                      </Td>
+                      <Td align="right" className="font-semibold tabular-nums">
+                        {formatHours(job.totalHours, localeKey)}
+                      </Td>
+                      <Td className="text-[12.5px]">{job.responsibleEmployee?.fullName ?? "—"}</Td>
                       <Td align="right">{formatGrams(job.estimatedProduct, localeKey)}</Td>
                       <Td align="right" className="font-semibold">
                         {job.actualVerifiedOutput ? formatGrams(job.actualVerifiedOutput, localeKey) : "—"}
@@ -187,6 +219,28 @@ export default async function ElutionPage({
                       </span>
                     </p>
                   ) : null}
+                  <dl className="mt-3 space-y-1.5 border-t border-line pt-3 text-[11.5px]">
+                    <div className="flex items-start justify-between gap-3">
+                      <dt className="text-muted">{t.engineering.elution.startedAt}</dt>
+                      <dd className="text-right font-medium">
+                        {job.startedAt ? formatElutionDateTime(job.startedAt, localeKey) : "—"}
+                      </dd>
+                    </div>
+                    <div className="flex items-start justify-between gap-3">
+                      <dt className="text-muted">{t.engineering.elution.endedAt}</dt>
+                      <dd className="text-right font-medium">
+                        {job.endedAt ? formatElutionDateTime(job.endedAt, localeKey) : "—"}
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <dt className="text-muted">{t.engineering.elution.totalHours}</dt>
+                      <dd className="font-semibold tabular-nums">{formatHours(job.totalHours, localeKey)}</dd>
+                    </div>
+                    <div className="flex items-start justify-between gap-3">
+                      <dt className="text-muted">{t.engineering.elution.responsible}</dt>
+                      <dd className="text-right font-medium">{job.responsibleEmployee?.fullName ?? "—"}</dd>
+                    </div>
+                  </dl>
                 </li>
               ))}
             </ul>

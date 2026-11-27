@@ -10,6 +10,7 @@ import { clientInfoFromHeaders, requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
 import { hasPermission } from "@/lib/rbac";
+import { assertDepartmentAccess } from "@/lib/hr/access";
 import type { FinanceActionState } from "@/lib/finance/form-state";
 import {
   computeNssf,
@@ -124,7 +125,9 @@ export async function createSaleAction(
   _prev: FinanceActionState,
   formData: FormData,
 ): Promise<FinanceActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "finance.sales.create")) return denied(t);
 
   const schema = z.object({
@@ -229,7 +232,9 @@ export async function approveSaleAction(
   _prev: FinanceActionState,
   formData: FormData,
 ): Promise<FinanceActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "finance.sales.approve")) return denied(t);
 
   const saleId = text(formData, "saleId");
@@ -281,7 +286,9 @@ export async function rejectSaleAction(
   _prev: FinanceActionState,
   formData: FormData,
 ): Promise<FinanceActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "finance.sales.approve")) return denied(t);
 
   const saleId = text(formData, "saleId");
@@ -322,7 +329,9 @@ export async function recordSalePaymentAction(
   _prev: FinanceActionState,
   formData: FormData,
 ): Promise<FinanceActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "finance.sales.create")) return denied(t);
 
   const schema = z.object({
@@ -408,7 +417,9 @@ export async function createExpenseAction(
   _prev: FinanceActionState,
   formData: FormData,
 ): Promise<FinanceActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "finance.expenses.create")) return denied(t);
 
   const schema = z.object({
@@ -467,7 +478,9 @@ export async function approveExpenseAction(
   _prev: FinanceActionState,
   formData: FormData,
 ): Promise<FinanceActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "finance.expenses.approve")) return denied(t);
 
   const expenseId = text(formData, "expenseId");
@@ -501,7 +514,9 @@ export async function rejectExpenseAction(
   _prev: FinanceActionState,
   formData: FormData,
 ): Promise<FinanceActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "finance.expenses.approve")) return denied(t);
 
   const expenseId = text(formData, "expenseId");
@@ -537,7 +552,9 @@ export async function payExpenseAction(
   _prev: FinanceActionState,
   formData: FormData,
 ): Promise<FinanceActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "finance.expenses.create")) return denied(t);
 
   const schema = z.object({
@@ -609,7 +626,9 @@ export async function createDebtorAccountAction(
   _prev: FinanceActionState,
   formData: FormData,
 ): Promise<FinanceActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
   const type = text(formData, "type") || "OTHER";
   const allowed =
     hasPermission(user, "finance.debts.manage") ||
@@ -665,7 +684,9 @@ export async function createDebtTransactionAction(
   _prev: FinanceActionState,
   formData: FormData,
 ): Promise<FinanceActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
 
   const schema = z.object({
     accountId: z.string().min(1, t.finance.validation.required),
@@ -731,7 +752,9 @@ export async function approveDebtTransactionAction(
   _prev: FinanceActionState,
   formData: FormData,
 ): Promise<FinanceActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "finance.debts.approve")) return denied(t);
 
   const transactionId = text(formData, "transactionId");
@@ -807,7 +830,9 @@ export async function rejectDebtTransactionAction(
   _prev: FinanceActionState,
   formData: FormData,
 ): Promise<FinanceActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "finance.debts.approve")) return denied(t);
 
   const transactionId = text(formData, "transactionId");
@@ -849,7 +874,9 @@ export async function createSalaryAdvanceAction(
   _prev: FinanceActionState,
   formData: FormData,
 ): Promise<FinanceActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "finance.salary_advances.create")) return denied(t);
 
   const schema = z.object({
@@ -903,7 +930,9 @@ export async function approveSalaryAdvanceAction(
   _prev: FinanceActionState,
   formData: FormData,
 ): Promise<FinanceActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "finance.salary_advances.approve")) return denied(t);
 
   const advanceId = text(formData, "advanceId");
@@ -937,7 +966,9 @@ export async function rejectSalaryAdvanceAction(
   _prev: FinanceActionState,
   formData: FormData,
 ): Promise<FinanceActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "finance.salary_advances.approve")) return denied(t);
 
   const advanceId = text(formData, "advanceId");
@@ -973,7 +1004,9 @@ export async function paySalaryAdvanceAction(
   _prev: FinanceActionState,
   formData: FormData,
 ): Promise<FinanceActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "finance.salary_advances.create")) return denied(t);
 
   const advanceId = text(formData, "advanceId");
@@ -1112,7 +1145,9 @@ export async function generatePayrollAction(
   _prev: FinanceActionState,
   formData: FormData,
 ): Promise<FinanceActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "finance.payroll.create")) return denied(t);
 
   const schema = z.object({
@@ -1175,7 +1210,9 @@ export async function recalculatePayrollAction(
   _prev: FinanceActionState,
   formData: FormData,
 ): Promise<FinanceActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "finance.payroll.create")) return denied(t);
 
   const runId = text(formData, "runId");
@@ -1213,7 +1250,9 @@ export async function submitPayrollAction(
   _prev: FinanceActionState,
   formData: FormData,
 ): Promise<FinanceActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "finance.payroll.create")) return denied(t);
 
   const runId = text(formData, "runId");
@@ -1242,7 +1281,9 @@ export async function approvePayrollAction(
   _prev: FinanceActionState,
   formData: FormData,
 ): Promise<FinanceActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "finance.payroll.approve")) return denied(t);
 
   const runId = text(formData, "runId");
@@ -1276,7 +1317,9 @@ export async function rejectPayrollAction(
   _prev: FinanceActionState,
   formData: FormData,
 ): Promise<FinanceActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "finance.payroll.approve")) return denied(t);
 
   const runId = text(formData, "runId");
@@ -1312,7 +1355,9 @@ export async function postPayrollAction(
   _prev: FinanceActionState,
   formData: FormData,
 ): Promise<FinanceActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "finance.payroll.post")) return denied(t);
 
   const runId = text(formData, "runId");

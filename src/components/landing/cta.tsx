@@ -25,16 +25,6 @@ export function CallToAction({ t }: { t: Dictionary }) {
                 {t.landing.cta.signIn}
                 <ArrowRight className="h-4 w-4" aria-hidden />
               </Link>
-              <Link
-                href="/signup"
-                className={buttonClasses({
-                  variant: "secondary",
-                  size: "lg",
-                  className: "border-white/15 bg-white/5 text-white shadow-none hover:border-white/25 hover:bg-white/10",
-                })}
-              >
-                {t.landing.cta.createAccount}
-              </Link>
             </div>
           </div>
         </div>

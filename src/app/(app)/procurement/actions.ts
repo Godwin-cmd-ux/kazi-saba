@@ -11,6 +11,7 @@ import { clientInfoFromHeaders, requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
 import { hasPermission } from "@/lib/rbac";
+import { assertDepartmentAccess } from "@/lib/hr/access";
 import type { ProcActionState } from "@/lib/procurement/form-state";
 import { parseDateInput, todayUtc } from "@/lib/hr/format";
 import { roundMoney, toAmount } from "@/lib/finance/format";
@@ -76,7 +77,9 @@ export async function createSupplierAction(
   _prev: ProcActionState,
   formData: FormData,
 ): Promise<ProcActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "procurement");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "procurement.suppliers.manage")) return denied(t);
 
   const schema = z.object({
@@ -141,7 +144,9 @@ export async function createRequisitionAction(
   _prev: ProcActionState,
   formData: FormData,
 ): Promise<ProcActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "procurement");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "procurement.requisitions.create")) return denied(t);
 
   const descriptions = formData.getAll("lineDescription");
@@ -222,7 +227,9 @@ export async function approveRequisitionAction(
   _prev: ProcActionState,
   formData: FormData,
 ): Promise<ProcActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "procurement");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "procurement.requisitions.approve")) return denied(t);
 
   const requisition = await prisma.requisition.findUnique({ where: { id: text(formData, "requisitionId") } });
@@ -261,7 +268,9 @@ export async function rejectRequisitionAction(
   _prev: ProcActionState,
   formData: FormData,
 ): Promise<ProcActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "procurement");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "procurement.requisitions.approve")) return denied(t);
 
   const requisition = await prisma.requisition.findUnique({ where: { id: text(formData, "requisitionId") } });
@@ -300,7 +309,9 @@ export async function createRfqAction(
   _prev: ProcActionState,
   formData: FormData,
 ): Promise<ProcActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "procurement");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "procurement.rfq.create")) return denied(t);
 
   const requisition = await prisma.requisition.findUnique({
@@ -341,7 +352,9 @@ export async function recordQuotationAction(
   _prev: ProcActionState,
   formData: FormData,
 ): Promise<ProcActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "procurement");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "procurement.quotations.submit")) return denied(t);
 
   const rfq = await prisma.rfq.findUnique({
@@ -422,7 +435,9 @@ export async function awardQuotationAction(
   _prev: ProcActionState,
   formData: FormData,
 ): Promise<ProcActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "procurement");
+  const { t } = await getDictionary();
   if (
     !hasPermission(user, "procurement.quotations.evaluate") ||
     !hasPermission(user, "procurement.purchase_orders.create")
@@ -503,7 +518,9 @@ export async function approvePurchaseOrderAction(
   _prev: ProcActionState,
   formData: FormData,
 ): Promise<ProcActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "procurement");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "procurement.purchase_orders.approve")) return denied(t);
 
   const po = await prisma.purchaseOrder.findUnique({ where: { id: text(formData, "poId") } });
@@ -537,7 +554,9 @@ export async function rejectPurchaseOrderAction(
   _prev: ProcActionState,
   formData: FormData,
 ): Promise<ProcActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "procurement");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "procurement.purchase_orders.approve")) return denied(t);
 
   const po = await prisma.purchaseOrder.findUnique({ where: { id: text(formData, "poId") } });
@@ -572,7 +591,9 @@ export async function createGoodsReceiptAction(
   _prev: ProcActionState,
   formData: FormData,
 ): Promise<ProcActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "procurement");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "procurement.receipts.create")) return denied(t);
 
   const poId = text(formData, "poId");
@@ -657,7 +678,9 @@ export async function postGoodsReceiptAction(
   _prev: ProcActionState,
   formData: FormData,
 ): Promise<ProcActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "procurement");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "procurement.receipts.post")) return denied(t);
 
   const receipt = await prisma.goodsReceipt.findUnique({ where: { id: text(formData, "receiptId") } });
@@ -696,7 +719,9 @@ export async function createSupplierInvoiceAction(
   _prev: ProcActionState,
   formData: FormData,
 ): Promise<ProcActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "procurement");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "procurement.invoices.create")) return denied(t);
 
   const poId = text(formData, "poId");
@@ -769,7 +794,9 @@ export async function approveSupplierInvoiceAction(
   _prev: ProcActionState,
   formData: FormData,
 ): Promise<ProcActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "procurement");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "procurement.invoices.approve")) return denied(t);
 
   const invoice = await prisma.supplierInvoice.findUnique({ where: { id: text(formData, "invoiceId") } });
@@ -810,7 +837,9 @@ export async function rejectSupplierInvoiceAction(
   _prev: ProcActionState,
   formData: FormData,
 ): Promise<ProcActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "procurement");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "procurement.invoices.approve")) return denied(t);
 
   const invoice = await prisma.supplierInvoice.findUnique({ where: { id: text(formData, "invoiceId") } });
@@ -845,7 +874,9 @@ export async function paySupplierInvoiceAction(
   _prev: ProcActionState,
   formData: FormData,
 ): Promise<ProcActionState> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const user = await requireUser();
+  assertDepartmentAccess(user, "procurement");
+  const { t } = await getDictionary();
   if (!hasPermission(user, "procurement.invoices.pay")) return denied(t);
 
   const invoice = await prisma.supplierInvoice.findUnique({

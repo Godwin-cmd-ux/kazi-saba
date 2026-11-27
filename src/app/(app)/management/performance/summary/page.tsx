@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
-import { assertPageAccess } from "@/lib/hr/access";
+import { assertDepartmentAccess, assertPageAccess } from "@/lib/hr/access";
 import {
   formatDay,
   hrStatusKey,
@@ -31,6 +31,7 @@ export default async function PerformanceSummaryPage({
   searchParams: Promise<{ date?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
+  assertDepartmentAccess(user, "management");
   assertPageAccess(user, ["management.performance.view"]);
 
   const selectedDate = parseDateInput(params.date ?? null) ?? todayUtc();

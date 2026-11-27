@@ -129,8 +129,6 @@ export default async function ProductionReportsPage({
                     <Th>{t.engineering.production.shift}</Th>
                     <Th>{t.engineering.production.machine}</Th>
                     <Th align="right">{t.engineering.production.tonsMilled}</Th>
-                    <Th align="right">{t.engineering.production.headGrade}</Th>
-                    <Th align="right">{t.engineering.production.recoveryPct}</Th>
                     <Th align="right">{t.engineering.production.goldProduced}</Th>
                   </tr>
                 </thead>
@@ -146,8 +144,6 @@ export default async function ProductionReportsPage({
                         {report.machine?.code ?? t.engineering.production.noMachine}
                       </Td>
                       <Td align="right">{formatQuantity(report.tonsMilled, 2, localeKey)}</Td>
-                      <Td align="right">{formatQuantity(report.headGrade, 2, localeKey)}</Td>
-                      <Td align="right">{formatQuantity(report.recoveryPct, 1, localeKey)}%</Td>
                       <Td align="right" className="font-semibold">
                         {formatGrams(report.goldProduced, localeKey)}
                       </Td>
@@ -175,8 +171,7 @@ export default async function ProductionReportsPage({
                     </span>
                   </div>
                   <p className="mt-2 text-[11.5px] text-muted">
-                    {formatQuantity(report.tonsMilled, 2, localeKey)} t ·{" "}
-                    {formatQuantity(report.recoveryPct, 1, localeKey)}%
+                    {t.engineering.production.tonsMilled}: {formatQuantity(report.tonsMilled, 2, localeKey)} t
                   </p>
                 </li>
               ))}

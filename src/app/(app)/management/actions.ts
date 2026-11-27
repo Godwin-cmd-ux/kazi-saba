@@ -4,12 +4,20 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { Prisma, type Employee } from "@prisma/client";
 import type { Dictionary } from "@/i18n";
 import { getDictionary } from "@/lib/locale";
 import { clientInfoFromHeaders, requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
 import { hasPermission } from "@/lib/rbac";
+import {
+  assertDepartmentAccess,
+  authorizedEmployeeDepartmentCodes,
+  canUseEmployeeWorkflows,
+  hasDepartmentAccess,
+} from "@/lib/hr/access";
+import { isEmployeeDepartmentCode, OTHER_DEPARTMENT_CODE } from "@/lib/hr/departments";
 import type { HrActionState } from "@/lib/hr/form-state";
 import { fileFromFormData, storeHrFile } from "@/lib/hr/documents";
 import {
@@ -47,7 +55,9 @@ async function auditContext() {
 
 function touchManagement(path?: string) {
   revalidatePath("/management");
+  revalidatePath("/management/past-workers");
   revalidatePath("/dashboard");
+  revalidatePath("/workflows");
   if (path) revalidatePath(path);
 }
 
@@ -118,8 +128,11 @@ async function validateEmployeeReferences(
   t: Dictionary,
   selfId?: string,
 ): Promise<HrActionState | null> {
-  const department = await prisma.department.findUnique({ where: { id: data.departmentId } });
-  if (!department) {
+  const department = await prisma.department.findUnique({
+    where: { id: data.departmentId },
+    select: { code: true },
+  });
+  if (!department || !isEmployeeDepartmentCode(department.code)) {
     return { status: "error", fieldErrors: { departmentId: [t.management.validation.departmentRequired] } };
   }
   if (data.positionId) {
@@ -140,11 +153,119 @@ async function validateEmployeeReferences(
   return null;
 }
 
+type EmployeeIdentity = {
+  fullName: string;
+  phone: string;
+  email: string | null;
+  nidaNumber: string | null;
+  dateOfBirth: string | null;
+};
+
+type EmployeeIdentityInput = {
+  fullName: string;
+  phone: string;
+  email?: string | null;
+  nidaNumber?: string | null;
+  dateOfBirth?: Date | null;
+};
+
+class DuplicateEmployeeError extends Error {
+  constructor(readonly state: HrActionState) {
+    super("Duplicate employee");
+  }
+}
+
+function normalizedName(value: string): string {
+  return value.trim().toLocaleLowerCase("en").replace(/\s+/g, " ");
+}
+
+function normalizedPhone(value: string): string {
+  const digits = value.replace(/\D/g, "");
+  return digits.length === 10 && digits.startsWith("0") ? `255${digits.slice(1)}` : digits;
+}
+
+function normalizedNida(value: string): string {
+  return value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+function employeeIdentity(data: EmployeeIdentityInput, canSeeSensitive: boolean): EmployeeIdentity {
+  return {
+    fullName: normalizedName(data.fullName),
+    phone: normalizedPhone(data.phone),
+    email: data.email?.trim().toLowerCase() || null,
+    nidaNumber: canSeeSensitive ? normalizedNida(data.nidaNumber ?? "") || null : null,
+    dateOfBirth: data.dateOfBirth ? data.dateOfBirth.toISOString().slice(0, 10) : null,
+  };
+}
+
+function identityLockKeys(identity: EmployeeIdentity): string[] {
+  const keys = [`employee:name-phone:${identity.fullName}:${identity.phone}`];
+  if (identity.dateOfBirth) keys.push(`employee:name-dob:${identity.fullName}:${identity.dateOfBirth}`);
+  if (identity.email) keys.push(`employee:email:${identity.email}`);
+  if (identity.nidaNumber) keys.push(`employee:nida:${identity.nidaNumber}`);
+  return keys;
+}
+
+async function lockEmployeeIdentities(tx: Prisma.TransactionClient, identities: EmployeeIdentity[]) {
+  const keys = [...new Set(identities.flatMap(identityLockKeys))].sort();
+  for (const key of keys) {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+  }
+}
+
+async function assertUniqueEmployee(
+  tx: Prisma.TransactionClient,
+  identity: EmployeeIdentity,
+  t: Dictionary,
+  exceptId?: string,
+) {
+  const phoneDigits = Prisma.sql`regexp_replace(e."phone", '\D', '', 'g')`;
+  const storedPhone = Prisma.sql`(CASE WHEN length(${phoneDigits}) = 10 AND ${phoneDigits} LIKE '0%' THEN '255' || substr(${phoneDigits}, 2) ELSE ${phoneDigits} END)`;
+  const storedName = Prisma.sql`regexp_replace(lower(btrim(e."fullName")), '\s+', ' ', 'g')`;
+  const conditions: Prisma.Sql[] = [
+    Prisma.sql`(${storedName} = ${identity.fullName} AND ${storedPhone} = ${identity.phone})`,
+  ];
+  if (identity.dateOfBirth) {
+    conditions.push(Prisma.sql`(${storedName} = ${identity.fullName}
+      AND to_char(e."dateOfBirth", 'YYYY-MM-DD') = ${identity.dateOfBirth})`);
+  }
+  if (identity.email) conditions.push(Prisma.sql`lower(btrim(e."email")) = ${identity.email}`);
+  if (identity.nidaNumber) {
+    conditions.push(Prisma.sql`upper(regexp_replace(btrim(e."nidaNumber"), '[^[:alnum:]]', '', 'g')) = ${identity.nidaNumber}`);
+  }
+  const exclusion = exceptId ? Prisma.sql`AND e."id" <> ${exceptId}` : Prisma.sql``;
+  const matches = await tx.$queryRaw<Array<{ id: string; fullName: string; phone: string; email: string | null; nidaNumber: string | null; dateOfBirth: string | null }>>(Prisma.sql`
+    SELECT e."id", e."fullName", e."phone", e."email", e."nidaNumber",
+      to_char(e."dateOfBirth", 'YYYY-MM-DD') AS "dateOfBirth"
+    FROM "Employee" e
+    WHERE (${Prisma.join(conditions, " OR ")}) ${exclusion}
+    LIMIT 5
+  `);
+  if (matches.length === 0) return;
+
+  const errors: Record<string, string[]> = {};
+  const duplicate = matches.find((match) => (
+    (normalizedName(match.fullName) === identity.fullName && normalizedPhone(match.phone) === identity.phone)
+    || (identity.dateOfBirth !== null && normalizedName(match.fullName) === identity.fullName && match.dateOfBirth === identity.dateOfBirth)
+    || (identity.email !== null && match.email?.trim().toLowerCase() === identity.email)
+    || (identity.nidaNumber !== null && normalizedNida(match.nidaNumber ?? "") === identity.nidaNumber)
+  ));
+  if (!duplicate) return;
+  if (normalizedName(duplicate.fullName) === identity.fullName && (
+    normalizedPhone(duplicate.phone) === identity.phone
+    || (identity.dateOfBirth !== null && duplicate.dateOfBirth === identity.dateOfBirth)
+  )) errors.fullName = [t.management.validation.employeeAlreadyExists];
+  if (identity.email && duplicate.email?.trim().toLowerCase() === identity.email) errors.email = [t.management.validation.employeeAlreadyExists];
+  if (identity.nidaNumber && normalizedNida(duplicate.nidaNumber ?? "") === identity.nidaNumber) errors.nidaNumber = [t.management.validation.employeeAlreadyExists];
+  throw new DuplicateEmployeeError({ status: "error", fieldErrors: errors });
+}
+
 export async function createEmployeeAction(
   _previous: HrActionState,
   formData: FormData,
 ): Promise<HrActionState> {
   const user = await requireUser();
+  assertDepartmentAccess(user, "management");
   const { t } = await getDictionary();
   if (!hasPermission(user, "management.employees.create")) {
     return fieldError(t.management.errors.notAllowed);
@@ -158,43 +279,52 @@ export async function createEmployeeAction(
   if (referenceError) return referenceError;
 
   const canSeeSensitive = hasPermission(user, "management.sensitive.view");
-  const employee = await prisma.$transaction(async (tx) => {
-    const created = await tx.employee.create({
-      data: {
-        fullName: data.fullName,
-        phone: data.phone,
-        email: data.email ?? null,
-        dateOfBirth: data.dateOfBirth ?? null,
-        nidaNumber: canSeeSensitive ? data.nidaNumber ?? null : null,
-        fromField: data.fromField ?? null,
-        relativeName: data.relativeName ?? null,
-        relativePhone: data.relativePhone ?? null,
-        departmentId: data.departmentId,
-        positionId: data.positionId ?? null,
-        supervisorId: data.supervisorId ?? null,
-        category: data.category,
-        salaryGrade: canSeeSensitive ? data.salaryGrade ?? null : null,
-        basicSalaryTzs:
-          canSeeSensitive && data.basicSalaryTzs !== undefined
-            ? String(data.basicSalaryTzs)
-            : null,
-        bankName: canSeeSensitive ? data.bankName ?? null : null,
-        bankAccount: canSeeSensitive ? data.bankAccount ?? null : null,
-        hiredAt: data.hiredAt,
-        notes: data.notes ?? null,
-        createdById: user.id,
-      },
+  const identity = employeeIdentity(data, canSeeSensitive);
+  let employee: Employee;
+  try {
+    employee = await prisma.$transaction(async (tx) => {
+      await lockEmployeeIdentities(tx, [identity]);
+      await assertUniqueEmployee(tx, identity, t);
+      const created = await tx.employee.create({
+        data: {
+          fullName: data.fullName,
+          phone: data.phone,
+          email: data.email ?? null,
+          dateOfBirth: data.dateOfBirth ?? null,
+          nidaNumber: canSeeSensitive ? data.nidaNumber ?? null : null,
+          fromField: data.fromField ?? null,
+          relativeName: data.relativeName ?? null,
+          relativePhone: data.relativePhone ?? null,
+          departmentId: data.departmentId,
+          positionId: data.positionId ?? null,
+          supervisorId: data.supervisorId ?? null,
+          category: data.category,
+          salaryGrade: canSeeSensitive ? data.salaryGrade ?? null : null,
+          basicSalaryTzs:
+            canSeeSensitive && data.basicSalaryTzs !== undefined
+              ? String(data.basicSalaryTzs)
+              : null,
+          bankName: canSeeSensitive ? data.bankName ?? null : null,
+          bankAccount: canSeeSensitive ? data.bankAccount ?? null : null,
+          hiredAt: data.hiredAt,
+          notes: data.notes ?? null,
+          createdById: user.id,
+        },
+      });
+      await tx.employmentEvent.create({
+        data: {
+          employeeId: created.id,
+          type: "JOINED",
+          summary: "Employee registered",
+          effectiveDate: data.hiredAt,
+        },
+      });
+      return created;
     });
-    await tx.employmentEvent.create({
-      data: {
-        employeeId: created.id,
-        type: "JOINED",
-        summary: "Employee registered",
-        effectiveDate: data.hiredAt,
-      },
-    });
-    return created;
-  });
+  } catch (error) {
+    if (error instanceof DuplicateEmployeeError) return error.state;
+    throw error;
+  }
 
   const ipAddress = await auditContext();
   await recordAudit({
@@ -222,6 +352,7 @@ export async function updateEmployeeAction(
   formData: FormData,
 ): Promise<HrActionState> {
   const user = await requireUser();
+  assertDepartmentAccess(user, "management");
   const { t } = await getDictionary();
   if (!hasPermission(user, "management.employees.edit")) {
     return fieldError(t.management.errors.notAllowed);
@@ -240,45 +371,64 @@ export async function updateEmployeeAction(
   if (referenceError) return referenceError;
 
   const canSeeSensitive = hasPermission(user, "management.sensitive.view");
-  const updated = await prisma.employee.update({
-    where: { id: existing.id },
-    data: {
-      fullName: data.fullName,
-      phone: data.phone,
-      email: data.email ?? null,
-      dateOfBirth: data.dateOfBirth ?? null,
-      fromField: data.fromField ?? null,
-      relativeName: data.relativeName ?? null,
-      relativePhone: data.relativePhone ?? null,
-      departmentId: data.departmentId,
-      positionId: data.positionId ?? null,
-      supervisorId: data.supervisorId ?? null,
-      category: data.category,
-      hiredAt: data.hiredAt,
-      notes: data.notes ?? null,
-      ...(canSeeSensitive
-        ? {
-            nidaNumber: data.nidaNumber ?? null,
-            salaryGrade: data.salaryGrade ?? null,
-            basicSalaryTzs:
-              data.basicSalaryTzs !== undefined ? String(data.basicSalaryTzs) : null,
-            bankName: data.bankName ?? null,
-            bankAccount: data.bankAccount ?? null,
-          }
-        : {}),
-    },
-  });
-
-  if (existing.departmentId !== data.departmentId) {
-    await prisma.employmentEvent.create({
-      data: {
-        employeeId: updated.id,
-        type: "TRANSFERRED",
-        summary: "Department changed",
-        effectiveDate: todayUtc(),
-      },
+  const identity = employeeIdentity(data, canSeeSensitive);
+  const previousIdentity = employeeIdentity(existing, true);
+  let updated: Employee | null;
+  try {
+    updated = await prisma.$transaction(async (tx) => {
+      await lockEmployeeIdentities(tx, [previousIdentity, identity]);
+      await assertUniqueEmployee(tx, identity, t, existing.id);
+      const result = await tx.employee.updateMany({
+        where: { id: existing.id, status: "ACTIVE" },
+        data: {
+          fullName: data.fullName,
+          phone: data.phone,
+          email: data.email ?? null,
+          dateOfBirth: data.dateOfBirth ?? null,
+          fromField: data.fromField ?? null,
+          relativeName: data.relativeName ?? null,
+          relativePhone: data.relativePhone ?? null,
+          departmentId: data.departmentId,
+          positionId: data.positionId ?? null,
+          supervisorId: data.supervisorId ?? null,
+          category: data.category,
+          hiredAt: data.hiredAt,
+          notes: data.notes ?? null,
+          ...(canSeeSensitive
+            ? {
+                nidaNumber: data.nidaNumber ?? null,
+                salaryGrade: data.salaryGrade ?? null,
+                basicSalaryTzs:
+                  data.basicSalaryTzs !== undefined ? String(data.basicSalaryTzs) : null,
+                bankName: data.bankName ?? null,
+                bankAccount: data.bankAccount ?? null,
+              }
+            : {}),
+        },
+      });
+      if (result.count === 0) return null;
+      const employee = await tx.employee.findUniqueOrThrow({ where: { id: existing.id } });
+      await tx.user.updateMany({
+        where: { employeeId: employee.id },
+        data: { departmentId: employee.departmentId, positionId: employee.positionId },
+      });
+      if (existing.departmentId !== data.departmentId) {
+        await tx.employmentEvent.create({
+          data: {
+            employeeId: employee.id,
+            type: "TRANSFERRED",
+            summary: "Department changed",
+            effectiveDate: todayUtc(),
+          },
+        });
+      }
+      return employee;
     });
+  } catch (error) {
+    if (error instanceof DuplicateEmployeeError) return error.state;
+    throw error;
   }
+  if (!updated) return fieldError(t.management.employees.archivedNotice);
 
   const ipAddress = await auditContext();
   await recordAudit({
@@ -311,6 +461,7 @@ export async function archiveEmployeeAction(
   formData: FormData,
 ): Promise<HrActionState> {
   const user = await requireUser();
+  assertDepartmentAccess(user, "management");
   const { t } = await getDictionary();
   if (!hasPermission(user, "management.employees.archive")) {
     return fieldError(t.management.errors.notAllowed);
@@ -326,28 +477,31 @@ export async function archiveEmployeeAction(
   if (!employee) return fieldError(t.management.errors.notFound);
   if (employee.status === "ARCHIVED") return fieldError(t.management.employees.archivedNotice);
 
-  await prisma.$transaction([
-    prisma.employee.update({
-      where: { id: employee.id },
+  const archived = await prisma.$transaction(async (tx) => {
+    const result = await tx.employee.updateMany({
+      where: { id: employee.id, status: "ACTIVE" },
       data: {
         status: "ARCHIVED",
         archivedAt: new Date(),
         archiveReason: reason,
       },
-    }),
-    prisma.employmentContract.updateMany({
+    });
+    if (result.count === 0) return false;
+    await tx.employmentContract.updateMany({
       where: { employeeId: employee.id, status: "ACTIVE" },
       data: { status: "TERMINATED" },
-    }),
-    prisma.employmentEvent.create({
+    });
+    await tx.employmentEvent.create({
       data: {
         employeeId: employee.id,
         type: "ARCHIVED",
         summary: reason,
         effectiveDate: todayUtc(),
       },
-    }),
-  ]);
+    });
+    return true;
+  });
+  if (!archived) return fieldError(t.management.employees.archivedNotice);
 
   const ipAddress = await auditContext();
   await recordAudit({
@@ -372,6 +526,7 @@ export async function createCasualWorkerAction(
   formData: FormData,
 ): Promise<HrActionState> {
   const user = await requireUser();
+  assertDepartmentAccess(user, "management");
   const { t } = await getDictionary();
   if (!hasPermission(user, "management.casual_workers.create")) {
     return fieldError(t.management.errors.notAllowed);
@@ -442,6 +597,7 @@ export async function addCasualAssignmentAction(
   formData: FormData,
 ): Promise<HrActionState> {
   const user = await requireUser();
+  assertDepartmentAccess(user, "management");
   const { t } = await getDictionary();
   if (!hasPermission(user, "management.casual_workers.create")) {
     return fieldError(t.management.errors.notAllowed);
@@ -496,6 +652,7 @@ export async function markCasualInactiveAction(
   formData: FormData,
 ): Promise<HrActionState> {
   const user = await requireUser();
+  assertDepartmentAccess(user, "management");
   const { t } = await getDictionary();
   if (!hasPermission(user, "management.casual_workers.create")) {
     return fieldError(t.management.errors.notAllowed);
@@ -540,6 +697,7 @@ export async function createContractAction(
   formData: FormData,
 ): Promise<HrActionState> {
   const user = await requireUser();
+  assertDepartmentAccess(user, "management");
   const { t } = await getDictionary();
   if (!hasPermission(user, "management.contracts.create")) {
     return fieldError(t.management.errors.notAllowed);
@@ -635,6 +793,7 @@ export async function renewContractAction(
   formData: FormData,
 ): Promise<HrActionState> {
   const user = await requireUser();
+  assertDepartmentAccess(user, "management");
   const { t } = await getDictionary();
   if (!hasPermission(user, "management.contracts.renew")) {
     return fieldError(t.management.errors.notAllowed);
@@ -720,6 +879,7 @@ export async function uploadEmployeeDocumentAction(
   formData: FormData,
 ): Promise<HrActionState> {
   const user = await requireUser();
+  assertDepartmentAccess(user, "management");
   const { t } = await getDictionary();
   if (!hasPermission(user, "management.employees.documents")) {
     return fieldError(t.management.errors.notAllowed);
@@ -766,6 +926,7 @@ export async function uploadContractDocumentAction(
   formData: FormData,
 ): Promise<HrActionState> {
   const user = await requireUser();
+  assertDepartmentAccess(user, "management");
   const { t } = await getDictionary();
   if (!hasPermission(user, "management.contracts.create")) {
     return fieldError(t.management.errors.notAllowed);
@@ -812,6 +973,7 @@ export async function uploadContractDocumentAction(
 }
 
 const performanceSchema = z.object({
+  employeeId: z.string().optional(),
   departmentId: z.string().min(1),
   reportDate: dateValue,
   workCompleted: z.string().trim().min(5),
@@ -826,14 +988,11 @@ export async function savePerformanceReportAction(
 ): Promise<HrActionState> {
   const user = await requireUser();
   const { t } = await getDictionary();
-  if (!hasPermission(user, "management.performance.submit")) {
-    return fieldError(t.management.errors.notAllowed);
-  }
-
   const reportId = optionalText(formData, "reportId");
   const intent = text(formData, "intent") === "submit" ? "submit" : "draft";
 
   const parsed = performanceSchema.safeParse({
+    employeeId: optionalText(formData, "employeeId"),
     departmentId: text(formData, "departmentId"),
     reportDate: parseDateInput(formData.get("reportDate")),
     workCompleted: text(formData, "workCompleted"),
@@ -848,103 +1007,160 @@ export async function savePerformanceReportAction(
     return { status: "error", fieldErrors: { reportDate: [t.management.validation.dateInvalid] } };
   }
 
-  const department = await prisma.department.findUnique({ where: { id: data.departmentId } });
-  if (!department) {
-    return { status: "error", fieldErrors: { departmentId: [t.management.validation.departmentRequired] } };
-  }
+  const existing = reportId
+    ? await prisma.dailyPerformanceReport.findUnique({
+        where: { id: reportId },
+        include: { employee: { include: { department: true } } },
+      })
+    : null;
+  if (reportId && !existing) return fieldError(t.management.errors.notFound);
 
-  if (reportId) {
-    const existing = await prisma.dailyPerformanceReport.findUnique({ where: { id: reportId } });
-    if (!existing) return fieldError(t.management.errors.notFound);
-    if (existing.status !== "DRAFT" || existing.submittedById !== user.id) {
+  let employee = existing?.employee ?? null;
+  let selfService = false;
+
+  if (existing) {
+    if (existing.status !== "DRAFT" && existing.status !== "RETURNED") {
       return fieldError(t.management.errors.notAllowed);
     }
-
-    const updated = await prisma.dailyPerformanceReport.update({
-      where: { id: existing.id },
-      data: {
-        departmentId: data.departmentId,
-        reportDate: data.reportDate,
-        workCompleted: data.workCompleted,
-        activities: data.activities ?? null,
-        achievements: data.achievements ?? null,
-        challenges: data.challenges ?? null,
-        ...(intent === "submit"
-          ? { status: "SUBMITTED" as const, submittedAt: new Date() }
-          : {}),
-      },
-    });
-
-    const ipAddress = await auditContext();
-    await recordAudit({
-      actorId: user.id,
-      actorEmail: user.email,
-      action: intent === "submit" ? "hr.performance.submitted" : "hr.performance.updated",
-      module: "management",
-      entityType: "DailyPerformanceReport",
-      entityId: updated.id,
-      description:
-        intent === "submit"
-          ? `Submitted daily performance for ${department.name}`
-          : `Updated performance draft for ${department.name}`,
-      oldValue: { status: existing.status },
-      newValue: { status: updated.status, reportDate: data.reportDate.toISOString() },
-      ipAddress,
-    });
-
-    touchManagement(`/management/performance/${updated.id}`);
-    redirect(`/management/performance/${updated.id}?saved=${intent}`);
+    if (existing.status === "RETURNED" && intent !== "submit") {
+      return fieldError(t.management.performance.resubmitRequired);
+    }
+    if (employee && employee.id === user.employee?.id && existing.submittedById === user.id) {
+      selfService = true;
+      if (!hasPermission(user, "workflows.performance.submit") || !canUseEmployeeWorkflows(user)) {
+        return fieldError(t.management.errors.notAllowed);
+      }
+    } else {
+      assertDepartmentAccess(user, "management");
+      if (!hasPermission(user, "management.performance.submit") || existing.submittedById !== user.id || !employee) {
+        return fieldError(t.management.errors.notAllowed);
+      }
+      if (employee && employee.department.code !== OTHER_DEPARTMENT_CODE) {
+        return fieldError(t.management.performance.otherOnly);
+      }
+    }
+  } else {
+    const requestedEmployeeId = data.employeeId;
+    if (!requestedEmployeeId) {
+      return { status: "error", fieldErrors: { employeeId: [t.management.validation.required] } };
+    }
+    if (requestedEmployeeId === user.employee?.id) {
+      selfService = true;
+      if (!hasPermission(user, "workflows.performance.submit") || !canUseEmployeeWorkflows(user)) {
+        return fieldError(t.management.errors.notAllowed);
+      }
+      employee = await prisma.employee.findUnique({
+        where: { id: user.employee!.id },
+        include: { department: true },
+      });
+    } else {
+      assertDepartmentAccess(user, "management");
+      if (!hasPermission(user, "management.performance.submit")) {
+        return fieldError(t.management.errors.notAllowed);
+      }
+      employee = await prisma.employee.findUnique({
+        where: { id: requestedEmployeeId },
+        include: { department: true },
+      });
+      if (!employee || employee.status !== "ACTIVE" || employee.department.code !== OTHER_DEPARTMENT_CODE) {
+        return failureState(t.management.performance.otherOnly, "employeeId");
+      }
+    }
   }
 
+  if (!employee || employee.status !== "ACTIVE") {
+    return fieldError(t.management.validation.notActiveEmployee);
+  }
+
+  const department = employee.department;
   const file = fileFromFormData(formData, "document");
   const stored = await storeHrFile(file, t);
   if (!stored.ok) return fieldError(stored.error);
 
   const report = await prisma.$transaction(async (tx) => {
-    const created = await tx.dailyPerformanceReport.create({
-      data: {
-        departmentId: data.departmentId,
-        reportDate: data.reportDate,
-        workCompleted: data.workCompleted,
-        activities: data.activities ?? null,
-        achievements: data.achievements ?? null,
-        challenges: data.challenges ?? null,
-        status: intent === "submit" ? "SUBMITTED" : "DRAFT",
-        submittedById: user.id,
-        submittedAt: intent === "submit" ? new Date() : null,
-      },
-    });
+    const saved = existing
+      ? await tx.dailyPerformanceReport.update({
+          where: { id: existing.id },
+          data: {
+            employeeId: employee.id,
+            reportDate: data.reportDate,
+            workCompleted: data.workCompleted,
+            activities: data.activities ?? null,
+            achievements: data.achievements ?? null,
+            challenges: data.challenges ?? null,
+            ...(intent === "submit"
+              ? {
+                  status: "SUBMITTED" as const,
+                  submittedAt: new Date(),
+                  ...(existing?.status === "RETURNED"
+                    ? { reviewedById: null, reviewedAt: null, managementComment: null }
+                    : {}),
+                }
+              : {}),
+          },
+        })
+      : await tx.dailyPerformanceReport.create({
+          data: {
+            employeeId: employee.id,
+            departmentId: department.id,
+            reportDate: data.reportDate,
+            workCompleted: data.workCompleted,
+            activities: data.activities ?? null,
+            achievements: data.achievements ?? null,
+            challenges: data.challenges ?? null,
+            status: intent === "submit" ? "SUBMITTED" : "DRAFT",
+            submittedById: user.id,
+            submittedAt: intent === "submit" ? new Date() : null,
+          },
+        });
+
+    if (intent === "submit") {
+      await tx.performanceReviewEvent.create({
+        data: {
+          reportId: saved.id,
+          actorId: user.id,
+          action: existing?.status === "RETURNED" ? "RESUBMITTED" : "SUBMITTED",
+          fromStatus: existing?.status ?? "DRAFT",
+          toStatus: "SUBMITTED",
+        },
+      });
+    }
     if (stored.upload) {
       await tx.hrDocument.create({
         data: {
           title: "Daily performance attachment",
           ...stored.upload,
-          performanceReportId: created.id,
+          performanceReportId: saved.id,
           uploadedById: user.id,
         },
       });
     }
-    return created;
+    return saved;
   });
 
   const ipAddress = await auditContext();
   await recordAudit({
     actorId: user.id,
     actorEmail: user.email,
-    action: intent === "submit" ? "hr.performance.submitted" : "hr.performance.drafted",
-    module: "management",
+    action: intent === "submit"
+      ? selfService ? "workflows.performance.submitted" : "hr.performance.submitted"
+      : selfService ? "workflows.performance.updated" : "hr.performance.drafted",
+    module: selfService ? "workflows" : "management",
     entityType: "DailyPerformanceReport",
     entityId: report.id,
-    description:
-      intent === "submit"
-        ? `Submitted daily performance for ${department.name}`
-        : `Saved performance draft for ${department.name}`,
-    newValue: { status: report.status, reportDate: data.reportDate.toISOString() },
+    description: `${intent === "submit" ? "Submitted" : "Saved"} daily performance for ${employee.fullName} (${department.name})`,
+    oldValue: existing ? { status: existing.status } : undefined,
+    newValue: { status: report.status, employeeId: employee.id, reportDate: data.reportDate.toISOString() },
     ipAddress,
   });
 
-  touchManagement(`/management/performance/${report.id}`);
-  redirect(`/management/performance/${report.id}?saved=${intent}`);
+  const basePath = selfService ? "/workflows/performance" : "/management/performance";
+  touchManagement(`${basePath}/${report.id}`);
+  redirect(`${basePath}/${report.id}?saved=${intent}`);
+}
+
+function failureState(message: string, field: string): HrActionState {
+  return { status: "error", message, fieldErrors: { [field]: [message] } };
 }
 
 export async function reviewPerformanceAction(
@@ -952,79 +1168,59 @@ export async function reviewPerformanceAction(
   formData: FormData,
 ): Promise<HrActionState> {
   const user = await requireUser();
+  assertDepartmentAccess(user, "management");
   const { t } = await getDictionary();
 
   const reportId = text(formData, "reportId");
   const decision = text(formData, "decision");
   const comment = text(formData, "comment");
+  if (!hasPermission(user, "management.performance.review")) {
+    return fieldError(t.management.errors.notAllowed);
+  }
 
   const report = await prisma.dailyPerformanceReport.findUnique({
     where: { id: reportId },
-    include: { department: true },
+    include: { department: true, employee: { select: { fullName: true } } },
   });
   if (!report) return fieldError(t.management.errors.notFound);
 
   if (report.submittedById === user.id) {
     return fieldError(t.management.performance.cannotReviewOwn);
   }
-  if (report.status === "DRAFT") {
+  if (report.status !== "SUBMITTED") {
     return fieldError(t.management.performance.notSubmitted);
   }
-
-  if (decision === "review") {
-    if (!hasPermission(user, "management.performance.review")) {
-      return fieldError(t.management.errors.notAllowed);
-    }
-    if (report.status !== "SUBMITTED") return fieldError(t.management.errors.generic);
-    await prisma.dailyPerformanceReport.update({
-      where: { id: report.id },
-      data: {
-        status: "REVIEWED",
-        reviewedById: user.id,
-        reviewedAt: new Date(),
-        managementComment: comment || report.managementComment,
-      },
-    });
-  } else if (decision === "approve") {
-    if (!hasPermission(user, "management.performance.approve")) {
-      return fieldError(t.management.errors.notAllowed);
-    }
-    if (report.status !== "REVIEWED") return fieldError(t.management.errors.generic);
-    await prisma.dailyPerformanceReport.update({
-      where: { id: report.id },
-      data: {
-        status: "APPROVED",
-        reviewedById: user.id,
-        reviewedAt: new Date(),
-        managementComment: comment || report.managementComment,
-      },
-    });
-  } else if (decision === "return") {
-    if (!hasPermission(user, "management.performance.review")) {
-      return fieldError(t.management.errors.notAllowed);
-    }
-    if (report.status !== "SUBMITTED" && report.status !== "REVIEWED") {
-      return fieldError(t.management.errors.generic);
-    }
-    if (comment.length < 3) {
-      return { status: "error", fieldErrors: { comment: [t.management.validation.commentRequired] } };
-    }
-    await prisma.dailyPerformanceReport.update({
-      where: { id: report.id },
-      data: {
-        status: "RETURNED",
-        reviewedById: user.id,
-        reviewedAt: new Date(),
-        managementComment: comment,
-      },
-    });
-  } else {
+  if (decision === "return" && comment.length < 3) {
+    return { status: "error", fieldErrors: { comment: [t.management.validation.commentRequired] } };
+  }
+  if (decision !== "review" && decision !== "return") {
     return fieldError(t.management.errors.generic);
   }
 
+  const nextStatus = decision === "review" ? "REVIEWED" : "RETURNED";
+  await prisma.$transaction(async (tx) => {
+    await tx.dailyPerformanceReport.update({
+      where: { id: report.id },
+      data: {
+        status: nextStatus,
+        reviewedById: user.id,
+        reviewedAt: new Date(),
+        managementComment: comment || report.managementComment,
+      },
+    });
+    await tx.performanceReviewEvent.create({
+      data: {
+        reportId: report.id,
+        actorId: user.id,
+        action: nextStatus === "REVIEWED" ? "REVIEWED" : "RETURNED",
+        fromStatus: report.status,
+        toStatus: nextStatus,
+        comment: comment || null,
+      },
+    });
+  });
+
   const ipAddress = await auditContext();
-  const nextStatus =
-    decision === "review" ? "REVIEWED" : decision === "approve" ? "APPROVED" : "RETURNED";
   await recordAudit({
     actorId: user.id,
     actorEmail: user.email,
@@ -1032,7 +1228,7 @@ export async function reviewPerformanceAction(
     module: "management",
     entityType: "DailyPerformanceReport",
     entityId: report.id,
-    description: `Performance report for ${report.department.name}: ${decision}`,
+    description: `Performance report for ${report.employee?.fullName ?? report.department.name}: ${decision}`,
     oldValue: { status: report.status },
     newValue: { status: nextStatus, comment: comment || null },
     ipAddress,
@@ -1048,11 +1244,9 @@ export async function createLeaveRequestAction(
 ): Promise<HrActionState> {
   const user = await requireUser();
   const { t } = await getDictionary();
-  if (!hasPermission(user, "management.leave.request")) {
-    return fieldError(t.management.errors.notAllowed);
-  }
 
   const schema = z.object({
+    mode: z.enum(["self", "management", "department"]),
     employeeId: z.string().min(1),
     type: z.enum(LEAVE_TYPES),
     startDate: dateValue,
@@ -1060,6 +1254,7 @@ export async function createLeaveRequestAction(
     reason: z.string().trim().max(1000).optional(),
   });
   const parsed = schema.safeParse({
+    mode: text(formData, "mode"),
     employeeId: text(formData, "employeeId"),
     type: text(formData, "type") || "ANNUAL",
     startDate: parseDateInput(formData.get("startDate")),
@@ -1073,14 +1268,37 @@ export async function createLeaveRequestAction(
     return { status: "error", fieldErrors: { endDate: [t.management.validation.dateOrder] } };
   }
 
-  const employee = await prisma.employee.findUnique({ where: { id: data.employeeId } });
+  const selfService = data.mode === "self";
+  if (selfService && (data.employeeId !== user.employee?.id || !hasPermission(user, "workflows.leave.create") || !canUseEmployeeWorkflows(user))) {
+    return fieldError(t.management.errors.notAllowed);
+  }
+  if (data.mode === "management" && (!hasDepartmentAccess(user, "management") || !hasPermission(user, "management.leave.request"))) {
+    return fieldError(t.management.errors.notAllowed);
+  }
+  const departmentCodes = data.mode === "department" ? authorizedEmployeeDepartmentCodes(user) : [];
+  if (data.mode === "department" && (!hasPermission(user, "workflows.leave.represent") || departmentCodes.length === 0)) {
+    return fieldError(t.management.errors.notAllowed);
+  }
+
+  const employee = await prisma.employee.findUnique({
+    where: { id: data.employeeId },
+    include: { department: true },
+  });
   if (!employee || employee.status !== "ACTIVE") {
     return fieldError(t.management.validation.notActiveEmployee);
+  }
+  if (data.mode === "department" && !departmentCodes.includes(employee.department.code)) {
+    return failureState(t.management.leave.departmentOnly, "employeeId");
+  }
+  if (data.mode === "management" && employee.department.code !== OTHER_DEPARTMENT_CODE) {
+    return failureState(t.management.leave.otherOnly, "employeeId");
   }
 
   const request = await prisma.leaveRequest.create({
     data: {
       employeeId: employee.id,
+      departmentId: employee.departmentId,
+      submittedAt: new Date(),
       type: data.type,
       startDate: data.startDate,
       endDate: data.endDate,
@@ -1094,8 +1312,8 @@ export async function createLeaveRequestAction(
   await recordAudit({
     actorId: user.id,
     actorEmail: user.email,
-    action: "hr.leave.requested",
-    module: "management",
+    action: selfService ? "workflows.leave.requested" : data.mode === "department" ? "workflows.leave.department_requested" : "hr.leave.requested",
+    module: selfService || data.mode === "department" ? "workflows" : "management",
     entityType: "LeaveRequest",
     entityId: request.id,
     description: `Leave request recorded for ${employee.fullName}`,
@@ -1109,7 +1327,8 @@ export async function createLeaveRequestAction(
   });
 
   touchManagement();
-  redirect(`/management/leave?saved=requested`);
+  revalidatePath("/workflows/leave/department");
+  redirect(`${selfService ? "/workflows/leave" : data.mode === "department" ? "/workflows/leave/department" : "/management/leave"}?saved=requested`);
 }
 
 export async function decideLeaveRequestAction(
@@ -1117,6 +1336,7 @@ export async function decideLeaveRequestAction(
   formData: FormData,
 ): Promise<HrActionState> {
   const user = await requireUser();
+  assertDepartmentAccess(user, "management");
   const { t } = await getDictionary();
   if (!hasPermission(user, "management.leave.approve")) {
     return fieldError(t.management.errors.notAllowed);
@@ -1131,6 +1351,7 @@ export async function decideLeaveRequestAction(
     include: { employee: true },
   });
   if (!request) return fieldError(t.management.errors.notFound);
+  if (decision !== "approve" && decision !== "reject") return fieldError(t.management.errors.generic);
   if (request.status !== "PENDING") return fieldError(t.management.errors.generic);
   if (decision === "reject" && note.length < 3) {
     return { status: "error", fieldErrors: { decisionNote: [t.management.validation.commentRequired] } };

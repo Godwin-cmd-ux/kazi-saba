@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ui/page-header";
 import { PerformanceForm } from "@/components/hr/performance-form";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
-import { assertPageAccess } from "@/lib/hr/access";
-import { toDateInput, todayUtc } from "@/lib/hr/format";
+import { assertDepartmentAccess, assertPageAccess } from "@/lib/hr/access";
+import { employeeNumber, toDateInput, todayUtc } from "@/lib/hr/format";
+import { OTHER_DEPARTMENT_CODE } from "@/lib/hr/departments";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -15,16 +17,22 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function NewPerformanceReportPage({
   searchParams,
 }: {
-  searchParams: Promise<{ departmentId?: string }>;
+  searchParams: Promise<{ employeeId?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
+  assertDepartmentAccess(user, "management");
   assertPageAccess(user, ["management.performance.submit"]);
 
-  const departments = await prisma.department.findMany({ orderBy: { sortOrder: "asc" } });
-  const requested = params.departmentId;
-  const defaultDepartmentId = departments.some((department) => department.id === requested)
-    ? requested!
-    : user.department?.id ?? "";
+  const [department, employees] = await Promise.all([
+    prisma.department.findUnique({ where: { code: OTHER_DEPARTMENT_CODE } }),
+    prisma.employee.findMany({
+      where: { status: "ACTIVE", department: { code: OTHER_DEPARTMENT_CODE } },
+      orderBy: { fullName: "asc" },
+      select: { id: true, fullName: true, seq: true },
+    }),
+  ]);
+  if (!department) notFound();
+  const defaultEmployeeId = employees.find((employee) => employee.id === params.employeeId)?.id;
 
   return (
     <div className="mx-auto max-w-[900px] space-y-5">
@@ -38,12 +46,15 @@ export default async function NewPerformanceReportPage({
       <PerformanceForm
         t={t}
         mode="create"
-        departments={departments.map((department) => ({
-          id: department.id,
-          label: locale === "sw" ? department.nameSw : department.name,
+        departments={[{ id: department.id, label: locale === "sw" ? department.nameSw : department.name }]}
+        employees={employees.map((employee) => ({
+          id: employee.id,
+          label: `${employee.fullName} · ${employeeNumber(employee.seq)}`,
         }))}
+        cancelHref="/management/performance"
         defaultValues={{
-          departmentId: defaultDepartmentId,
+          employeeId: defaultEmployeeId,
+          departmentId: department.id,
           reportDate: toDateInput(todayUtc()),
           workCompleted: "",
           activities: "",

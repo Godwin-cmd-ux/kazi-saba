@@ -153,7 +153,7 @@ export default async function SalaryAdvancesPage({
                         <Td className="whitespace-nowrap text-muted">{formatDay(advance.requestDate, localeKey)}</Td>
                         <Td align="right" className="text-muted">{advance.recoveryMonths}</Td>
                         <Td align="right" className="font-semibold text-navy">{formatTzs(advance.amount)}</Td>
-                        <Td align="right" className={balance > 0.005 ? "font-semibold text-[#9a6a12]" : "text-muted"}>
+                        <Td align="right" className={balance > 0.005 ? "font-semibold text-danger" : "text-muted"}>
                           {formatTzs(balance)}
                         </Td>
                         <Td>

@@ -9,6 +9,8 @@ import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess } from "@/lib/hr/access";
+import { assignableRoleOptions } from "@/lib/system/roles";
+import { employeeNumber } from "@/lib/hr/format";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -34,12 +36,12 @@ export default async function EditUserPage({
   const [target, roles] = await Promise.all([
     prisma.user.findUnique({
       where: { id },
-      include: { roles: { select: { roleId: true } } },
+      include: {
+        roles: { select: { roleId: true } },
+        employee: { select: { id: true, fullName: true, seq: true } },
+      },
     }),
-    prisma.role.findMany({
-      select: { id: true, key: true, name: true, nameSw: true },
-      orderBy: { name: "asc" },
-    }),
+    assignableRoleOptions(),
   ]);
   if (!target) notFound();
 
@@ -71,6 +73,13 @@ export default async function EditUserPage({
           employeeNumber: target.employeeNumber ?? "",
           status: target.status,
           roleIds: target.roles.map((role) => role.roleId),
+          employee: target.employee
+            ? {
+                id: target.employee.id,
+                fullName: target.employee.fullName,
+                employeeNumber: employeeNumber(target.employee.seq),
+              }
+            : null,
         }}
       />
 
