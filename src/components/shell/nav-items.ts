@@ -68,61 +68,6 @@ const DEPARTMENT_PERMISSIONS: Record<DepartmentKey, string[]> = {
   gold: ["gold.purchases.view", "gold.inventory.view"],
 };
 
-const PERMISSION_DEPARTMENT_CHILDREN: Record<
-  DepartmentKey,
-  { key: string; labelKey: keyof Dictionary["nav"] }[]
-> = {
-  management: [
-    { key: "employees", labelKey: "employees" },
-    { key: "casualWorkers", labelKey: "casualWorkers" },
-    { key: "contracts", labelKey: "contracts" },
-    { key: "dailyPerformance", labelKey: "dailyPerformance" },
-  ],
-  engineering: [
-    { key: "elutionPlant", labelKey: "elutionPlant" },
-    { key: "production", labelKey: "production" },
-    { key: "safety", labelKey: "safety" },
-    { key: "maintenance", labelKey: "maintenance" },
-    { key: "machinery", labelKey: "machinery" },
-  ],
-  finance: [
-    { key: "sales", labelKey: "sales" },
-    { key: "expenses", labelKey: "expenses" },
-    { key: "minerAdvances", labelKey: "minerAdvances" },
-    { key: "salaryAdvances", labelKey: "salaryAdvances" },
-    { key: "payroll", labelKey: "payroll" },
-    { key: "debtCollection", labelKey: "debtCollection" },
-    { key: "transactions", labelKey: "transactions" },
-    { key: "clearance", labelKey: "clearance" },
-    { key: "companyTax", labelKey: "companyTax" },
-  ],
-  chemicals: [
-    { key: "chemicalStock", labelKey: "chemicalStock" },
-    { key: "chemicalRegister", labelKey: "chemicalRegister" },
-    { key: "receipts", labelKey: "receipts" },
-    { key: "issues", labelKey: "issues" },
-    { key: "sales", labelKey: "sales" },
-    { key: "adjustments", labelKey: "adjustments" },
-    { key: "movements", labelKey: "movements" },
-  ],
-  procurement: [
-    { key: "suppliers", labelKey: "suppliers" },
-    { key: "requisitions", labelKey: "requisitions" },
-    { key: "rfq", labelKey: "rfq" },
-    { key: "purchaseOrders", labelKey: "purchaseOrders" },
-    { key: "goodsReceipts", labelKey: "goodsReceipts" },
-    { key: "invoices", labelKey: "invoices" },
-  ],
-  gold: [
-    { key: "purchases", labelKey: "purchases" },
-    { key: "inventory", labelKey: "inventory" },
-    { key: "transfers", labelKey: "transfers" },
-    { key: "sales", labelKey: "sales" },
-    { key: "kyc", labelKey: "kyc" },
-    { key: "register", labelKey: "register" },
-  ],
-};
-
 type DepartmentWorkflowOptions = {
   employeeWorkflows: boolean;
   permissions: string[];
@@ -311,15 +256,14 @@ function buildPermissionNav(t: Dictionary, permissions: string[]): NavGroup[] {
   main.push(
     ...DEPARTMENT_KEYS.map<NavEntry | null>((key) => {
       if (!can(DEPARTMENT_PERMISSIONS[key])) return null;
-      return {
+      return departmentEntry(
         key,
-        label: t.nav[DEPARTMENT_META[key].labelKey],
-        icon: DEPARTMENT_META[key].icon,
-        children: PERMISSION_DEPARTMENT_CHILDREN[key].map((child) => ({
-          label: t.nav[child.labelKey],
-          soon: true,
-        })),
-      };
+        t.nav[DEPARTMENT_META[key].labelKey],
+        DEPARTMENT_META[key].icon,
+        true,
+        t,
+        { employeeWorkflows: false, permissions },
+      );
     }).filter((entry): entry is NavEntry => entry !== null),
   );
 

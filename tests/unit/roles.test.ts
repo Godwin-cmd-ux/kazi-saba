@@ -70,6 +70,8 @@ const completePermissions = [
   "management.leave.view",
   "engineering.production.view",
   "finance.sales.view",
+  "finance.clearance.view",
+  "finance.tax.view",
   "chemical.inventory.view",
   "procurement.requisitions.view",
   "gold.purchases.view",
@@ -78,70 +80,99 @@ const completePermissions = [
   "users.manage",
 ];
 
-test("super administrator keeps the original permission-based navigation", () => {
+test("super administrator department navigation links to real pages", () => {
   const original = buildNav(en, completePermissions);
   const groups = buildNav(en, completePermissions, ["super_admin"]);
   assert.deepEqual(groups, original);
   assert.deepEqual(buildNav(en, completePermissions, ["super_admin"], true), original);
-  const expectedChildren: Record<string, string[]> = {
-    management: [
-      en.nav.employees,
-      en.nav.casualWorkers,
-      en.nav.contracts,
-      en.nav.dailyPerformance,
-    ],
-    engineering: [
-      en.nav.elutionPlant,
-      en.nav.production,
-      en.nav.safety,
-      en.nav.maintenance,
-      en.nav.machinery,
-    ],
-    finance: [
-      en.nav.sales,
-      en.nav.expenses,
-      en.nav.minerAdvances,
-      en.nav.salaryAdvances,
-      en.nav.payroll,
-      en.nav.debtCollection,
-      en.nav.transactions,
-      en.nav.clearance,
-      en.nav.companyTax,
-    ],
-    chemicals: [
-      en.nav.chemicalStock,
-      en.nav.chemicalRegister,
-      en.nav.receipts,
-      en.nav.issues,
-      en.nav.sales,
-      en.nav.adjustments,
-      en.nav.movements,
-    ],
-    procurement: [
-      en.nav.suppliers,
-      en.nav.requisitions,
-      en.nav.rfq,
-      en.nav.purchaseOrders,
-      en.nav.goodsReceipts,
-      en.nav.invoices,
-    ],
-    gold: [
-      en.nav.purchases,
-      en.nav.inventory,
-      en.nav.transfers,
-      en.nav.sales,
-      en.nav.kyc,
-      en.nav.register,
-    ],
+  const expected: Record<string, { href: string; children: string[] }> = {
+    management: {
+      href: "/management",
+      children: [
+        en.nav.overview,
+        en.nav.employees,
+        en.nav.casualWorkers,
+        en.nav.pastWorkers,
+        en.nav.contracts,
+        en.nav.externalContracts,
+        en.nav.dailyPerformance,
+        en.nav.performanceSummary,
+        en.nav.leaveRequests,
+      ],
+    },
+    engineering: {
+      href: "/engineering",
+      children: [
+        en.nav.overview,
+        en.nav.elutionPlant,
+        en.nav.production,
+        en.nav.safety,
+        en.nav.maintenance,
+        en.nav.machinery,
+      ],
+    },
+    finance: {
+      href: "/finance",
+      children: [
+        en.nav.overview,
+        en.nav.sales,
+        en.nav.expenses,
+        en.nav.minerAdvances,
+        en.nav.salaryAdvances,
+        en.nav.payroll,
+        en.nav.debtCollection,
+        en.nav.transactions,
+        en.nav.clearance,
+        en.nav.companyTax,
+      ],
+    },
+    chemicals: {
+      href: "/chemicals",
+      children: [
+        en.nav.overview,
+        en.nav.chemicalStock,
+        en.nav.chemicalRegister,
+        en.nav.receipts,
+        en.nav.issues,
+        en.nav.sales,
+        en.nav.adjustments,
+        en.nav.movements,
+      ],
+    },
+    procurement: {
+      href: "/procurement",
+      children: [
+        en.nav.overview,
+        en.nav.suppliers,
+        en.nav.requisitions,
+        en.nav.rfq,
+        en.nav.purchaseOrders,
+        en.nav.goodsReceipts,
+        en.nav.invoices,
+      ],
+    },
+    gold: {
+      href: "/gold",
+      children: [
+        en.nav.overview,
+        en.nav.kyc,
+        en.nav.purchases,
+        en.nav.inventory,
+        en.nav.transfers,
+        en.nav.sales,
+        en.nav.register,
+      ],
+    },
   };
   for (const entry of groups[0].entries.filter((item) => item.key !== "dashboard")) {
-    assert.equal(entry.href, undefined);
-    assert.deepEqual(entry.children?.map((child) => child.label), expectedChildren[entry.key]);
+    assert.equal(entry.href, expected[entry.key].href);
+    assert.deepEqual(entry.children?.map((child) => child.label), expected[entry.key].children);
     for (const child of entry.children ?? []) {
-      assert.equal(child.href, undefined);
-      assert.equal(child.soon, true);
+      assert.ok(child.href);
+      assert.ok(!child.soon);
     }
   }
+  assert.ok(flattenNav(groups).every((entry) => !entry.soon));
 });
 
 const departmentalRoles = {
