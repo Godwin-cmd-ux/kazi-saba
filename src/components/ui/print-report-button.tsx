@@ -46,9 +46,11 @@ export function ReportPrintHeader({
     <header className="print-only mb-5 hidden border-b-2 border-navy pb-4">
       <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-orange-700">KAZI SABA COMPANY LIMITED</p>
       <h1 className="mt-2 text-[22px] font-bold text-navy">{title}</h1>
-      {period ? <p className="mt-1 text-[12px] font-semibold text-ink">{period}</p> : null}
+      <p className="mt-1 text-[12px] font-semibold text-ink">{period ?? "Period / Kipindi: All / Zote"}</p>
       {filters.length > 0 ? <p className="mt-1 text-[11px] text-muted">{filters.join(" · ")}</p> : null}
-      <p className="mt-1 text-[10px] text-muted">Generated {new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Dar_es_Salaam" }).format(new Date())}</p>
+      <p className="mt-1 text-[10px] text-muted" suppressHydrationWarning>
+        Generated / Imezalishwa {new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Dar_es_Salaam" }).format(new Date())}
+      </p>
     </header>
   );
 }

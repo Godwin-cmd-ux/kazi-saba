@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/badge";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
@@ -30,9 +30,13 @@ export default async function MyLeaveRequestPage({ params }: { params: Promise<{
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   return (
     <div className="mx-auto max-w-[900px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={leaveNumber(request.seq, request.startDate)}
         title={`${t.management.leaveTypes[request.type]} · ${request.days} ${t.management.leave.days.toLowerCase()}`}
+        printTitle={t.management.leave.title}
+        printLabel={t.common.print}
+        printPeriod={`${leaveNumber(request.seq, request.startDate)} · ${formatDay(request.startDate, localeKey)} – ${formatDay(request.endDate, localeKey)}`}
+        printFilters={[`${t.management.leave.status}: ${t.management.leave.leaveStatuses[request.status]}`]}
         description={locale === "sw" ? request.department.nameSw : request.department.name}
         backHref="/workflows/leave"
         backLabel={t.management.leave.back}

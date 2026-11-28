@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ClipboardCheck, Eye, Pencil, Plus, Search } from "lucide-react";
 import type { Prisma } from "@prisma/client";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Input, Select } from "@/components/ui/field";
 import { StatusBadge } from "@/components/ui/badge";
@@ -24,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function MyPerformanceReportsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; status?: string; page?: string; saved?: string }>;
+  searchParams: Promise<{ q?: string; status?: string; page?: string; saved?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
   assertEmployeeWorkflowAccess(user, "workflows.performance.view");
@@ -34,6 +34,7 @@ export default async function MyPerformanceReportsPage({
     ? params.status!
     : "";
   const page = Math.max(1, Number(params.page) || 1);
+  const print = params.print === "1";
   const pageSize = 12;
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const where: Prisma.DailyPerformanceReportWhereInput = { employeeId: user.employee!.id };
@@ -45,17 +46,27 @@ export default async function MyPerformanceReportsPage({
       where,
       include: { department: true },
       orderBy: [{ reportDate: "desc" }, { createdAt: "desc" }],
-      skip: (page - 1) * pageSize,
-      take: pageSize,
+      skip: print ? 0 : (page - 1) * pageSize,
+      take: print ? undefined : pageSize,
     }),
     prisma.dailyPerformanceReport.count({ where }),
   ]);
 
+  const filterLabels = [
+    q ? `${t.common.search}: ${q}` : "",
+    statusParam
+      ? `${t.management.fields.status}: ${t.management.performance.statuses[statusParam as "DRAFT" | "SUBMITTED" | "REVIEWED" | "APPROVED" | "RETURNED"]}`
+      : "",
+  ].filter(Boolean);
+
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.management.eyebrow}
         title={t.management.performance.title}
+        printTitle={t.management.performance.title}
+        printLabel={t.common.print}
+        printFilters={filterLabels}
         description={t.management.performance.body}
         actions={
           canDo(user, "workflows.performance.submit") ? (
@@ -70,7 +81,7 @@ export default async function MyPerformanceReportsPage({
       {params.saved === "submit" ? <FlashToast>{t.management.performance.submittedConfirm}</FlashToast> : null}
       {params.saved === "review" ? <FlashToast>{t.management.saved}</FlashToast> : null}
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+      <form method="get" className="print-hidden card flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
           <Input name="q" defaultValue={q} placeholder={t.common.search} className="pl-9" aria-label={t.common.search} />
@@ -90,7 +101,7 @@ export default async function MyPerformanceReportsPage({
           <EmptyState icon={ClipboardCheck} title={t.management.performance.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table>
                 <thead>
                   <tr>
@@ -98,8 +109,9 @@ export default async function MyPerformanceReportsPage({
                     <Th>{t.management.performance.department}</Th>
                     <Th>{t.management.performance.submittedAt}</Th>
                     <Th>{t.management.performance.reviewedAt}</Th>
+                    <Th className="hidden print:table-cell">{t.management.performance.workCompleted}</Th>
                     <Th>{t.management.fields.status}</Th>
-                    <Th align="right">{t.common.actions}</Th>
+                    <Th align="right" className="print-hidden">{t.common.actions}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -114,8 +126,9 @@ export default async function MyPerformanceReportsPage({
                       <Td>{locale === "sw" ? report.department.nameSw : report.department.name}</Td>
                       <Td className="text-muted">{report.submittedAt ? formatDay(report.submittedAt, localeKey) : "—"}</Td>
                       <Td className="text-muted">{report.reviewedAt ? formatDay(report.reviewedAt, localeKey) : "—"}</Td>
+                      <Td className="hidden max-w-[260px] print:table-cell">{report.workCompleted}</Td>
                       <Td><StatusBadge status={hrStatusKey(report.status)} label={t.management.performance.statuses[report.status]} /></Td>
-                      <Td align="right">
+                      <Td align="right" className="print-hidden">
                         <div className="flex justify-end gap-1">
                           {(report.status === "DRAFT" || report.status === "RETURNED") && canDo(user, "workflows.performance.submit") ? (
                             <Link href={`/workflows/performance/${report.id}/edit`} className={buttonClasses({ variant: "ghost", size: "sm" })}>
@@ -134,7 +147,7 @@ export default async function MyPerformanceReportsPage({
                 </tbody>
               </Table>
             </div>
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {reports.map((report) => (
                 <li key={report.id}>
                   <Link href={`/workflows/performance/${report.id}`} className="block px-5 py-4 hover:bg-canvas/50">
@@ -152,14 +165,16 @@ export default async function MyPerformanceReportsPage({
             </ul>
           </>
         )}
-        <Pagination
-          page={page}
-          totalPages={Math.max(1, Math.ceil(total / pageSize))}
-          basePath="/workflows/performance"
-          params={{ q, status: statusParam, page: String(page) }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        {!print ? (
+          <Pagination
+            page={page}
+            totalPages={Math.max(1, Math.ceil(total / pageSize))}
+            basePath="/workflows/performance"
+            params={{ q, status: statusParam, page: String(page) }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        ) : null}
       </section>
     </div>
   );

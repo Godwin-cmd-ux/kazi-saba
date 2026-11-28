@@ -1,18 +1,20 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { ClipboardCheck, Scale } from "lucide-react";
+import { Scale } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/badge";
 import { FormAlert } from "@/components/ui/alert";
 import { FlashToast } from "@/components/ui/flash-toast";
-import { SaleDecision } from "@/components/gold/sale-decision";
+import { ClearanceStatusCard } from "@/components/finance/clearance-status";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess, canDo } from "@/lib/hr/access";
-import { formatDay, formatDayTime, formatTzs } from "@/lib/hr/format";
+import { formatDay, formatTzs } from "@/lib/hr/format";
 import { formatGrams, formatPurity, goldStatusKey, saleNumber } from "@/lib/gold/format";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
+import { sourceClearance } from "@/lib/finance/clearance";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -57,19 +59,24 @@ export default async function SaleDetailPage({
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const savedMessage =
     query.saved === "created" ? s.created : query.saved === "approved" ? s.savedApproved : query.saved === "rejected" ? s.savedRejected : null;
-  const isPending = sale.status === "SUBMITTED";
-  const isCreator = sale.createdById === user.id;
-  const canDecide = isPending && !isCreator && canDo(user, "gold.sales.approve");
+  const clearance = await sourceClearance(prisma, "gold_sale", sale.id);
 
   return (
     <div className="mx-auto max-w-[1000px] space-y-5">
-      <PageHeader
-        eyebrow={t.gold.eyebrow}
+      <ReportPrintHeader
         title={saleNumber(sale.seq, sale.saleDate)}
-        description={sale.buyerName}
-        backHref="/gold/sales"
-        backLabel={s.backToList}
+        filters={[sale.buyerName, s.statuses[sale.status]]}
       />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.gold.eyebrow}
+          title={saleNumber(sale.seq, sale.saleDate)}
+          description={sale.buyerName}
+          backHref="/gold/sales"
+          backLabel={s.backToList}
+          actions={<PrintReportButton label={t.common.print} />}
+        />
+      </div>
 
       {savedMessage ? <FlashToast>{savedMessage}</FlashToast> : null}
 
@@ -117,39 +124,18 @@ export default async function SaleDetailPage({
         </div>
 
         <aside className="space-y-5">
-          <section className="card">
-            <div className="border-b border-line px-5 py-4">
-              <div className="flex items-center gap-2">
-                <ClipboardCheck className="h-4 w-4 text-orange-600" aria-hidden />
-                <h2 className="section-title">{s.approveTitle}</h2>
-              </div>
-              <p className="mt-1 text-[12px] leading-5 text-muted">{s.approveBody}</p>
-            </div>
-            <div className="space-y-3 p-5">
-              {isPending ? (
-                isCreator ? (
-                  <FormAlert tone="error">{s.selfApprove}</FormAlert>
-                ) : canDecide ? (
-                  <SaleDecision t={t} saleId={sale.id} />
-                ) : (
-                  <p className="text-[12.5px] text-muted">{t.gold.validation.notAllowed}</p>
-                )
-              ) : (
-                <dl className="grid gap-4">
-                  <Detail
-                    label={s.status}
-                    value={<StatusBadge status={goldStatusKey(sale.status)} label={s.statuses[sale.status]} />}
-                  />
-                  <Detail label={s.approvedBy} value={sale.approvedBy?.fullName} />
-                  <Detail
-                    label={s.approvedOn}
-                    value={sale.approvedAt ? formatDayTime(sale.approvedAt, localeKey) : null}
-                  />
-                  <Detail label={s.rejectionNote} value={sale.rejectionNote} />
-                </dl>
-              )}
-            </div>
-          </section>
+          {clearance ? (
+            <ClearanceStatusCard
+              clearance={clearance}
+              t={t}
+              locale={locale}
+              canOpen={canDo(user, "finance.clearance.view")}
+            />
+          ) : (
+            <section className="card p-5">
+              <FormAlert tone="error">{t.gold.validation.notAllowed}</FormAlert>
+            </section>
+          )}
 
           <section className="card card-pad">
             <Detail label={s.total} value={<span className="text-[15px] font-bold text-navy">{formatTzs(sale.totalTzs)}</span>} />

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { UserCheck } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Input, Select } from "@/components/ui/field";
 import { StatusBadge } from "@/components/ui/badge";
@@ -27,7 +27,7 @@ const STATUSES = ["PENDING", "VERIFIED", "REJECTED"] as const;
 export default async function KycListPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; q?: string; page?: string }>;
+  searchParams: Promise<{ status?: string; q?: string; page?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([
     getDictionary(),
@@ -35,6 +35,7 @@ export default async function KycListPage({
     searchParams,
   ]);
   assertPageAccess(user, ["gold.kyc.view"]);
+  const printing = params.print === "1";
 
   const statusParam = STATUSES.includes(params.status as (typeof STATUSES)[number])
     ? (params.status as (typeof STATUSES)[number])
@@ -61,8 +62,8 @@ export default async function KycListPage({
     prisma.sellerKyc.findMany({
       where,
       orderBy: [{ createdAt: "desc" }],
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      skip: printing ? 0 : (page - 1) * PAGE_SIZE,
+      take: printing ? undefined : PAGE_SIZE,
     }),
     prisma.sellerKyc.count({ where }),
   ]);
@@ -70,7 +71,13 @@ export default async function KycListPage({
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
+        printTitle={k.title}
+        printLabel={t.common.print}
+        printFilters={[
+          ...(statusParam ? [`${k.filterStatus}: ${k.statuses[statusParam]}`] : []),
+          ...(q ? [q] : []),
+        ]}
         eyebrow={t.gold.eyebrow}
         title={k.title}
         description={k.body}
@@ -85,7 +92,7 @@ export default async function KycListPage({
         }
       />
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+      <form method="get" className="card print-hidden flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
         <Input
           name="q"
           defaultValue={q}
@@ -119,7 +126,7 @@ export default async function KycListPage({
           <EmptyState icon={UserCheck} title={k.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table minWidth="min-w-[940px]">
                 <thead>
                   <tr>
@@ -169,7 +176,7 @@ export default async function KycListPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line print-hidden md:hidden">
               {rows.map((row) => (
                 <li key={row.id} className="px-5 py-4">
                   <div className="flex items-start justify-between gap-3">
@@ -192,14 +199,16 @@ export default async function KycListPage({
           </>
         )}
 
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          basePath="/gold/kyc"
-          params={{ status: statusParam ?? "", q, page: String(page) }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        {!printing ? (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            basePath="/gold/kyc"
+            params={{ status: statusParam ?? "", q, page: String(page) }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        ) : null}
       </section>
     </div>
   );

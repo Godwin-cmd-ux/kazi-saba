@@ -2,12 +2,7 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import {
-  approveExpenseAction,
-  createExpenseAction,
-  payExpenseAction,
-  rejectExpenseAction,
-} from "@/app/(app)/finance/actions";
+import { createExpenseAction, payExpenseAction } from "@/app/(app)/finance/actions";
 import { initialFinanceState, type FinanceActionState } from "@/lib/finance/form-state";
 import type { Dictionary } from "@/i18n";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
@@ -129,80 +124,44 @@ export function ExpenseForm({
 export function ExpenseWorkflow({
   t,
   expenseId,
-  status,
-  canApprove,
   canPay,
 }: {
   t: Dictionary;
   expenseId: string;
-  status: string;
-  canApprove: boolean;
   canPay: boolean;
 }) {
-  const [approveState, approveAction] = useActionState<FinanceActionState, FormData>(
-    approveExpenseAction,
-    initialFinanceState,
-  );
-  const [rejectState, rejectAction] = useActionState<FinanceActionState, FormData>(
-    rejectExpenseAction,
-    initialFinanceState,
-  );
   const [payState, payAction] = useActionState<FinanceActionState, FormData>(
     payExpenseAction,
     initialFinanceState,
   );
 
-  return (
-    <div className="space-y-4">
-      {status === "SUBMITTED" && canApprove ? (
-        <>
-          <form action={approveAction} className="space-y-3">
-            <input type="hidden" name="expenseId" value={expenseId} />
-            <ErrorAlert state={approveState} />
-            <SubmitButton pendingLabel={t.common.loading} variant="success">
-              {t.finance.expenses.approve}
-            </SubmitButton>
-          </form>
-          <form action={rejectAction} className="space-y-3 border-t border-line pt-4">
-            <input type="hidden" name="expenseId" value={expenseId} />
-            <ErrorAlert state={rejectState} />
-            <Field label={t.finance.expenses.rejectNote} htmlFor="expense-decision-note">
-              <Textarea id="expense-decision-note" name="decisionNote" rows={2} />
-            </Field>
-            <SubmitButton pendingLabel={t.common.loading} variant="secondary" className="text-danger">
-              {t.finance.expenses.reject}
-            </SubmitButton>
-          </form>
-        </>
-      ) : null}
+  if (!canPay) return null;
 
-      {status === "APPROVED" && canPay ? (
-        <form action={payAction} className="space-y-3">
-          <input type="hidden" name="expenseId" value={expenseId} />
-          <ErrorAlert state={payState} />
-          <h3 className="section-title">{t.finance.expenses.payTitle}</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={t.finance.expenses.paidOn} htmlFor="expense-paid-on" required>
-              <Input id="expense-paid-on" name="paidOn" type="date" defaultValue={toDateInput(todayUtc())} required />
-            </Field>
-            <Field label={t.finance.expenses.paymentMethod} htmlFor="expense-payment-method">
-              <Select id="expense-payment-method" name="paymentMethod" defaultValue="BANK_TRANSFER">
-                {METHODS.map((method) => (
-                  <option key={method} value={method}>
-                    {t.finance.methods[method]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
-          <Field label={t.finance.expenses.paymentReference} htmlFor="expense-payment-reference">
-            <Input id="expense-payment-reference" name="paymentReference" />
-          </Field>
-          <SubmitButton pendingLabel={t.common.loading} variant="navy">
-            {t.finance.expenses.pay}
-          </SubmitButton>
-        </form>
-      ) : null}
-    </div>
+  return (
+    <form action={payAction} className="space-y-3">
+      <input type="hidden" name="expenseId" value={expenseId} />
+      <ErrorAlert state={payState} />
+      <h3 className="section-title">{t.finance.expenses.payTitle}</h3>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label={t.finance.expenses.paidOn} htmlFor="expense-paid-on" required>
+          <Input id="expense-paid-on" name="paidOn" type="date" defaultValue={toDateInput(todayUtc())} required />
+        </Field>
+        <Field label={t.finance.expenses.paymentMethod} htmlFor="expense-payment-method">
+          <Select id="expense-payment-method" name="paymentMethod" defaultValue="BANK_TRANSFER">
+            {METHODS.map((method) => (
+              <option key={method} value={method}>
+                {t.finance.methods[method]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
+      <Field label={t.finance.expenses.paymentReference} htmlFor="expense-payment-reference">
+        <Input id="expense-payment-reference" name="paymentReference" />
+      </Field>
+      <SubmitButton pendingLabel={t.common.loading} variant="navy">
+        {t.finance.expenses.pay}
+      </SubmitButton>
+    </form>
   );
 }

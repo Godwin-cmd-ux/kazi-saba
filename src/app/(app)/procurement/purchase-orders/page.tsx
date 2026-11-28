@@ -15,6 +15,7 @@ import { assertPageAccess } from "@/lib/hr/access";
 import { formatDay, formatTzs } from "@/lib/hr/format";
 import { procurementStatusKey, purchaseOrderNumber } from "@/lib/procurement/format";
 import { buttonClasses } from "@/components/ui/button";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -27,7 +28,7 @@ const STATUSES = ["SUBMITTED", "APPROVED", "REJECTED"] as const;
 export default async function PurchaseOrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; page?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([
     getDictionary(),
@@ -39,7 +40,8 @@ export default async function PurchaseOrdersPage({
   const statusParam = STATUSES.includes(params.status as (typeof STATUSES)[number])
     ? (params.status as (typeof STATUSES)[number])
     : undefined;
-  const page = Math.max(1, Number(params.page) || 1);
+  const printing = params.print === "1";
+  const page = printing ? 1 : Math.max(1, Number(params.page) || 1);
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const where: Prisma.PurchaseOrderWhereInput = statusParam ? { status: statusParam } : {};
   const p = t.procurement.purchaseOrders;
@@ -53,7 +55,7 @@ export default async function PurchaseOrdersPage({
       },
       orderBy: [{ orderDate: "desc" }, { createdAt: "desc" }],
       skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      take: printing ? undefined : PAGE_SIZE,
     }),
     prisma.purchaseOrder.count({ where }),
   ]);
@@ -61,15 +63,22 @@ export default async function PurchaseOrdersPage({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
-        eyebrow={t.procurement.eyebrow}
+      <ReportPrintHeader
         title={p.title}
-        description={p.body}
-        backHref="/procurement"
-        backLabel={t.procurement.back}
+        filters={statusParam ? [p.statuses[statusParam]] : []}
       />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.procurement.eyebrow}
+          title={p.title}
+          description={p.body}
+          backHref="/procurement"
+          backLabel={t.procurement.back}
+          actions={<PrintReportButton label={t.common.print} />}
+        />
+      </div>
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5 print-hidden">
         <Select name="status" defaultValue={statusParam ?? ""} className="sm:w-56" aria-label={p.filterStatus}>
           <option value="">{p.allStatuses}</option>
           {STATUSES.map((status) => (
@@ -96,7 +105,7 @@ export default async function PurchaseOrdersPage({
           <EmptyState icon={ShoppingCart} title={p.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table minWidth="min-w-[940px]">
                 <thead>
                   <tr>
@@ -147,7 +156,7 @@ export default async function PurchaseOrdersPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {orders.map((order) => (
                 <li key={order.id} className="px-5 py-4">
                   <div className="flex items-start justify-between gap-3">
@@ -172,14 +181,16 @@ export default async function PurchaseOrdersPage({
           </>
         )}
 
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          basePath="/procurement/purchase-orders"
-          params={{ status: statusParam ?? "", page: String(page) }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        <div className="print-hidden">
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            basePath="/procurement/purchase-orders"
+            params={{ status: statusParam ?? "", page: String(page) }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        </div>
       </section>
     </div>
   );

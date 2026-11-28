@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Download, FileText, RefreshCw, TriangleAlert } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { FlashToast } from "@/components/ui/flash-toast";
@@ -84,9 +84,16 @@ export default async function ContractDetailPage({
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.management.contracts.detailTitle}
         title={contractNumber(contract.seq, contract.startDate)}
+        printTitle={`${t.management.contracts.detailTitle} · ${contract.employee.fullName}`}
+        printLabel={t.common.print}
+        printPeriod={`${contractNumber(contract.seq, contract.startDate)} · ${formatDay(contract.startDate, localeKey)} – ${contract.endDate ? formatDay(contract.endDate, localeKey) : t.management.contracts.noEnd}`}
+        printFilters={[
+          `${t.management.contracts.version}: v${contract.version}`,
+          `${t.management.fields.status}: ${t.management.statuses[contract.status]}`,
+        ]}
         description={`${contract.employee.fullName} · v${contract.version}`}
         backHref="/management/contracts"
         backLabel={t.management.contracts.back}
@@ -165,7 +172,7 @@ export default async function ContractDetailPage({
                   <div className="flex min-w-0 items-start gap-2">
                     <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden />
                     <div className="min-w-0">
-                      <p className="truncate text-[12.5px] font-medium text-ink">
+                      <p className="truncate print:overflow-visible print:whitespace-normal print:break-words print:text-clip text-[12.5px] font-medium text-ink">
                         {document.title ?? document.fileName}
                       </p>
                       <p className="text-[10.5px] text-muted">
@@ -175,7 +182,7 @@ export default async function ContractDetailPage({
                   </div>
                   <a
                     href={`/api/hr/documents/${document.id}`}
-                    className="inline-flex shrink-0 items-center gap-1 text-[11.5px] font-semibold text-orange-700 hover:underline"
+                    className="print-hidden inline-flex shrink-0 items-center gap-1 text-[11.5px] font-semibold text-orange-700 hover:underline"
                   >
                     <Download className="h-3.5 w-3.5" aria-hidden />
                     {t.common.download}
@@ -185,7 +192,7 @@ export default async function ContractDetailPage({
             </ul>
           )}
           {canDo(user, "management.contracts.create") ? (
-            <div className="border-t border-line p-5">
+            <div className="print-hidden border-t border-line p-5">
               <DocumentUploadForm t={t} target="contract" id={contract.id} />
             </div>
           ) : null}
@@ -232,7 +239,7 @@ export default async function ContractDetailPage({
       </section>
 
       {contract.status === "ACTIVE" && canDo(user, "management.contracts.renew") ? (
-        <section className="card">
+        <section className="print-hidden card">
           <div className="border-b border-line px-5 py-4 sm:px-6">
             <div className="flex items-center gap-2">
               <RefreshCw className="h-4 w-4 text-orange-600" aria-hidden />
@@ -254,7 +261,7 @@ export default async function ContractDetailPage({
         </section>
       ) : null}
 
-      <div className="flex items-center justify-between">
+      <div className="print-hidden flex items-center justify-between">
         <Link href="/management/contracts" className="text-[12.5px] font-semibold text-orange-700 hover:underline">
           {t.management.contracts.back}
         </Link>

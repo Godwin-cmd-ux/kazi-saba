@@ -21,7 +21,7 @@ import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess, canDo } from "@/lib/hr/access";
-import { hasSuperAdminRole } from "@/lib/roles";
+import { superAdminOnly } from "@/lib/finance/visibility";
 import { formatDay, formatTzs } from "@/lib/hr/format";
 import {
   debtorBalances,
@@ -60,18 +60,11 @@ export default async function FinanceOverviewPage() {
   ]);
 
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
-  const showManagement = hasSuperAdminRole(user.roles.map((role) => role.key));
+  const roleKeys = user.roles.map((role) => role.key);
   const trendBuckets = recentDayBuckets(7, localeKey);
   const trendStart = seriesStart(trendBuckets);
 
   const [
-    revenueAgg,
-    expenseAgg,
-    saleCollectionAgg,
-    debtCollectionAgg,
-    debtorAccounts,
-    postedAdvances,
-    payrollDueAgg,
     pendingSales,
     pendingExpenses,
     pendingDebts,
@@ -79,39 +72,8 @@ export default async function FinanceOverviewPage() {
     pendingPayroll,
     recentSales,
     recentExpenses,
-    recentLedger,
-    recentSalePayments,
-    recentRepayments,
+    management,
   ] = await Promise.all([
-    prisma.financeSale.aggregate({ where: { status: "POSTED" }, _sum: { total: true } }),
-    prisma.expense.aggregate({
-      where: { status: { in: ["APPROVED", "PAID"] } },
-      _sum: { amount: true },
-    }),
-    prisma.salePayment.aggregate({ _sum: { amount: true } }),
-    prisma.debtTransaction.aggregate({
-      where: { status: "APPROVED", type: "REPAYMENT" },
-      _sum: { amount: true },
-    }),
-    prisma.debtorAccount.findMany({
-      where: { isActive: true },
-      include: {
-        transactions: {
-          where: { status: "APPROVED", type: { in: ["ADVANCE", "CHARGE"] } },
-          select: { transactionDate: true },
-          orderBy: { transactionDate: "asc" },
-          take: 1,
-        },
-      },
-    }),
-    prisma.salaryAdvance.findMany({
-      where: { status: { in: ["PAID", "CLOSED"] } },
-      select: { id: true, amount: true },
-    }),
-    prisma.payrollItem.aggregate({
-      where: { run: { status: "APPROVED" } },
-      _sum: { netSalary: true },
-    }),
     prisma.financeSale.count({ where: { status: "SUBMITTED" } }),
     prisma.expense.count({ where: { status: "SUBMITTED" } }),
     prisma.debtTransaction.count({ where: { status: "PENDING" } }),
@@ -125,69 +87,133 @@ export default async function FinanceOverviewPage() {
       orderBy: [{ expenseDate: "desc" }, { createdAt: "desc" }],
       take: 5,
     }),
-    prisma.financeLedgerEntry.findMany({ orderBy: { createdAt: "desc" }, take: 6 }),
-    prisma.salePayment.findMany({
-      where: { paidAt: { gte: trendStart } },
-      select: { paidAt: true, amount: true },
-    }),
-    prisma.debtTransaction.findMany({
-      where: { status: "APPROVED", type: "REPAYMENT", transactionDate: { gte: trendStart } },
-      select: { transactionDate: true, amount: true },
+    superAdminOnly(roleKeys, async () => {
+      const [
+        revenueAgg,
+        expenseAgg,
+        saleCollectionAgg,
+        debtCollectionAgg,
+        debtorAccounts,
+        postedAdvances,
+        payrollDueAgg,
+        recentLedger,
+        recentSalePayments,
+        recentRepayments,
+      ] = await Promise.all([
+        prisma.financeSale.aggregate({ where: { status: "POSTED" }, _sum: { total: true } }),
+        prisma.expense.aggregate({
+          where: { status: { in: ["APPROVED", "PAID"] } },
+          _sum: { amount: true },
+        }),
+        prisma.salePayment.aggregate({ where: { status: "POSTED" }, _sum: { amount: true } }),
+        prisma.debtTransaction.aggregate({
+          where: { status: "APPROVED", type: "REPAYMENT" },
+          _sum: { amount: true },
+        }),
+        prisma.debtorAccount.findMany({
+          where: { isActive: true },
+          include: {
+            transactions: {
+              where: { status: "APPROVED", type: { in: ["ADVANCE", "CHARGE"] } },
+              select: { transactionDate: true },
+              orderBy: { transactionDate: "asc" },
+              take: 1,
+            },
+          },
+        }),
+        prisma.salaryAdvance.findMany({
+          where: { status: { in: ["PAID", "CLOSED"] } },
+          select: { id: true, amount: true },
+        }),
+        prisma.payrollItem.aggregate({
+          where: { run: { status: "APPROVED" } },
+          _sum: { netSalary: true },
+        }),
+        prisma.financeLedgerEntry.findMany({ orderBy: { createdAt: "desc" }, take: 6 }),
+        prisma.salePayment.findMany({
+          where: { status: "POSTED", paidAt: { gte: trendStart } },
+          select: { paidAt: true, amount: true },
+        }),
+        prisma.debtTransaction.findMany({
+          where: { status: "APPROVED", type: "REPAYMENT", transactionDate: { gte: trendStart } },
+          select: { transactionDate: true, amount: true },
+        }),
+      ]);
+
+      const balances = await debtorBalances(prisma, debtorAccounts.map((account) => account.id));
+      const salaryBalances = await salaryAdvanceBalances(
+        prisma,
+        postedAdvances.map((advance) => advance.id),
+      );
+
+      let outstandingDebts = 0;
+      let minerAdvances = 0;
+      const ageing = [0, 0, 0, 0, 0];
+      const today = Date.now();
+      for (const account of debtorAccounts) {
+        const balance = balances.get(account.id) ?? 0;
+        if (balance <= 0.005) continue;
+        outstandingDebts += balance;
+        if (account.type === "MINER") minerAdvances += balance;
+        const oldest = account.transactions[0]?.transactionDate;
+        const days = oldest ? Math.floor((today - oldest.getTime()) / 86_400_000) : 0;
+        ageing[AGE_BUCKETS(days)] += 1;
+      }
+      const salaryOutstanding = postedAdvances.reduce(
+        (sum, advance) => sum + Math.max(0, salaryBalances.get(advance.id) ?? 0),
+        0,
+      );
+      const collections =
+        toAmount(saleCollectionAgg._sum.amount ?? 0) + toAmount(debtCollectionAgg._sum.amount ?? 0);
+      const debtMix: { label: string; value: number; tone: ChartTone }[] = [
+        { label: t.finance.overview.debtMixMiner, value: minerAdvances, tone: "orange" },
+        {
+          label: t.finance.overview.debtMixOthers,
+          value: Math.max(0, outstandingDebts - minerAdvances),
+          tone: "navy",
+        },
+      ];
+      const collectionRows = [
+        ...recentSalePayments.map((row) => ({ date: row.paidAt, amount: toAmount(row.amount) })),
+        ...recentRepayments.map((row) => ({ date: row.transactionDate, amount: toAmount(row.amount) })),
+      ];
+      const collectionByDay = sumByDay(
+        collectionRows,
+        (row) => row.date,
+        (row) => row.amount,
+        trendBuckets,
+      );
+      const collectionTrend = trendBuckets.map((bucket, index) => ({
+        label: bucket.label,
+        value: collectionByDay[index],
+      }));
+      const ageingLabels = [
+        t.finance.overview.current,
+        t.finance.overview.days30,
+        t.finance.overview.days60,
+        t.finance.overview.days90,
+        t.finance.overview.days90plus,
+      ];
+
+      return {
+        revenue: toAmount(revenueAgg._sum.total ?? 0),
+        expenses: toAmount(expenseAgg._sum.amount ?? 0),
+        collections,
+        outstandingDebts,
+        minerAdvances,
+        salaryOutstanding,
+        payrollDue: toAmount(payrollDueAgg._sum.netSalary ?? 0),
+        debtMix,
+        collectionTrend,
+        ageingItems: ageingLabels.map((label, index) => ({ label, value: ageing[index] })),
+        recentLedger,
+      };
     }),
   ]);
 
-  const balances = await debtorBalances(prisma, debtorAccounts.map((account) => account.id));
-  const salaryBalances = await salaryAdvanceBalances(prisma, postedAdvances.map((advance) => advance.id));
-
-  let outstandingDebts = 0;
-  let minerAdvances = 0;
-  const ageing = [0, 0, 0, 0, 0];
-  const today = Date.now();
-  for (const account of debtorAccounts) {
-    const balance = balances.get(account.id) ?? 0;
-    if (balance <= 0.005) continue;
-    outstandingDebts += balance;
-    if (account.type === "MINER") minerAdvances += balance;
-    const oldest = account.transactions[0]?.transactionDate;
-    const days = oldest ? Math.floor((today - oldest.getTime()) / 86_400_000) : 0;
-    ageing[AGE_BUCKETS(days)] += 1;
-  }
-  const salaryOutstanding = postedAdvances.reduce(
-    (sum, advance) => sum + Math.max(0, salaryBalances.get(advance.id) ?? 0),
-    0,
-  );
-
-  const collections =
-    toAmount(saleCollectionAgg._sum.amount ?? 0) + toAmount(debtCollectionAgg._sum.amount ?? 0);
   const pendingTotal =
     pendingSales + pendingExpenses + pendingDebts + pendingSalaryAdvances + pendingPayroll;
-
-  const debtMix: { label: string; value: number; tone: ChartTone }[] = [
-    { label: t.finance.overview.debtMixMiner, value: minerAdvances, tone: "orange" },
-    {
-      label: t.finance.overview.debtMixOthers,
-      value: Math.max(0, outstandingDebts - minerAdvances),
-      tone: "navy",
-    },
-  ];
-  const collectionRows = [
-    ...recentSalePayments.map((row) => ({ date: row.paidAt, amount: toAmount(row.amount) })),
-    ...recentRepayments.map((row) => ({ date: row.transactionDate, amount: toAmount(row.amount) })),
-  ];
-  const collectionByDay = sumByDay(collectionRows, (row) => row.date, (row) => row.amount, trendBuckets);
-  const collectionTrend = trendBuckets.map((bucket, index) => ({
-    label: bucket.label,
-    value: collectionByDay[index],
-  }));
   const compactAmount = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
-  const ageingLabels = [
-    t.finance.overview.current,
-    t.finance.overview.days30,
-    t.finance.overview.days60,
-    t.finance.overview.days90,
-    t.finance.overview.days90plus,
-  ];
-  const ageingItems = ageingLabels.map((label, index) => ({ label, value: ageing[index] }));
 
   const quickActions = [
     {
@@ -252,13 +278,13 @@ export default async function FinanceOverviewPage() {
         }
       />
 
-      <div className={`grid gap-4 sm:grid-cols-2 ${showManagement ? "xl:grid-cols-4" : ""}`}>
-        {showManagement ? (
+      <div className={`grid gap-4 sm:grid-cols-2 ${management ? "xl:grid-cols-4" : ""}`}>
+        {management ? (
           <>
         <StatCard
           icon={CircleDollarSign}
           label={t.finance.kpis.revenue}
-          value={formatTzs(revenueAgg._sum.total ?? 0)}
+          value={formatTzs(management.revenue)}
           tone="success"
           hint={t.finance.kpis.revenueHint}
           href="/finance/sales"
@@ -266,7 +292,7 @@ export default async function FinanceOverviewPage() {
         <StatCard
           icon={ReceiptText}
           label={t.finance.kpis.expenses}
-          value={formatTzs(expenseAgg._sum.amount ?? 0)}
+          value={formatTzs(management.expenses)}
           tone="orange"
           hint={t.finance.kpis.expensesHint}
           href="/finance/expenses"
@@ -274,7 +300,7 @@ export default async function FinanceOverviewPage() {
         <StatCard
           icon={Banknote}
           label={t.finance.kpis.collections}
-          value={formatTzs(collections)}
+          value={formatTzs(management.collections)}
           tone="navy"
           hint={t.finance.kpis.collectionsHint}
           href="/finance/transactions"
@@ -282,31 +308,31 @@ export default async function FinanceOverviewPage() {
         <StatCard
           icon={BadgeDollarSign}
           label={t.finance.kpis.outstandingDebts}
-          value={formatTzs(outstandingDebts)}
-          tone={outstandingDebts > 0.005 ? "danger" : "success"}
+          value={formatTzs(management.outstandingDebts)}
+          tone={management.outstandingDebts > 0.005 ? "danger" : "success"}
           hint={t.finance.kpis.outstandingDebtsHint}
           href="/finance/debts"
         />
         <StatCard
           icon={Users}
           label={t.finance.kpis.minerAdvances}
-          value={formatTzs(minerAdvances)}
-          tone={minerAdvances > 0.005 ? "danger" : "success"}
+          value={formatTzs(management.minerAdvances)}
+          tone={management.minerAdvances > 0.005 ? "danger" : "success"}
           hint={t.finance.kpis.minerAdvancesHint}
           href="/finance/miner-advances"
         />
         <StatCard
           icon={Banknote}
           label={t.finance.kpis.salaryAdvances}
-          value={formatTzs(salaryOutstanding)}
-          tone={salaryOutstanding > 0.005 ? "danger" : "success"}
+          value={formatTzs(management.salaryOutstanding)}
+          tone={management.salaryOutstanding > 0.005 ? "danger" : "success"}
           hint={t.finance.kpis.salaryAdvancesHint}
           href="/finance/salary-advances"
         />
         <StatCard
           icon={Wallet}
           label={t.finance.kpis.payrollDue}
-          value={formatTzs(payrollDueAgg._sum.netSalary ?? 0)}
+          value={formatTzs(management.payrollDue)}
           tone="navy"
           hint={t.finance.kpis.payrollDueHint}
           href="/finance/payroll"
@@ -323,7 +349,7 @@ export default async function FinanceOverviewPage() {
         />
       </div>
 
-      {showManagement ? (
+      {management ? (
       <div className="grid gap-4 lg:grid-cols-3">
         <section className="card">
           <div className="border-b border-line px-5 py-4 sm:px-6">
@@ -331,9 +357,9 @@ export default async function FinanceOverviewPage() {
             <p className="mt-0.5 text-[12px] leading-5 text-muted">{t.finance.overview.debtMixBody}</p>
           </div>
           <DonutChart
-            items={debtMix}
+            items={management.debtMix}
             emptyLabel={t.finance.overview.debtMixEmpty}
-            centerValue={compactAmount.format(outstandingDebts)}
+            centerValue={compactAmount.format(management.outstandingDebts)}
             centerLabel="TZS"
             valueFormatter={formatTzs}
           />
@@ -354,7 +380,7 @@ export default async function FinanceOverviewPage() {
             </Link>
           </div>
           <ColumnChart
-            items={collectionTrend}
+            items={management.collectionTrend}
             emptyLabel={t.finance.overview.collectionsTrendEmpty}
             valueFormatter={(value) =>
               new Intl.NumberFormat(localeKey, { notation: "compact", maximumFractionDigits: 1 }).format(value)
@@ -479,13 +505,13 @@ export default async function FinanceOverviewPage() {
             )}
           </section>
 
-          {showManagement ? (
+          {management ? (
           <section className="card">
             <div className="border-b border-line px-5 py-4">
               <h2 className="section-title">{t.finance.overview.ageingTitle}</h2>
               <p className="mt-0.5 text-[12px] leading-5 text-muted">{t.finance.overview.ageingBody}</p>
             </div>
-            <BarChart items={ageingItems} emptyLabel={t.finance.overview.ageingEmpty} />
+            <BarChart items={management.ageingItems} emptyLabel={t.finance.overview.ageingEmpty} />
           </section>
           ) : null}
 
@@ -515,7 +541,7 @@ export default async function FinanceOverviewPage() {
             </section>
           ) : null}
 
-          {showManagement ? (
+          {management ? (
           <section className="card">
             <div className="flex items-center justify-between border-b border-line px-5 py-4">
               <h2 className="section-title">{t.finance.overview.recentLedger}</h2>
@@ -523,13 +549,13 @@ export default async function FinanceOverviewPage() {
                 {t.common.viewAll}
               </Link>
             </div>
-            {recentLedger.length === 0 ? (
+            {management.recentLedger.length === 0 ? (
               <p className="px-5 py-6 text-center text-[12.5px] text-muted">
                 {t.finance.overview.ledgerEmpty}
               </p>
             ) : (
               <ul className="divide-y divide-line px-5">
-                {recentLedger.map((entry) => (
+                {management.recentLedger.map((entry) => (
                   <li key={entry.id} className="flex items-center justify-between gap-3 py-2.5">
                     <div className="min-w-0">
                       <p className="truncate text-[12px] font-medium text-ink">{entry.description}</p>

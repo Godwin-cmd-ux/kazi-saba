@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { Prisma } from "@prisma/client";
+import { Prisma, type GoldSale } from "@prisma/client";
 import { z } from "zod";
 import type { Dictionary } from "@/i18n";
 import { getDictionary } from "@/lib/locale";
@@ -20,7 +20,7 @@ import {
 } from "@/lib/gold/ledger";
 import { purityFraction, roundGrams } from "@/lib/gold/format";
 import { parseDateInput } from "@/lib/hr/format";
-import { postLedgerEntry } from "@/lib/finance/ledger";
+import { ensureFinanceClearance, requireSourceClearance } from "@/lib/finance/clearance";
 import { roundMoney } from "@/lib/finance/format";
 
 const SELLER_TYPES = ["INDIVIDUAL", "COMPANY"] as const;
@@ -318,22 +318,33 @@ export async function createPurchaseAction(
   }
   const netPayable = roundMoney(grossValue - data.deductions);
 
-  const purchase = await prisma.goldPurchase.create({
-    data: {
-      purchaseDate: data.purchaseDate,
-      kycId: kyc.id,
-      grossWeight: String(roundGrams(data.grossWeight)),
-      purity: String(purity),
-      fineWeight: String(fineWeight),
-      unitPriceTzs: String(roundMoney(data.unitPriceTzs)),
-      grossValue: String(grossValue),
-      deductions: String(roundMoney(data.deductions)),
-      netPayable: String(netPayable),
-      paymentMethod: data.paymentMethod,
-      paymentReference: data.paymentReference ?? null,
-      notes: data.notes ?? null,
-      createdById: user.id,
-    },
+  const purchase = await withSerializable(async (tx) => {
+    const created = await tx.goldPurchase.create({
+      data: {
+        purchaseDate: data.purchaseDate,
+        kycId: kyc.id,
+        grossWeight: String(roundGrams(data.grossWeight)),
+        purity: String(purity),
+        fineWeight: String(fineWeight),
+        unitPriceTzs: String(roundMoney(data.unitPriceTzs)),
+        grossValue: String(grossValue),
+        deductions: String(roundMoney(data.deductions)),
+        netPayable: String(netPayable),
+        paymentMethod: data.paymentMethod,
+        paymentReference: data.paymentReference ?? null,
+        notes: data.notes ?? null,
+        createdById: user.id,
+      },
+    });
+    await ensureFinanceClearance(tx, {
+      sourceType: "gold_purchase",
+      sourceId: created.id,
+      departmentCode: "GOLD",
+      description: `Gold purchase from ${kyc.legalName}`,
+      amount: netPayable,
+      requestedById: user.id,
+    });
+    return created;
   });
 
   await recordAudit({
@@ -358,99 +369,24 @@ export async function createPurchaseAction(
 
 export async function approvePurchaseAction(
   _prev: GoldActionState,
-  formData: FormData,
+  _formData: FormData,
 ): Promise<GoldActionState> {
   const user = await requireUser();
   assertDepartmentAccess(user, "gold");
   const { t } = await getDictionary();
   if (!hasPermission(user, "gold.purchases.approve")) return denied(t);
-
-  const purchaseId = text(formData, "purchaseId");
-  const purchase = await prisma.goldPurchase.findUnique({
-    where: { id: purchaseId },
-    include: { kyc: { select: { legalName: true } } },
-  });
-  if (!purchase) return { status: "error", message: t.gold.validation.notFound };
-  if (purchase.status !== "SUBMITTED") return { status: "error", message: t.gold.validation.alreadyProcessed };
-  if (purchase.createdById === user.id) return { status: "error", message: t.gold.purchases.selfApprove };
-
-  await withSerializable(async (tx) => {
-    await tx.goldPurchase.update({
-      where: { id: purchaseId },
-      data: { status: "APPROVED", approvedById: user.id, approvedAt: new Date() },
-    });
-    await postLedgerEntry(tx, {
-      entryDate: purchase.purchaseDate,
-      direction: "OUTFLOW",
-      category: "GOLD_PURCHASE",
-      amount: Number(purchase.netPayable),
-      description: `Gold purchase from ${purchase.kyc.legalName}`,
-      sourceType: "gold_purchase",
-      sourceId: purchase.id,
-      createdById: user.id,
-    });
-  });
-
-  await recordAudit({
-    actorId: user.id,
-    actorEmail: user.email,
-    action: "gold.purchase.approve",
-    module: "gold",
-    entityType: "GoldPurchase",
-    entityId: purchase.id,
-    description: `Gold purchase approved: ${purchase.netPayable} TSh payable`,
-    newValue: { status: "APPROVED" },
-    ipAddress: await auditContext(),
-  });
-
-  revalidateGold(`/gold/purchases/${purchaseId}`);
-  redirect(`/gold/purchases/${purchaseId}?saved=approved`);
+  return denied(t);
 }
 
 export async function rejectPurchaseAction(
   _prev: GoldActionState,
-  formData: FormData,
+  _formData: FormData,
 ): Promise<GoldActionState> {
   const user = await requireUser();
   assertDepartmentAccess(user, "gold");
   const { t } = await getDictionary();
   if (!hasPermission(user, "gold.purchases.approve")) return denied(t);
-
-  const purchaseId = text(formData, "purchaseId");
-  const rejectionNote = text(formData, "rejectionNote");
-  if (rejectionNote.length < 3) {
-    return { status: "error", fieldErrors: { rejectionNote: [t.gold.validation.required] } };
-  }
-
-  const purchase = await prisma.goldPurchase.findUnique({ where: { id: purchaseId } });
-  if (!purchase) return { status: "error", message: t.gold.validation.notFound };
-  if (purchase.status !== "SUBMITTED") return { status: "error", message: t.gold.validation.alreadyProcessed };
-  if (purchase.createdById === user.id) return { status: "error", message: t.gold.purchases.selfApprove };
-
-  await prisma.goldPurchase.update({
-    where: { id: purchaseId },
-    data: {
-      status: "REJECTED",
-      approvedById: user.id,
-      approvedAt: new Date(),
-      rejectionNote,
-    },
-  });
-
-  await recordAudit({
-    actorId: user.id,
-    actorEmail: user.email,
-    action: "gold.purchase.reject",
-    module: "gold",
-    entityType: "GoldPurchase",
-    entityId: purchase.id,
-    description: `Gold purchase rejected: ${rejectionNote}`,
-    newValue: { status: "REJECTED", rejectionNote },
-    ipAddress: await auditContext(),
-  });
-
-  revalidateGold(`/gold/purchases/${purchaseId}`);
-  redirect(`/gold/purchases/${purchaseId}?saved=rejected`);
+  return denied(t);
 }
 
 export async function receivePurchaseAction(
@@ -481,6 +417,13 @@ export async function receivePurchaseAction(
 
   try {
     await withSerializable(async (tx) => {
+      const current = await tx.goldPurchase.findUnique({ where: { id: purchase.id }, select: { status: true } });
+      if (
+        current?.status !== "APPROVED" ||
+        !(await requireSourceClearance(tx, "gold_purchase", purchase.id))
+      ) {
+        throw new Error("CLEARANCE_REQUIRED");
+      }
       const lot = await tx.goldLot.create({
         data: {
           purchaseId: purchase.id,
@@ -517,6 +460,9 @@ export async function receivePurchaseAction(
       });
     });
   } catch (error) {
+    if (error instanceof Error && error.message === "CLEARANCE_REQUIRED") {
+      return { status: "error", message: t.gold.purchases.custodyPending };
+    }
     if (isUniqueViolation(error)) {
       return { status: "error", message: t.gold.validation.alreadyProcessed };
     }
@@ -582,6 +528,10 @@ export async function createTransferAction(
   let transferId: string;
   try {
     transferId = await withSerializable(async (tx) => {
+      await tx.location.update({
+        where: { id: data.fromLocationId },
+        data: { updatedAt: new Date() },
+      });
       const available = await availableFineAt(tx, data.fromLocationId);
       if (available + 0.00001 < fineWeight) throw new InsufficientStockError();
 
@@ -652,30 +602,42 @@ export async function receiveTransferAction(
   if (transfer.status !== "IN_TRANSIT") return { status: "error", message: t.gold.validation.alreadyProcessed };
   if (transfer.createdById === user.id) return { status: "error", message: t.gold.transfers.selfReceive };
 
-  await withSerializable(async (tx) => {
-    await tx.goldTransfer.update({
-      where: { id: transfer.id },
-      data: {
-        status: "RECEIVED",
-        receivedById: user.id,
-        receivedAt: new Date(),
-        receiveNote: receiveNote ?? null,
-      },
+  let outcome: "received" | "invalid" | "self";
+  try {
+    outcome = await withSerializable(async (tx) => {
+      const current = await tx.goldTransfer.findUnique({ where: { id: transferId } });
+      if (!current || current.status !== "IN_TRANSIT") return "invalid";
+      if (current.createdById === user.id) return "self";
+      const updated = await tx.goldTransfer.updateMany({
+        where: { id: current.id, status: "IN_TRANSIT" },
+        data: {
+          status: "RECEIVED",
+          receivedById: user.id,
+          receivedAt: new Date(),
+          receiveNote: receiveNote ?? null,
+        },
+      });
+      if (updated.count === 0) return "invalid";
+      await tx.goldMovement.create({
+        data: {
+          movedAt: new Date(),
+          type: "TRANSFER_IN",
+          locationId: current.toLocationId,
+          transferId: current.id,
+          grossWeight: current.grossWeight,
+          fineWeight: current.fineWeight,
+          purity: current.purity,
+          note: "Transfer received",
+          createdById: user.id,
+        },
+      });
+      return "received";
     });
-    await tx.goldMovement.create({
-      data: {
-        movedAt: new Date(),
-        type: "TRANSFER_IN",
-        locationId: transfer.toLocationId,
-        transferId: transfer.id,
-        grossWeight: transfer.grossWeight,
-        fineWeight: transfer.fineWeight,
-        purity: transfer.purity,
-        note: "Transfer received",
-        createdById: user.id,
-      },
-    });
-  });
+  } catch {
+    return { status: "error", message: t.gold.validation.generic };
+  }
+  if (outcome === "self") return { status: "error", message: t.gold.transfers.selfReceive };
+  if (outcome === "invalid") return { status: "error", message: t.gold.validation.alreadyProcessed };
 
   await recordAudit({
     actorId: user.id,
@@ -736,23 +698,48 @@ export async function createSaleAction(
   const fineWeight = roundGrams(data.grossWeight * purity);
   const totalTzs = roundMoney(fineWeight * data.unitPriceTzs);
 
-  const sale = await prisma.goldSale.create({
-    data: {
-      saleDate: data.saleDate,
-      buyerName: data.buyerName,
-      buyerContact: data.buyerContact ?? null,
-      locationId: location.id,
-      grossWeight: String(roundGrams(data.grossWeight)),
-      purity: String(purity),
-      fineWeight: String(fineWeight),
-      unitPriceTzs: String(roundMoney(data.unitPriceTzs)),
-      totalTzs: String(totalTzs),
-      paymentMethod: data.paymentMethod,
-      paymentReference: data.paymentReference ?? null,
-      notes: data.notes ?? null,
-      createdById: user.id,
-    },
-  });
+  let sale: GoldSale;
+  try {
+    sale = await withSerializable(async (tx) => {
+    await tx.location.update({
+      where: { id: location.id },
+      data: { updatedAt: new Date() },
+    });
+    const available = await availableFineAt(tx, location.id);
+    if (available + 0.00001 < fineWeight) throw new InsufficientStockError();
+    const created = await tx.goldSale.create({
+      data: {
+        saleDate: data.saleDate,
+        buyerName: data.buyerName,
+        buyerContact: data.buyerContact ?? null,
+        locationId: location.id,
+        grossWeight: String(roundGrams(data.grossWeight)),
+        purity: String(purity),
+        fineWeight: String(fineWeight),
+        unitPriceTzs: String(roundMoney(data.unitPriceTzs)),
+        totalTzs: String(totalTzs),
+        paymentMethod: data.paymentMethod,
+        paymentReference: data.paymentReference ?? null,
+        notes: data.notes ?? null,
+        createdById: user.id,
+      },
+    });
+    await ensureFinanceClearance(tx, {
+      sourceType: "gold_sale",
+      sourceId: created.id,
+      departmentCode: "GOLD",
+      description: `Gold sale to ${data.buyerName}`,
+      amount: totalTzs,
+      requestedById: user.id,
+    });
+    return created;
+    });
+  } catch (error) {
+    if (error instanceof InsufficientStockError) {
+      return { status: "error", fieldErrors: { grossWeight: [t.gold.validation.insufficientGold] } };
+    }
+    return { status: "error", message: t.gold.validation.concurrency };
+  }
 
   await recordAudit({
     actorId: user.id,
@@ -772,117 +759,22 @@ export async function createSaleAction(
 
 export async function approveSaleAction(
   _prev: GoldActionState,
-  formData: FormData,
+  _formData: FormData,
 ): Promise<GoldActionState> {
   const user = await requireUser();
   assertDepartmentAccess(user, "gold");
   const { t } = await getDictionary();
   if (!hasPermission(user, "gold.sales.approve")) return denied(t);
-
-  const saleId = text(formData, "saleId");
-  const sale = await prisma.goldSale.findUnique({ where: { id: saleId } });
-  if (!sale) return { status: "error", message: t.gold.validation.notFound };
-  if (sale.status !== "SUBMITTED") return { status: "error", message: t.gold.validation.alreadyProcessed };
-  if (sale.createdById === user.id) return { status: "error", message: t.gold.sales.selfApprove };
-
-  try {
-    await withSerializable(async (tx) => {
-      const available = await availableFineAt(tx, sale.locationId);
-      if (available + 0.00001 < Number(sale.fineWeight)) throw new InsufficientStockError();
-
-      await tx.goldSale.update({
-        where: { id: sale.id },
-        data: { status: "APPROVED", approvedById: user.id, approvedAt: new Date() },
-      });
-      await tx.goldMovement.create({
-        data: {
-          movedAt: sale.saleDate,
-          type: "SALE",
-          locationId: sale.locationId,
-          saleId: sale.id,
-          grossWeight: sale.grossWeight,
-          fineWeight: sale.fineWeight,
-          purity: sale.purity,
-          note: `Sale to ${sale.buyerName}`,
-          createdById: user.id,
-        },
-      });
-      await postLedgerEntry(tx, {
-        entryDate: sale.saleDate,
-        direction: "INFLOW",
-        category: "GOLD_SALE",
-        amount: Number(sale.totalTzs),
-        description: `Gold sale to ${sale.buyerName}`,
-        sourceType: "gold_sale",
-        sourceId: sale.id,
-        createdById: user.id,
-      });
-    });
-  } catch (error) {
-    if (error instanceof InsufficientStockError) {
-      return { status: "error", message: t.gold.validation.insufficientGold };
-    }
-    return { status: "error", message: t.gold.validation.concurrency };
-  }
-
-  await recordAudit({
-    actorId: user.id,
-    actorEmail: user.email,
-    action: "gold.sale.approve",
-    module: "gold",
-    entityType: "GoldSale",
-    entityId: sale.id,
-    description: `Gold sale approved: ${sale.fineWeight} g fine for ${sale.totalTzs} TSh`,
-    newValue: { status: "APPROVED" },
-    ipAddress: await auditContext(),
-  });
-
-  revalidateGold(`/gold/sales/${saleId}`);
-  redirect(`/gold/sales/${saleId}?saved=approved`);
+  return denied(t);
 }
 
 export async function rejectSaleAction(
   _prev: GoldActionState,
-  formData: FormData,
+  _formData: FormData,
 ): Promise<GoldActionState> {
   const user = await requireUser();
   assertDepartmentAccess(user, "gold");
   const { t } = await getDictionary();
   if (!hasPermission(user, "gold.sales.approve")) return denied(t);
-
-  const saleId = text(formData, "saleId");
-  const rejectionNote = text(formData, "rejectionNote");
-  if (rejectionNote.length < 3) {
-    return { status: "error", fieldErrors: { rejectionNote: [t.gold.validation.required] } };
-  }
-
-  const sale = await prisma.goldSale.findUnique({ where: { id: saleId } });
-  if (!sale) return { status: "error", message: t.gold.validation.notFound };
-  if (sale.status !== "SUBMITTED") return { status: "error", message: t.gold.validation.alreadyProcessed };
-  if (sale.createdById === user.id) return { status: "error", message: t.gold.sales.selfApprove };
-
-  await prisma.goldSale.update({
-    where: { id: saleId },
-    data: {
-      status: "REJECTED",
-      approvedById: user.id,
-      approvedAt: new Date(),
-      rejectionNote,
-    },
-  });
-
-  await recordAudit({
-    actorId: user.id,
-    actorEmail: user.email,
-    action: "gold.sale.reject",
-    module: "gold",
-    entityType: "GoldSale",
-    entityId: sale.id,
-    description: `Gold sale rejected: ${rejectionNote}`,
-    newValue: { status: "REJECTED", rejectionNote },
-    ipAddress: await auditContext(),
-  });
-
-  revalidateGold(`/gold/sales/${saleId}`);
-  redirect(`/gold/sales/${saleId}?saved=rejected`);
+  return denied(t);
 }

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Download, FileText, Pencil } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/badge";
 import { FlashToast } from "@/components/ui/flash-toast";
 import { PerformanceReviewForm } from "@/components/hr/performance-review";
@@ -77,9 +77,16 @@ export default async function PerformanceReportPage({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={reportNumber(report.seq, report.reportDate)}
         title={`${t.management.performance.title} · ${formatDay(report.reportDate, localeKey)}`}
+        printTitle={t.management.performance.title}
+        printLabel={t.common.print}
+        printPeriod={`${reportNumber(report.seq, report.reportDate)} · ${formatDay(report.reportDate, localeKey)}`}
+        printFilters={[
+          `${t.management.performance.department}: ${locale === "sw" ? report.department.nameSw : report.department.name}`,
+          `${t.management.fields.status}: ${t.management.performance.statuses[report.status]}`,
+        ]}
         description={locale === "sw" ? report.department.nameSw : report.department.name}
         backHref="/management/performance"
         backLabel={t.management.performance.back}
@@ -140,7 +147,7 @@ export default async function PerformanceReportPage({
           </section>
 
           {canReview ? (
-            <section className="card">
+            <section className="print-hidden card">
               <div className="border-b border-line px-5 py-4 sm:px-6">
                 <h2 className="section-title">{t.management.performance.reviewTitle}</h2>
               </div>
@@ -154,11 +161,11 @@ export default async function PerformanceReportPage({
               </div>
             </section>
           ) : isOwner && report.status !== "DRAFT" ? (
-            <div className="rounded-xl border border-line bg-canvas/70 px-4 py-3 text-[12.5px] text-muted">
+            <div className="print-hidden rounded-xl border border-line bg-canvas/70 px-4 py-3 text-[12.5px] text-muted">
               {t.management.performance.cannotReviewOwn}
             </div>
           ) : report.status === "DRAFT" ? (
-            <div className="rounded-xl border border-line bg-canvas/70 px-4 py-3 text-[12.5px] text-muted">
+            <div className="print-hidden rounded-xl border border-line bg-canvas/70 px-4 py-3 text-[12.5px] text-muted">
               {t.management.performance.notSubmitted}
             </div>
           ) : null}
@@ -222,7 +229,7 @@ export default async function PerformanceReportPage({
                     <div className="flex min-w-0 items-start gap-2">
                       <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden />
                       <div className="min-w-0">
-                        <p className="truncate text-[12.5px] font-medium text-ink">
+                        <p className="truncate print:overflow-visible print:whitespace-normal print:break-words print:text-clip text-[12.5px] font-medium text-ink">
                           {document.title ?? document.fileName}
                         </p>
                         <p className="text-[10.5px] text-muted">
@@ -232,7 +239,7 @@ export default async function PerformanceReportPage({
                     </div>
                     <a
                       href={`/api/hr/documents/${document.id}`}
-                      className="inline-flex shrink-0 items-center gap-1 text-[11.5px] font-semibold text-orange-700 hover:underline"
+                      className="print-hidden inline-flex shrink-0 items-center gap-1 text-[11.5px] font-semibold text-orange-700 hover:underline"
                     >
                       <Download className="h-3.5 w-3.5" aria-hidden />
                       {t.common.download}

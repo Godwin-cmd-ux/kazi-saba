@@ -6,13 +6,16 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { StatusBadge } from "@/components/ui/badge";
 import { FlashToast } from "@/components/ui/flash-toast";
-import { SaleDecision, SalePaymentForm } from "@/components/finance/sale-forms";
+import { SalePaymentForm } from "@/components/finance/sale-forms";
+import { ClearanceStatusCard } from "@/components/finance/clearance-status";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess, canDo } from "@/lib/hr/access";
 import { formatDay, formatTzs } from "@/lib/hr/format";
 import { financeStatusKey, invoiceNumber, toAmount } from "@/lib/finance/format";
+import { sourceClearance } from "@/lib/finance/clearance";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -56,6 +59,17 @@ export default async function SaleDetailPage({
     },
   });
   if (!sale) notFound();
+  const [clearance, ...paymentClearances] = await Promise.all([
+    sourceClearance(
+      prisma,
+      sale.sourceType ?? "finance_sale",
+      sale.sourceType ? sale.sourceId ?? sale.id : sale.id,
+    ),
+    ...sale.payments.map((payment) => sourceClearance(prisma, "sale_payment", payment.id)),
+  ]);
+  const clearanceByPayment = new Map(
+    sale.payments.map((payment, index) => [payment.id, paymentClearances[index]]),
+  );
 
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const savedMessages: Record<string, string | undefined> = {
@@ -68,21 +82,29 @@ export default async function SaleDetailPage({
 
   const outstanding = Math.max(0, toAmount(sale.total) - toAmount(sale.paidAmount));
   const canPay = canDo(user, "finance.sales.create");
-  const canApprove = canDo(user, "finance.sales.approve");
-  const isOwnSale = sale.createdById === user.id;
+  const canOpenClearance = canDo(user, "finance.clearance.view");
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
-        eyebrow={t.finance.eyebrow}
+      <ReportPrintHeader
         title={`${t.finance.sales.detailTitle} ${invoiceNumber(sale.seq, sale.saleDate)}`}
-        description={sale.customerName}
-        backHref="/finance/sales"
-        backLabel={t.finance.sales.title}
-        actions={
-          <StatusBadge status={financeStatusKey(sale.status)} label={t.finance.statuses[sale.status]} />
-        }
+        filters={[sale.customerName, t.finance.statuses[sale.status]]}
       />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.finance.eyebrow}
+          title={`${t.finance.sales.detailTitle} ${invoiceNumber(sale.seq, sale.saleDate)}`}
+          description={sale.customerName}
+          backHref="/finance/sales"
+          backLabel={t.finance.sales.title}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge status={financeStatusKey(sale.status)} label={t.finance.statuses[sale.status]} />
+              <PrintReportButton label={t.common.print} />
+            </div>
+          }
+        />
+      </div>
 
       {savedMessage ? <FlashToast>{savedMessage}</FlashToast> : null}
 
@@ -193,19 +215,32 @@ export default async function SaleDetailPage({
                     <Th>{t.finance.common.method}</Th>
                     <Th>{t.finance.common.reference}</Th>
                     <Th>{t.finance.common.recorded}</Th>
+                    <Th>{t.finance.common.status}</Th>
                     <Th align="right">{t.finance.common.amount}</Th>
                   </tr>
                 </thead>
                 <tbody>
-                  {sale.payments.map((payment) => (
-                    <Tr key={payment.id}>
-                      <Td className="whitespace-nowrap text-muted">{formatDay(payment.paidAt, localeKey)}</Td>
-                      <Td>{t.finance.methods[payment.method]}</Td>
-                      <Td className="font-mono text-[11px] text-muted">{payment.reference || "—"}</Td>
-                      <Td className="text-muted">{payment.receivedBy.fullName}</Td>
-                      <Td align="right" className="font-semibold text-navy">{formatTzs(payment.amount)}</Td>
-                    </Tr>
-                  ))}
+                  {sale.payments.map((payment) => {
+                    const paymentClearance = clearanceByPayment.get(payment.id);
+                    return (
+                      <Tr key={payment.id}>
+                        <Td className="whitespace-nowrap text-muted">{formatDay(payment.paidAt, localeKey)}</Td>
+                        <Td>{t.finance.methods[payment.method]}</Td>
+                        <Td className="font-mono text-[11px] text-muted">{payment.reference || "—"}</Td>
+                        <Td className="text-muted">{payment.receivedBy.fullName}</Td>
+                        <Td>
+                          <StatusBadge status={financeStatusKey(payment.status)} label={t.finance.statuses[payment.status]} />
+                          {paymentClearance?.decisionNote ? <p className="mt-1 max-w-[220px] text-[11px] text-muted">{paymentClearance.decisionNote}</p> : null}
+                          {paymentClearance && canOpenClearance ? (
+                            <Link href={`/finance/clearance/${paymentClearance.id}`} className="mt-1 inline-block font-mono text-[10.5px] font-semibold text-navy hover:underline">
+                              FC-{String(paymentClearance.seq).padStart(5, "0")}
+                            </Link>
+                          ) : null}
+                        </Td>
+                        <Td align="right" className="font-semibold text-navy">{formatTzs(payment.amount)}</Td>
+                      </Tr>
+                    );
+                  })}
                 </tbody>
               </Table>
             )}
@@ -213,24 +248,15 @@ export default async function SaleDetailPage({
         </div>
 
         <aside className="space-y-5">
-          <section className="card">
+          <section className="card print-hidden">
             <div className="flex items-center gap-2 border-b border-line px-5 py-4">
               <ShieldCheck className="h-4 w-4 text-navy" aria-hidden />
               <h2 className="section-title">{t.finance.common.actions}</h2>
             </div>
             <div className="p-5">
               {sale.status === "SUBMITTED" ? (
-                canApprove ? (
-                  <>
-                    {isOwnSale ? (
-                      <p className="mb-3 text-[12px] leading-5 text-muted">{t.finance.sales.selfApprove}</p>
-                    ) : null}
-                    <SaleDecision t={t} saleId={sale.id} />
-                  </>
-                ) : (
-                  <p className="text-[12.5px] text-muted">{t.finance.sales.awaitingApproval}</p>
-                )
-              ) : sale.status === "POSTED" ? (
+                <p className="text-[12.5px] text-muted">{t.finance.clearance.pending}</p>
+              ) : sale.status === "POSTED" && clearance?.status === "CLEARED" ? (
                 <div className="space-y-4">
                   <p className="text-[12.5px] text-muted">{t.finance.sales.postedNote}</p>
                   {outstanding > 0.005 ? (
@@ -248,15 +274,24 @@ export default async function SaleDetailPage({
                     </p>
                   )}
                 </div>
+              ) : sale.status === "POSTED" ? (
+                <p className="text-[12.5px] text-muted">{t.finance.clearance.pending}</p>
               ) : (
                 <p className="text-[12.5px] text-muted">{t.finance.sales.paymentBlocked}</p>
               )}
             </div>
           </section>
 
+          <ClearanceStatusCard
+            t={t}
+            locale={locale}
+            canOpen={canOpenClearance}
+            clearance={clearance}
+          />
+
           <Link
             href="/finance/sales"
-            className="card flex items-center justify-between px-5 py-3.5 text-[12.5px] font-semibold text-navy transition-colors hover:border-navy-200"
+            className="card flex items-center justify-between px-5 py-3.5 text-[12.5px] font-semibold text-navy transition-colors hover:border-navy-200 print-hidden"
           >
             {t.finance.sales.allInvoices}
           </Link>

@@ -15,6 +15,7 @@ import { assertPageAccess, canDo } from "@/lib/hr/access";
 import { formatDay, formatTzs } from "@/lib/hr/format";
 import { procurementStatusKey, supplierInvoiceNumber } from "@/lib/procurement/format";
 import { buttonClasses } from "@/components/ui/button";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -27,7 +28,7 @@ const STATUSES = ["SUBMITTED", "APPROVED", "REJECTED", "PAID"] as const;
 export default async function SupplierInvoicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; page?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([
     getDictionary(),
@@ -39,7 +40,8 @@ export default async function SupplierInvoicesPage({
   const statusParam = STATUSES.includes(params.status as (typeof STATUSES)[number])
     ? (params.status as (typeof STATUSES)[number])
     : undefined;
-  const page = Math.max(1, Number(params.page) || 1);
+  const printing = params.print === "1";
+  const page = printing ? 1 : Math.max(1, Number(params.page) || 1);
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const where: Prisma.SupplierInvoiceWhereInput = statusParam ? { status: statusParam } : {};
   const n = t.procurement.invoices;
@@ -50,7 +52,7 @@ export default async function SupplierInvoicesPage({
       include: { supplier: { select: { name: true } } },
       orderBy: [{ invoiceDate: "desc" }, { createdAt: "desc" }],
       skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      take: printing ? undefined : PAGE_SIZE,
     }),
     prisma.supplierInvoice.count({ where }),
   ]);
@@ -58,22 +60,31 @@ export default async function SupplierInvoicesPage({
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
-      <PageHeader
-        eyebrow={t.procurement.eyebrow}
+      <ReportPrintHeader
         title={n.title}
-        description={n.body}
-        backHref="/procurement"
-        backLabel={t.procurement.back}
-        actions={
-          canDo(user, "procurement.invoices.create") ? (
-            <Link href="/procurement/invoices/new" className={buttonClasses()}>
-              {n.new}
-            </Link>
-          ) : null
-        }
+        filters={statusParam ? [n.statuses[statusParam]] : []}
       />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.procurement.eyebrow}
+          title={n.title}
+          description={n.body}
+          backHref="/procurement"
+          backLabel={t.procurement.back}
+          actions={
+            <>
+              <PrintReportButton label={t.common.print} />
+              {canDo(user, "procurement.invoices.create") ? (
+                <Link href="/procurement/invoices/new" className={buttonClasses()}>
+                  {n.new}
+                </Link>
+              ) : null}
+            </>
+          }
+        />
+      </div>
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5 print-hidden">
         <Select name="status" defaultValue={statusParam ?? ""} className="sm:w-56" aria-label={n.filterStatus}>
           <option value="">{n.allStatuses}</option>
           {STATUSES.map((status) => (
@@ -100,7 +111,7 @@ export default async function SupplierInvoicesPage({
           <EmptyState icon={Receipt} title={n.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table minWidth="min-w-[940px]">
                 <thead>
                   <tr>
@@ -144,7 +155,7 @@ export default async function SupplierInvoicesPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {invoices.map((invoice) => (
                 <li key={invoice.id} className="px-5 py-4">
                   <div className="flex items-start justify-between gap-3">
@@ -171,14 +182,16 @@ export default async function SupplierInvoicesPage({
           </>
         )}
 
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          basePath="/procurement/invoices"
-          params={{ status: statusParam ?? "", page: String(page) }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        <div className="print-hidden">
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            basePath="/procurement/invoices"
+            params={{ status: statusParam ?? "", page: String(page) }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        </div>
       </section>
     </div>
   );

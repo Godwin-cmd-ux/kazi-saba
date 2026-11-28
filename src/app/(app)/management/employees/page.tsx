@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Eye, Plus, Search, Users } from "lucide-react";
 import type { Prisma } from "@prisma/client";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Input, Select } from "@/components/ui/field";
 import { Badge, StatusBadge } from "@/components/ui/badge";
@@ -26,7 +26,7 @@ const PAGE_SIZE = 12;
 export default async function EmployeesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; department?: string; position?: string; status?: string; page?: string }>;
+  searchParams: Promise<{ q?: string; department?: string; position?: string; status?: string; page?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([
     getDictionary(),
@@ -40,6 +40,7 @@ export default async function EmployeesPage({
   const positionId = params.position ?? "";
   const status = params.status === "ALL" || params.status === "ARCHIVED" ? params.status : "ACTIVE";
   const page = Math.max(1, Number(params.page) || 1);
+  const print = params.print === "1";
 
   const seqMatch =
     /^ks[- ]?emp[- ]?0*(\d+)$/i.exec(q)?.[1] ?? (/^0*\d+$/.test(q) ? q.replace(/^0+/, "") : null);
@@ -65,8 +66,8 @@ export default async function EmployeesPage({
         position: true,
       },
       orderBy: [{ status: "asc" }, { fullName: "asc" }],
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      skip: print ? 0 : (page - 1) * PAGE_SIZE,
+      take: print ? undefined : PAGE_SIZE,
     }),
     prisma.employee.count({ where }),
     prisma.department.findMany({
@@ -80,12 +81,25 @@ export default async function EmployeesPage({
   const canCreate = canDo(user, "management.employees.create");
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const filterParams = { q, department: departmentId, position: positionId, status, page: String(page) };
+  const filterLabels = [
+    q ? `${t.management.fields.search}: ${q}` : "",
+    departmentId
+      ? `${t.management.fields.department}: ${locale === "sw" ? departments.find((item) => item.id === departmentId)?.nameSw : departments.find((item) => item.id === departmentId)?.name}`
+      : "",
+    positionId
+      ? `${t.management.fields.position}: ${positions.find((item) => item.id === positionId)?.title}`
+      : "",
+    `${t.management.fields.status}: ${status === "ALL" ? t.common.all : t.management.statuses[status]}`,
+  ].filter((label): label is string => Boolean(label));
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.management.eyebrow}
         title={t.management.employees.title}
+        printTitle={t.management.employees.title}
+        printLabel={t.common.print}
+        printFilters={filterLabels}
         description={t.management.employees.body}
         actions={
           canCreate ? (
@@ -97,7 +111,7 @@ export default async function EmployeesPage({
         }
       />
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:p-5">
+      <form method="get" className="print-hidden card flex flex-col gap-3 p-4 sm:p-5">
         <div className="grid gap-3 lg:grid-cols-[1fr_200px_200px_160px_auto]">
           <div className="relative">
             <Search
@@ -163,14 +177,16 @@ export default async function EmployeesPage({
             icon={Users}
             title={t.management.employees.noResults}
             action={
-              <Link href="/management/employees" className={buttonClasses({ variant: "secondary", size: "sm" })}>
-                {t.management.employees.clear}
-              </Link>
+              print ? null : (
+                <Link href="/management/employees" className={buttonClasses({ variant: "secondary", size: "sm" })}>
+                  {t.management.employees.clear}
+                </Link>
+              )
             }
           />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table>
                 <thead>
                   <tr>
@@ -181,7 +197,7 @@ export default async function EmployeesPage({
                     <Th>{t.management.fields.category}</Th>
                     <Th>{t.management.fields.hiredAt}</Th>
                     <Th>{t.management.fields.status}</Th>
-                    <Th align="right">{t.common.actions}</Th>
+                    <Th align="right" className="print-hidden">{t.common.actions}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -212,7 +228,7 @@ export default async function EmployeesPage({
                       <Td>
                         <StatusBadge status={hrStatusKey(employee.status)} label={t.management.statuses[employee.status]} />
                       </Td>
-                      <Td align="right">
+                      <Td align="right" className="print-hidden">
                         <Link
                           href={`/management/employees/${employee.id}`}
                           className={buttonClasses({ variant: "ghost", size: "sm" })}
@@ -228,7 +244,7 @@ export default async function EmployeesPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {employees.map((employee) => (
                 <li key={employee.id}>
                   <Link href={`/management/employees/${employee.id}`} className="block px-5 py-4 hover:bg-canvas/50">
@@ -252,14 +268,16 @@ export default async function EmployeesPage({
           </>
         )}
 
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          basePath="/management/employees"
-          params={filterParams}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        {!print ? (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            basePath="/management/employees"
+            params={filterParams}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        ) : null}
       </section>
     </div>
   );

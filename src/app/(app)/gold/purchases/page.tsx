@@ -15,6 +15,7 @@ import { assertPageAccess, canDo } from "@/lib/hr/access";
 import { formatDay, formatTzs } from "@/lib/hr/format";
 import { formatGrams, goldStatusKey, purchaseNumber } from "@/lib/gold/format";
 import { buttonClasses } from "@/components/ui/button";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -27,7 +28,7 @@ const STATUSES = ["SUBMITTED", "APPROVED", "REJECTED", "RECEIVED"] as const;
 export default async function PurchasesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; page?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([
     getDictionary(),
@@ -39,7 +40,8 @@ export default async function PurchasesPage({
   const statusParam = STATUSES.includes(params.status as (typeof STATUSES)[number])
     ? (params.status as (typeof STATUSES)[number])
     : undefined;
-  const page = Math.max(1, Number(params.page) || 1);
+  const printing = params.print === "1";
+  const page = printing ? 1 : Math.max(1, Number(params.page) || 1);
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const p = t.gold.purchases;
 
@@ -50,7 +52,7 @@ export default async function PurchasesPage({
       include: { kyc: { select: { legalName: true } } },
       orderBy: [{ purchaseDate: "desc" }, { createdAt: "desc" }],
       skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      take: printing ? undefined : PAGE_SIZE,
     }),
     prisma.goldPurchase.count({ where }),
   ]);
@@ -58,22 +60,31 @@ export default async function PurchasesPage({
 
   return (
     <div className="mx-auto max-w-[1150px] space-y-5">
-      <PageHeader
-        eyebrow={t.gold.eyebrow}
+      <ReportPrintHeader
         title={p.title}
-        description={p.body}
-        backHref="/gold"
-        backLabel={t.gold.back}
-        actions={
-          canDo(user, "gold.purchases.create") ? (
-            <Link href="/gold/purchases/new" className={buttonClasses()}>
-              {p.new}
-            </Link>
-          ) : null
-        }
+        filters={statusParam ? [p.statuses[statusParam]] : []}
       />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.gold.eyebrow}
+          title={p.title}
+          description={p.body}
+          backHref="/gold"
+          backLabel={t.gold.back}
+          actions={
+            <>
+              <PrintReportButton label={t.common.print} />
+              {canDo(user, "gold.purchases.create") ? (
+                <Link href="/gold/purchases/new" className={buttonClasses()}>
+                  {p.new}
+                </Link>
+              ) : null}
+            </>
+          }
+        />
+      </div>
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5 print-hidden">
         <Select name="status" defaultValue={statusParam ?? ""} className="sm:w-56" aria-label={p.filterStatus}>
           <option value="">{p.allStatuses}</option>
           {STATUSES.map((status) => (
@@ -100,7 +111,7 @@ export default async function PurchasesPage({
           <EmptyState icon={Coins} title={p.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table minWidth="min-w-[1040px]">
                 <thead>
                   <tr>
@@ -151,7 +162,7 @@ export default async function PurchasesPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {rows.map((row) => (
                 <li key={row.id} className="px-5 py-4">
                   <div className="flex items-start justify-between gap-3">
@@ -177,14 +188,16 @@ export default async function PurchasesPage({
           </>
         )}
 
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          basePath="/gold/purchases"
-          params={{ status: statusParam ?? "", page: String(page) }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        <div className="print-hidden">
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            basePath="/gold/purchases"
+            params={{ status: statusParam ?? "", page: String(page) }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        </div>
       </section>
     </div>
   );

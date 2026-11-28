@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CalendarPlus, CalendarRange, Inbox } from "lucide-react";
 import type { Prisma } from "@prisma/client";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Select } from "@/components/ui/field";
 import { Badge, StatusBadge } from "@/components/ui/badge";
@@ -35,14 +35,17 @@ function formatSubmittedAt(value: Date | null, locale: string) {
 export default async function LeaveRequestsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; page?: string; saved?: string; updated?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; saved?: string; updated?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
   assertDepartmentAccess(user, "management");
   assertPageAccess(user, ["management.leave.view"]);
 
-  const statusParam = params.status ?? "";
+  const statusParam = ["PENDING", "APPROVED", "REJECTED", "CANCELLED"].includes(params.status ?? "")
+    ? params.status!
+    : "";
   const page = Math.max(1, Number(params.page) || 1);
+  const print = params.print === "1";
   const canApprove = canDo(user, "management.leave.approve");
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
 
@@ -61,11 +64,11 @@ export default async function LeaveRequestsPage({
         decidedBy: { select: { fullName: true } },
       },
       orderBy: [{ createdAt: "desc" }],
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      skip: print ? 0 : (page - 1) * PAGE_SIZE,
+      take: print ? undefined : PAGE_SIZE,
     }),
     prisma.leaveRequest.count({ where }),
-    canApprove
+    canApprove && !print
       ? prisma.leaveRequest.findMany({
           where: { status: "PENDING" },
           include: {
@@ -80,9 +83,12 @@ export default async function LeaveRequestsPage({
   ]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const filterLabels = statusParam
+    ? [`${t.management.leave.status}: ${t.management.leave.leaveStatuses[statusParam as "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED"]}`]
+    : [];
 
   const requestHistory = (request: (typeof requests)[number]) => (
-    <details className="text-[11px] text-muted">
+    <details open={print} className="text-[11px] text-muted">
       <summary className="cursor-pointer font-medium text-navy">{t.management.leave.history}</summary>
       <div className="mt-2 space-y-1.5 border-l border-line pl-3">
         <p>{t.management.leave.submittedAt}: {formatSubmittedAt(request.submittedAt ?? request.createdAt, localeKey)} · {request.requestedBy.fullName}</p>
@@ -97,9 +103,12 @@ export default async function LeaveRequestsPage({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.management.eyebrow}
         title={t.management.leave.title}
+        printTitle={t.management.leave.title}
+        printLabel={t.common.print}
+        printFilters={filterLabels}
         description={t.management.leave.body}
         actions={
           <>
@@ -180,7 +189,7 @@ export default async function LeaveRequestsPage({
         </section>
       ) : null}
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+      <form method="get" className="print-hidden card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
         <Select name="status" defaultValue={statusParam} className="sm:w-56" aria-label={t.management.leave.status}>
           <option value="">{t.management.fields.allStatuses}</option>
           <option value="PENDING">{t.management.leave.leaveStatuses.PENDING}</option>
@@ -211,7 +220,7 @@ export default async function LeaveRequestsPage({
           <EmptyState icon={CalendarRange} title={t.management.leave.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table>
                 <thead>
                   <tr>
@@ -266,7 +275,7 @@ export default async function LeaveRequestsPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {requests.map((request) => (
                 <li key={request.id} className="px-5 py-4">
                   <div className="flex items-start justify-between gap-3">
@@ -296,14 +305,16 @@ export default async function LeaveRequestsPage({
           </>
         )}
 
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          basePath="/management/leave"
-          params={{ status: statusParam, page: String(page) }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        {!print ? (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            basePath="/management/leave"
+            params={{ status: statusParam, page: String(page) }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        ) : null}
       </section>
     </div>
   );

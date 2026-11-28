@@ -34,14 +34,24 @@ export async function batchReservations(
   const reservations = new Map<string, number>();
   if (batchIds.length === 0) return reservations;
 
-  const groups = await db.chemicalIssueLine.groupBy({
-    by: ["batchId"],
-    where: { batchId: { in: batchIds }, issue: { status: "PENDING" } },
-    _sum: { quantity: true },
-  });
+  const [issueGroups, saleGroups] = await Promise.all([
+    db.chemicalIssueLine.groupBy({
+      by: ["batchId"],
+      where: { batchId: { in: batchIds }, issue: { status: "PENDING" } },
+      _sum: { quantity: true },
+    }),
+    db.chemicalSale.groupBy({
+      by: ["batchId"],
+      where: { batchId: { in: batchIds }, status: "SUBMITTED" },
+      _sum: { quantity: true },
+    }),
+  ]);
 
-  for (const group of groups) {
-    reservations.set(group.batchId, Number(group._sum.quantity ?? 0));
+  for (const group of [...issueGroups, ...saleGroups]) {
+    reservations.set(
+      group.batchId,
+      (reservations.get(group.batchId) ?? 0) + Number(group._sum.quantity ?? 0),
+    );
   }
   return reservations;
 }

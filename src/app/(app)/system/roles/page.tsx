@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Plus, ShieldCheck, Trash2 } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -38,9 +38,11 @@ export default async function RolesPage({
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.system.eyebrow}
         title={r.title}
+        printTitle={r.title}
+        printLabel={t.common.print}
         description={r.body}
         backHref="/dashboard"
         backLabel={t.system.back}
@@ -62,7 +64,7 @@ export default async function RolesPage({
           <EmptyState icon={ShieldCheck} title={r.empty} body={r.emptyBody} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table minWidth="min-w-[860px]">
                 <thead>
                   <tr>
@@ -70,7 +72,7 @@ export default async function RolesPage({
                     <Th>{r.fields.key}</Th>
                     <Th align="right">{r.users}</Th>
                     <Th align="right">{r.permissions}</Th>
-                    <Th align="right">{t.common.actions}</Th>
+                    <Th align="right" className="print-hidden">{t.common.actions}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -96,7 +98,7 @@ export default async function RolesPage({
                       <Td align="right" className="font-semibold text-navy">
                         {role._count.permissions}
                       </Td>
-                      <Td align="right">
+                      <Td align="right" className="print-hidden">
                         <div className="flex items-center justify-end gap-2">
                           {!role.isSystem && role._count.users === 0 ? (
                             <form action={deleteRoleAction}>
@@ -124,7 +126,7 @@ export default async function RolesPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {roles.map((role) => (
                 <li key={role.id} className="px-5 py-4">
                   <div className="flex items-start justify-between gap-3">
@@ -159,7 +161,7 @@ export default async function RolesPage({
         )}
       </section>
 
-      <p className="text-[12px] text-muted">{r.deleteHint}</p>
+      <p className="print-hidden text-[12px] text-muted">{r.deleteHint}</p>
     </div>
   );
 }

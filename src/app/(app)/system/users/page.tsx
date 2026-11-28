@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { Plus, UserPlus, Users2 } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Input, Select } from "@/components/ui/field";
 import { StatusBadge, type StatusKey } from "@/components/ui/badge";
@@ -40,7 +40,7 @@ const dateTime = (locale: string, value: Date | null) =>
 export default async function UsersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; role?: string; status?: string; page?: string; created?: string; saved?: string }>;
+  searchParams: Promise<{ q?: string; role?: string; status?: string; page?: string; created?: string; saved?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([
     getDictionary(),
@@ -56,6 +56,7 @@ export default async function UsersPage({
       ? params.status
       : undefined;
   const page = Math.max(1, Number(params.page) || 1);
+  const print = params.print === "1";
 
   const where: Prisma.UserWhereInput = {
     ...(statusParam ? { status: statusParam } : {}),
@@ -80,19 +81,28 @@ export default async function UsersPage({
         department: { select: { name: true, nameSw: true } },
       },
       orderBy: [{ status: "asc" }, { fullName: "asc" }],
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      skip: print ? 0 : (page - 1) * PAGE_SIZE,
+      take: print ? undefined : PAGE_SIZE,
     }),
     prisma.user.count({ where }),
     assignableRoleOptions(),
   ]);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const selectedRole = roles.find((role) => role.key === params.role);
+  const filterLabels = [
+    query ? `${u.searchPlaceholder}: ${query}` : "",
+    params.role ? `${u.allRoles}: ${selectedRole ? locale === "sw" ? selectedRole.nameSw : selectedRole.name : params.role}` : "",
+    `${u.allStatuses}: ${statusParam ? u.statuses[statusParam] : t.common.all}`,
+  ];
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.system.eyebrow}
         title={u.title}
+        printTitle={u.title}
+        printLabel={t.common.print}
+        printFilters={filterLabels}
         description={u.body}
         backHref="/dashboard"
         backLabel={t.system.back}
@@ -108,7 +118,7 @@ export default async function UsersPage({
       {params.saved === "1" ? <FlashToast>{u.saved}</FlashToast> : null}
       {params.saved === "reset" ? <FlashToast>{u.resetDone}</FlashToast> : null}
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+      <form method="get" className="print-hidden card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
         <Input
           name="q"
           defaultValue={query}
@@ -148,7 +158,7 @@ export default async function UsersPage({
           <EmptyState icon={Users2} title={u.empty} body={u.emptyBody} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table minWidth="min-w-[960px]">
                 <thead>
                   <tr>
@@ -156,7 +166,7 @@ export default async function UsersPage({
                     <Th>{u.columns.roles}</Th>
                     <Th>{u.columns.status}</Th>
                     <Th>{u.columns.lastLogin}</Th>
-                    <Th align="right">{u.columns.actions}</Th>
+                    <Th align="right" className="print-hidden">{u.columns.actions}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -187,7 +197,7 @@ export default async function UsersPage({
                         <StatusBadge status={STATUS_BADGE[row.status]} label={u.statuses[row.status]} />
                       </Td>
                       <Td className="text-muted">{dateTime(locale, row.lastLoginAt) ?? u.never}</Td>
-                      <Td align="right">
+                      <Td align="right" className="print-hidden">
                         <Link
                           href={`/system/users/${row.id}`}
                           className={buttonClasses({ variant: "secondary", size: "sm" })}
@@ -201,7 +211,7 @@ export default async function UsersPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {users.map((row) => (
                 <li key={row.id} className="px-5 py-4">
                   <div className="flex items-start justify-between gap-3">
@@ -228,14 +238,16 @@ export default async function UsersPage({
           </>
         )}
 
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          basePath="/system/users"
-          params={{ q: query, role: params.role, status: statusParam ?? "" }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        {!print ? (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            basePath="/system/users"
+            params={{ q: query, role: params.role, status: statusParam ?? "" }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        ) : null}
       </section>
     </div>
   );

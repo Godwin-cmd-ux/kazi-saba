@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/badge";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
@@ -84,12 +84,20 @@ export default async function PayslipPage({
 
   return (
     <div className="mx-auto max-w-[900px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.finance.eyebrow}
         title={t.finance.payroll.itemTitle}
         description={`${item.employee.fullName} · ${payrollPeriodLabel(item.run.year, item.run.month, localeKey)}`}
         backHref={`/finance/payroll/${item.run.id}`}
         backLabel={payrollPeriodLabel(item.run.year, item.run.month, localeKey)}
+        printTitle={t.finance.payroll.itemTitle}
+        printLabel={t.common.print}
+        printPeriod={payrollPeriodLabel(item.run.year, item.run.month, localeKey)}
+        printFilters={[
+          item.employee.fullName,
+          employeeNumber(item.employee.seq),
+          payrollNumber(item.run.seq, item.run.year, item.run.month),
+        ]}
         actions={<StatusBadge status={financeStatusKey(item.run.status)} label={t.finance.statuses[item.run.status]} />}
       />
 

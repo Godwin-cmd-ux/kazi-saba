@@ -7,12 +7,16 @@ import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { StatusBadge } from "@/components/ui/badge";
 import { FlashToast } from "@/components/ui/flash-toast";
 import { SalaryAdvanceWorkflow } from "@/components/finance/salary-advance-forms";
+import { ClearanceStatusCard } from "@/components/finance/clearance-status";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess, canDo } from "@/lib/hr/access";
 import { employeeNumber, formatDay, formatDayTime, formatTzs } from "@/lib/hr/format";
 import { salaryAdvanceBalance } from "@/lib/finance/ledger";
+import { actualSalaryAdvanceOutstanding } from "@/lib/finance/visibility";
+import { sourceClearance } from "@/lib/finance/clearance";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 import {
   financeStatusKey,
   payrollNumber,
@@ -70,6 +74,7 @@ export default async function SalaryAdvanceDetailPage({
     },
   });
   if (!advance) notFound();
+  const clearance = await sourceClearance(prisma, "salary_advance", advance.id);
 
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const savedMessages: Record<string, string | undefined> = {
@@ -80,26 +85,38 @@ export default async function SalaryAdvanceDetailPage({
   };
   const savedMessage = query.saved ? savedMessages[query.saved] : undefined;
 
-  const outstanding =
+  const postedBalance =
     advance.status === "PAID" || advance.status === "CLOSED"
-      ? Math.max(0, await salaryAdvanceBalance(prisma, advance.id))
-      : toAmount(advance.amount);
-  const recovered = Math.max(0, toAmount(advance.amount) - outstanding);
+      ? await salaryAdvanceBalance(prisma, advance.id)
+      : 0;
+  const outstanding = actualSalaryAdvanceOutstanding(advance.status, postedBalance);
+  const recovered =
+    advance.status === "PAID" || advance.status === "CLOSED"
+      ? Math.max(0, toAmount(advance.amount) - outstanding)
+      : 0;
   const installment = toAmount(advance.amount) / Math.max(1, advance.recoveryMonths);
-  const isOwnAdvance = advance.createdById === user.id;
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
-      <PageHeader
-        eyebrow={t.finance.eyebrow}
+      <ReportPrintHeader
         title={`${t.finance.salaryAdvances.detailTitle} ${salaryAdvanceNumber(advance.seq, advance.requestDate)}`}
-        description={advance.employee.fullName}
-        backHref="/finance/salary-advances"
-        backLabel={t.finance.salaryAdvances.title}
-        actions={
-          <StatusBadge status={financeStatusKey(advance.status)} label={t.finance.statuses[advance.status]} />
-        }
+        filters={[advance.employee.fullName, t.finance.statuses[advance.status]]}
       />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.finance.eyebrow}
+          title={`${t.finance.salaryAdvances.detailTitle} ${salaryAdvanceNumber(advance.seq, advance.requestDate)}`}
+          description={advance.employee.fullName}
+          backHref="/finance/salary-advances"
+          backLabel={t.finance.salaryAdvances.title}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge status={financeStatusKey(advance.status)} label={t.finance.statuses[advance.status]} />
+              <PrintReportButton label={t.common.print} />
+            </div>
+          }
+        />
+      </div>
 
       {savedMessage ? <FlashToast>{savedMessage}</FlashToast> : null}
 
@@ -221,7 +238,7 @@ export default async function SalaryAdvanceDetailPage({
         </div>
 
         <aside className="space-y-5">
-          <section className="card">
+          <section className="card print-hidden">
             <div className="flex items-center gap-2 border-b border-line px-5 py-4">
               {advance.status === "PAID" ? (
                 <Undo2 className="h-4 w-4 text-navy" aria-hidden />
@@ -232,36 +249,15 @@ export default async function SalaryAdvanceDetailPage({
             </div>
             <div className="p-5">
               {advance.status === "PENDING" ? (
-                canDo(user, "finance.salary_advances.approve") ? (
-                  <>
-                    {isOwnAdvance ? (
-                      <p className="mb-3 text-[12px] leading-5 text-muted">{t.finance.salaryAdvances.selfApprove}</p>
-                    ) : null}
-                    <SalaryAdvanceWorkflow
-                      t={t}
-                      advanceId={advance.id}
-                      status={advance.status}
-                      canApprove
-                      canPay={false}
-                    />
-                  </>
-                ) : (
-                  <p className="text-[12.5px] text-muted">{t.finance.salaryAdvances.awaitingApproval}</p>
-                )
+                <p className="text-[12.5px] text-muted">{t.finance.clearance.pending}</p>
               ) : advance.status === "APPROVED" ? (
-                canDo(user, "finance.salary_advances.create") ? (
+                clearance?.status === "CLEARED" && canDo(user, "finance.salary_advances.create") ? (
                   <>
                     <p className="mb-3 text-[12px] leading-5 text-muted">{t.finance.salaryAdvances.awaitingPayment}</p>
-                    <SalaryAdvanceWorkflow
-                      t={t}
-                      advanceId={advance.id}
-                      status={advance.status}
-                      canApprove={false}
-                      canPay
-                    />
+                    <SalaryAdvanceWorkflow t={t} advanceId={advance.id} canPay />
                   </>
                 ) : (
-                  <p className="text-[12.5px] text-muted">{t.finance.salaryAdvances.awaitingPayment}</p>
+                  <p className="text-[12.5px] text-muted">{t.finance.clearance.pending}</p>
                 )
               ) : advance.status === "PAID" ? (
                 <p className="text-[12.5px] leading-5 text-muted">{t.finance.salaryAdvances.recoveryBody}</p>
@@ -272,6 +268,13 @@ export default async function SalaryAdvanceDetailPage({
               )}
             </div>
           </section>
+
+          <ClearanceStatusCard
+            t={t}
+            locale={locale}
+            canOpen={canDo(user, "finance.clearance.view")}
+            clearance={clearance}
+          />
 
           <section className="card p-5">
             <div className="flex items-start gap-3">
@@ -288,7 +291,7 @@ export default async function SalaryAdvanceDetailPage({
 
           <Link
             href="/finance/salary-advances"
-            className="card flex items-center justify-between px-5 py-3.5 text-[12.5px] font-semibold text-navy transition-colors hover:border-navy-200"
+            className="card flex items-center justify-between px-5 py-3.5 text-[12.5px] font-semibold text-navy transition-colors hover:border-navy-200 print-hidden"
           >
             {t.finance.salaryAdvances.title}
           </Link>

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalendarPlus, CalendarRange } from "lucide-react";
 import type { Prisma } from "@prisma/client";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Select } from "@/components/ui/field";
 import { StatusBadge } from "@/components/ui/badge";
@@ -27,7 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function DepartmentLeaveRequestsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; page?: string; saved?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; saved?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([
     getDictionary(), requireUser(), searchParams,
@@ -40,6 +40,7 @@ export default async function DepartmentLeaveRequestsPage({
     ? params.status!
     : "";
   const page = Math.max(1, Number(params.page) || 1);
+  const print = params.print === "1";
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const where: Prisma.LeaveRequestWhereInput = {
     department: { code: { in: departmentCodes } },
@@ -56,8 +57,8 @@ export default async function DepartmentLeaveRequestsPage({
         decidedBy: { select: { fullName: true } },
       },
       orderBy: { createdAt: "desc" },
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      skip: print ? 0 : (page - 1) * PAGE_SIZE,
+      take: print ? undefined : PAGE_SIZE,
     }),
     prisma.leaveRequest.count({ where }),
   ]);
@@ -69,7 +70,7 @@ export default async function DepartmentLeaveRequestsPage({
     : "—";
 
   const history = (request: (typeof requests)[number]) => (
-    <details className="text-[11px] text-muted">
+    <details open={print} className="text-[11px] text-muted">
       <summary className="cursor-pointer font-medium text-navy">{t.management.leave.history}</summary>
       <div className="mt-2 space-y-1.5 border-l border-line pl-3">
         <p>{t.management.leave.submittedAt}: {submittedAt(request.submittedAt ?? request.createdAt)} · {request.requestedBy.fullName}</p>
@@ -82,11 +83,18 @@ export default async function DepartmentLeaveRequestsPage({
     </details>
   );
 
+  const filterLabels = statusParam
+    ? [`${t.management.leave.status}: ${t.management.leave.leaveStatuses[statusParam as "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED"]}`]
+    : [];
+
   return (
     <div className="mx-auto max-w-[1400px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.management.eyebrow}
         title={t.management.leave.departmentTitle}
+        printTitle={t.management.leave.departmentTitle}
+        printLabel={t.common.print}
+        printFilters={filterLabels}
         description={t.management.leave.departmentBody}
         actions={canDo(user, "workflows.leave.represent") ? (
           <Link href="/workflows/leave/department/new" className={buttonClasses()}>
@@ -97,7 +105,7 @@ export default async function DepartmentLeaveRequestsPage({
       />
       {params.saved === "requested" ? <FlashToast>{t.management.leave.requestSaved}</FlashToast> : null}
 
-      <form method="get" className="card flex flex-wrap items-center gap-3 p-4">
+      <form method="get" className="print-hidden card flex flex-wrap items-center gap-3 p-4">
         <Select name="status" defaultValue={statusParam} className="sm:w-56" aria-label={t.management.leave.status}>
           <option value="">{t.management.fields.allStatuses}</option>
           {(["PENDING", "APPROVED", "REJECTED", "CANCELLED"] as const).map((status) => (
@@ -113,7 +121,7 @@ export default async function DepartmentLeaveRequestsPage({
           <EmptyState icon={CalendarRange} title={t.management.leave.noResults} />
         ) : (
           <>
-            <div className="hidden lg:block">
+            <div className="hidden lg:block print:block">
               <Table>
                 <thead>
                   <tr>
@@ -150,7 +158,7 @@ export default async function DepartmentLeaveRequestsPage({
                 </tbody>
               </Table>
             </div>
-            <ul className="divide-y divide-line lg:hidden">
+            <ul className="divide-y divide-line lg:hidden print:hidden">
               {requests.map((request) => (
                 <li key={request.id} className="space-y-3 px-5 py-4">
                   <div className="flex items-start justify-between gap-3">
@@ -173,14 +181,16 @@ export default async function DepartmentLeaveRequestsPage({
             </ul>
           </>
         )}
-        <Pagination
-          page={page}
-          totalPages={Math.max(1, Math.ceil(total / PAGE_SIZE))}
-          basePath="/workflows/leave/department"
-          params={{ status: statusParam, page: String(page) }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        {!print ? (
+          <Pagination
+            page={page}
+            totalPages={Math.max(1, Math.ceil(total / PAGE_SIZE))}
+            basePath="/workflows/leave/department"
+            params={{ status: statusParam, page: String(page) }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        ) : null}
       </section>
     </div>
   );

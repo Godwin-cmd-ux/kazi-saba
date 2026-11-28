@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/badge";
 import { FlashToast } from "@/components/ui/flash-toast";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 import { QuotationForm } from "@/components/procurement/quotation-form";
 import { AwardForm } from "@/components/procurement/award-form";
 import { requireUser } from "@/lib/auth/session";
@@ -89,15 +90,23 @@ export default async function RfqDetailPage({
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
-      <PageHeader
-        eyebrow={t.procurement.eyebrow}
-        title={rfq.requisition.purpose}
-        description={`${rfqNumber(rfq.seq, rfq.issuedAt)} · ${formatDay(rfq.issuedAt, localeKey)}`}
-        backHref="/procurement/rfqs"
-        backLabel={r.backToList}
+      <ReportPrintHeader
+        title={r.title}
+        period={formatDay(rfq.issuedAt, localeKey)}
+        filters={[rfqNumber(rfq.seq, rfq.issuedAt), r.statuses[rfq.status]]}
       />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.procurement.eyebrow}
+          title={rfq.requisition.purpose}
+          description={`${rfqNumber(rfq.seq, rfq.issuedAt)} · ${formatDay(rfq.issuedAt, localeKey)}`}
+          backHref="/procurement/rfqs"
+          backLabel={r.backToList}
+          actions={<PrintReportButton label={t.common.print} />}
+        />
+      </div>
 
-      {savedMessage ? <FlashToast>{savedMessage}</FlashToast> : null}
+      {savedMessage ? <div className="print-hidden"><FlashToast>{savedMessage}</FlashToast></div> : null}
 
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
@@ -215,7 +224,7 @@ export default async function RfqDetailPage({
                     </div>
                     {quotation.notes ? <p className="text-[12px] text-muted">{quotation.notes}</p> : null}
                     {canAward && quotation.status === "RECEIVED" ? (
-                      <div className="rounded-lg border border-line bg-canvas/40 p-3">
+                      <div className="print-hidden rounded-lg border border-line bg-canvas/40 p-3">
                         <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">
                           {r.awardTitle}
                         </p>
@@ -251,7 +260,7 @@ export default async function RfqDetailPage({
           ) : null}
 
           {canQuote ? (
-            <section className="card">
+            <section className="card print-hidden">
               <div className="border-b border-line px-5 py-4">
                 <div className="flex items-center gap-2">
                   <FileText className="h-4 w-4 text-orange-600" aria-hidden />

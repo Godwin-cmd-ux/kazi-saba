@@ -5,13 +5,16 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
+import { StatusBadge } from "@/components/ui/badge";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess, canDo } from "@/lib/hr/access";
 import { formatDay, formatTzs } from "@/lib/hr/format";
 import { formatQty, saleNumber } from "@/lib/chemicals/format";
+import { financeStatusKey } from "@/lib/finance/format";
 import { buttonClasses } from "@/components/ui/button";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -23,7 +26,7 @@ const PAGE_SIZE = 12;
 export default async function SalesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([
     getDictionary(),
@@ -32,7 +35,8 @@ export default async function SalesPage({
   ]);
   assertPageAccess(user, ["chemical.sales.view"]);
 
-  const page = Math.max(1, Number(params.page) || 1);
+  const printing = params.print === "1";
+  const page = printing ? 1 : Math.max(1, Number(params.page) || 1);
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
 
   const [sales, total] = await Promise.all([
@@ -43,7 +47,7 @@ export default async function SalesPage({
       },
       orderBy: [{ saleDate: "desc" }, { createdAt: "desc" }],
       skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      take: printing ? undefined : PAGE_SIZE,
     }),
     prisma.chemicalSale.count(),
   ]);
@@ -52,21 +56,27 @@ export default async function SalesPage({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
-        eyebrow={t.chemicals.eyebrow}
-        title={t.chemicals.sales.title}
-        description={t.chemicals.sales.body}
-        backHref="/chemicals"
-        backLabel={t.chemicals.back}
-        actions={
-          canDo(user, "chemical.sales.create") ? (
-            <Link href="/chemicals/sales/new" className={buttonClasses()}>
-              <Plus className="h-4 w-4" aria-hidden />
-              {t.chemicals.sales.new}
-            </Link>
-          ) : null
-        }
-      />
+      <ReportPrintHeader title={t.chemicals.sales.title} />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.chemicals.eyebrow}
+          title={t.chemicals.sales.title}
+          description={t.chemicals.sales.body}
+          backHref="/chemicals"
+          backLabel={t.chemicals.back}
+          actions={
+            <>
+              <PrintReportButton label={t.common.print} />
+              {canDo(user, "chemical.sales.create") ? (
+                <Link href="/chemicals/sales/new" className={buttonClasses()}>
+                  <Plus className="h-4 w-4" aria-hidden />
+                  {t.chemicals.sales.new}
+                </Link>
+              ) : null}
+            </>
+          }
+        />
+      </div>
 
       <section className="card overflow-hidden">
         <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-3.5">
@@ -79,7 +89,7 @@ export default async function SalesPage({
           <EmptyState icon={FlaskConical} title={t.chemicals.sales.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table minWidth="min-w-[980px]">
                 <thead>
                   <tr>
@@ -90,6 +100,7 @@ export default async function SalesPage({
                     <Th align="right">{t.chemicals.sales.quantity}</Th>
                     <Th align="right">{t.chemicals.sales.unitPrice}</Th>
                     <Th align="right">{t.chemicals.sales.total}</Th>
+                    <Th>{t.chemicals.sales.status}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -126,13 +137,14 @@ export default async function SalesPage({
                       <Td align="right" className="font-semibold text-navy">
                         {formatTzs(Number(sale.quantity) * Number(sale.unitPriceTzs))}
                       </Td>
+                      <Td><StatusBadge status={financeStatusKey(sale.status)} label={t.finance.statuses[sale.status]} /></Td>
                     </Tr>
                   ))}
                 </tbody>
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {sales.map((sale) => (
                 <li key={sale.id} className="px-5 py-4">
                   <div className="flex items-start justify-between gap-3">
@@ -147,9 +159,12 @@ export default async function SalesPage({
                         {saleNumber(sale.seq, sale.saleDate)} · {formatDay(sale.saleDate, localeKey)}
                       </p>
                     </div>
-                    <span className="text-[13px] font-bold tabular-nums text-navy">
-                      {formatTzs(Number(sale.quantity) * Number(sale.unitPriceTzs))}
-                    </span>
+                    <div className="flex shrink-0 flex-col items-end gap-1.5">
+                      <span className="text-[13px] font-bold tabular-nums text-navy">
+                        {formatTzs(Number(sale.quantity) * Number(sale.unitPriceTzs))}
+                      </span>
+                      <StatusBadge status={financeStatusKey(sale.status)} label={t.finance.statuses[sale.status]} />
+                    </div>
                   </div>
                   <p className="mt-2 text-[11.5px] text-muted">
                     {sale.batch.chemical.code} · {sale.batch.batchNumber} ·{" "}
@@ -161,14 +176,16 @@ export default async function SalesPage({
           </>
         )}
 
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          basePath="/chemicals/sales"
-          params={{ page: String(page) }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        <div className="print-hidden">
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            basePath="/chemicals/sales"
+            params={{ page: String(page) }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        </div>
       </section>
     </div>
   );

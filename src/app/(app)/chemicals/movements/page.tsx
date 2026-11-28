@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { ArrowRightLeft } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Select } from "@/components/ui/field";
 import { Badge } from "@/components/ui/badge";
@@ -42,7 +42,7 @@ const sourcePath = (sourceType: string, sourceId: string): string | null => {
 export default async function MovementsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ type?: string; chemical?: string; page?: string }>;
+  searchParams: Promise<{ type?: string; chemical?: string; page?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([
     getDictionary(),
@@ -50,6 +50,7 @@ export default async function MovementsPage({
     searchParams,
   ]);
   assertPageAccess(user, ["chemical.movements.view"]);
+  const printing = params.print === "1";
 
   const typeParam = TYPES.includes(params.type as (typeof TYPES)[number])
     ? (params.type as (typeof TYPES)[number])
@@ -71,8 +72,8 @@ export default async function MovementsPage({
         createdBy: { select: { fullName: true } },
       },
       orderBy: [{ createdAt: "desc" }, { seq: "desc" }],
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      skip: printing ? 0 : (page - 1) * PAGE_SIZE,
+      take: printing ? undefined : PAGE_SIZE,
     }),
     prisma.chemicalMovement.count({ where }),
   ]);
@@ -81,7 +82,19 @@ export default async function MovementsPage({
 
   return (
     <div className="mx-auto max-w-[1300px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
+        printTitle={t.chemicals.movements.title}
+        printLabel={t.common.print}
+        printFilters={[
+          ...(typeParam ? [`${t.chemicals.movements.filterType}: ${t.chemicals.movements.types[typeParam]}`] : []),
+          ...(params.chemical
+            ? [
+                `${t.chemicals.movements.filterChemical}: ${
+                  chemicals.find((chemical) => chemical.id === params.chemical)?.name ?? params.chemical
+                }`,
+              ]
+            : []),
+        ]}
         eyebrow={t.chemicals.eyebrow}
         title={t.chemicals.movements.title}
         description={t.chemicals.movements.body}
@@ -89,7 +102,7 @@ export default async function MovementsPage({
         backLabel={t.chemicals.back}
       />
 
-      <form method="get" className="card grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto] lg:items-end sm:p-5">
+      <form method="get" className="card print-hidden grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto] lg:items-end sm:p-5">
         <div>
           <label htmlFor="type" className="mb-1 block text-[11.5px] font-semibold text-muted">
             {t.chemicals.movements.filterType}
@@ -137,7 +150,7 @@ export default async function MovementsPage({
           <EmptyState icon={ArrowRightLeft} title={t.chemicals.movements.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table minWidth="min-w-[1080px]">
                 <thead>
                   <tr>
@@ -205,7 +218,7 @@ export default async function MovementsPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line print-hidden md:hidden">
               {movements.map((movement) => {
                 const inbound =
                   movement.type === "RECEIPT" || movement.type === "ADJUSTMENT_POSITIVE";
@@ -249,14 +262,16 @@ export default async function MovementsPage({
           </>
         )}
 
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          basePath="/chemicals/movements"
-          params={{ type: typeParam ?? "", chemical: params.chemical ?? "", page: String(page) }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        {!printing ? (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            basePath="/chemicals/movements"
+            params={{ type: typeParam ?? "", chemical: params.chemical ?? "", page: String(page) }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        ) : null}
       </section>
     </div>
   );

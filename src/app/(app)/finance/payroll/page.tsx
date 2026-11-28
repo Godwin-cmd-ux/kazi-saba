@@ -6,6 +6,7 @@ import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { buttonClasses } from "@/components/ui/button";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
@@ -18,8 +19,13 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t.finance.payroll.title };
 }
 
-export default async function PayrollPage() {
-  const [{ t, locale }, user] = await Promise.all([getDictionary(), requireUser()]);
+export default async function PayrollPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ print?: string }>;
+}) {
+  const [{ t, locale }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
+  const printing = params.print === "1";
   assertPageAccess(user, ["finance.payroll.view"]);
 
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
@@ -28,33 +34,39 @@ export default async function PayrollPage() {
       items: { select: { grossSalary: true, netSalary: true } },
     },
     orderBy: [{ year: "desc" }, { month: "desc" }],
-    take: 24,
+    take: printing ? undefined : 24,
   });
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
-        eyebrow={t.finance.eyebrow}
-        title={t.finance.payroll.title}
-        description={t.finance.payroll.body}
-        backHref="/finance"
-        backLabel={t.finance.back}
-        actions={
-          canDo(user, "finance.payroll.create") ? (
-            <Link href="/finance/payroll/new" className={buttonClasses()}>
-              <Plus className="h-4 w-4" aria-hidden />
-              {t.finance.payroll.new}
-            </Link>
-          ) : null
-        }
-      />
+      <ReportPrintHeader title={t.finance.payroll.title} />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.finance.eyebrow}
+          title={t.finance.payroll.title}
+          description={t.finance.payroll.body}
+          backHref="/finance"
+          backLabel={t.finance.back}
+          actions={
+            <>
+              <PrintReportButton label={t.common.print} />
+              {canDo(user, "finance.payroll.create") ? (
+                <Link href="/finance/payroll/new" className={buttonClasses()}>
+                  <Plus className="h-4 w-4" aria-hidden />
+                  {t.finance.payroll.new}
+                </Link>
+              ) : null}
+            </>
+          }
+        />
+      </div>
 
       <section className="card overflow-hidden">
         {runs.length === 0 ? (
           <EmptyState icon={Wallet} title={t.finance.payroll.empty} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table minWidth="min-w-[980px]">
                 <thead>
                   <tr>
@@ -101,7 +113,7 @@ export default async function PayrollPage() {
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {runs.map((run) => {
                 const net = run.items.reduce((sum, item) => sum + toAmount(item.netSalary), 0);
                 return (

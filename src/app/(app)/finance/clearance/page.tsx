@@ -132,7 +132,7 @@ export default async function FinanceClearancePage({
                   <Td><Link className="font-mono text-[12px] font-semibold text-navy hover:underline" href={`/finance/clearance/${row.id}`}>FC-{String(row.seq).padStart(5, "0")}</Link></Td>
                   <Td>{href ? <Link className="font-medium text-navy hover:underline" href={href}>{sourceLabel}</Link> : sourceLabel}</Td>
                   <Td>{row.departmentCode}</Td>
-                  <Td className="max-w-[280px]"><span className="line-clamp-2">{row.description}</span></Td>
+                  <Td className="max-w-[280px]"><span className={printing ? "whitespace-normal break-words" : "line-clamp-2"}>{row.description}</span></Td>
                   <Td align="right" className="font-semibold">{formatTzs(row.amount)}</Td>
                   <Td>{row.requestedBy.fullName}</Td>
                   <Td className="whitespace-nowrap text-muted">{formatDayTime(row.requestedAt, localeKey)}</Td>

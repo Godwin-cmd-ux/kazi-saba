@@ -11,7 +11,7 @@ import {
   Plus,
   UserRound,
 } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { FlashToast } from "@/components/ui/flash-toast";
@@ -116,9 +116,17 @@ export default async function EmployeeProfilePage({
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.management.eyebrow}
         title={employee.fullName}
+        printTitle={`${t.management.employees.title} · ${employee.fullName}`}
+        printLabel={t.common.print}
+        printPeriod={`${employeeNumber(employee.seq)} · ${departmentName}`}
+        printFilters={[
+          `${t.management.fields.status}: ${t.management.statuses[employee.status]}`,
+          `${t.management.fields.category}: ${t.management.categories[employee.category]}`,
+          positionName ? `${t.management.fields.position}: ${positionName}` : "",
+        ].filter(Boolean)}
         description={`${employeeNumber(employee.seq)} · ${departmentName}${positionName ? ` · ${positionName}` : ""}`}
         backHref={isActive ? "/management/employees" : "/management/past-workers"}
         backLabel={isActive ? t.management.employees.back : t.common.back}
@@ -267,7 +275,7 @@ export default async function EmployeeProfilePage({
               {canDo(user, "management.contracts.create") && isActive ? (
                 <Link
                   href={`/management/contracts/new?employeeId=${employee.id}`}
-                  className="text-[12.5px] font-semibold text-orange-700 underline-offset-4 hover:underline"
+                  className="print-hidden text-[12.5px] font-semibold text-orange-700 underline-offset-4 hover:underline"
                 >
                   {t.management.contracts.new}
                 </Link>
@@ -389,7 +397,7 @@ export default async function EmployeeProfilePage({
                           {reportNumber(report.seq, report.reportDate)}
                         </Link>
                       </Td>
-                      <Td className="max-w-[280px] truncate">{report.workCompleted}</Td>
+                      <Td className="max-w-[280px] truncate print:overflow-visible print:whitespace-normal print:break-words print:text-clip">{report.workCompleted}</Td>
                       <Td>{report.submittedBy?.fullName ?? "—"}</Td>
                       <Td>{report.reviewedBy?.fullName ?? "—"}</Td>
                       <Td>
@@ -443,7 +451,7 @@ export default async function EmployeeProfilePage({
                     <div className="flex min-w-0 items-start gap-2">
                       <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden />
                       <div className="min-w-0">
-                        <p className="truncate text-[12.5px] font-medium text-ink">
+                        <p className="truncate print:overflow-visible print:whitespace-normal print:break-words print:text-clip text-[12.5px] font-medium text-ink">
                           {document.title ?? document.fileName}
                         </p>
                         <p className="text-[10.5px] text-muted">
@@ -454,7 +462,7 @@ export default async function EmployeeProfilePage({
                     </div>
                     <a
                       href={`/api/hr/documents/${document.id}`}
-                      className="inline-flex shrink-0 items-center gap-1 text-[11.5px] font-semibold text-orange-700 hover:underline"
+                      className="print-hidden inline-flex shrink-0 items-center gap-1 text-[11.5px] font-semibold text-orange-700 hover:underline"
                     >
                       <Download className="h-3.5 w-3.5" aria-hidden />
                       {t.common.download}
@@ -464,7 +472,7 @@ export default async function EmployeeProfilePage({
               </ul>
             )}
             {canDo(user, "management.employees.documents") ? (
-              <div className="border-t border-line p-5">
+              <div className="print-hidden border-t border-line p-5">
                 <DocumentUploadForm t={t} target="employee" id={employee.id} />
               </div>
             ) : null}
@@ -497,7 +505,7 @@ export default async function EmployeeProfilePage({
           {isActive && canDo(user, "management.casual_workers.create") ? (
             <Link
               href={`/management/casual-workers/new?departmentId=${employee.departmentId}`}
-              className="card flex items-center gap-3 p-5 text-[12.5px] font-semibold text-navy transition-colors hover:border-navy-200"
+              className="print-hidden card flex items-center gap-3 p-5 text-[12.5px] font-semibold text-navy transition-colors hover:border-navy-200"
             >
               <span className="grid h-8 w-8 place-items-center rounded-lg bg-orange-50 text-orange-600">
                 <Plus className="h-4 w-4" aria-hidden />

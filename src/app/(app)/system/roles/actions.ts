@@ -208,7 +208,7 @@ export async function updateRoleAction(
 }
 
 export async function deleteRoleAction(formData: FormData): Promise<void> {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  const [, user] = await Promise.all([getDictionary(), requireUser()]);
   if (!hasPermission(user, "roles.manage")) {
     redirect("/system/roles?error=denied");
   }

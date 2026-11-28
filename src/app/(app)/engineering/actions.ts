@@ -12,8 +12,11 @@ import { recordAudit } from "@/lib/audit";
 import { hasPermission } from "@/lib/rbac";
 import { assertDepartmentAccess } from "@/lib/hr/access";
 import type { EngActionState } from "@/lib/engineering/form-state";
-import { parseDateInput } from "@/lib/hr/format";
-import { elutionHours, elutionJobDate, parseElutionDateTime } from "@/lib/engineering/format";
+import { parseDateInput, todayUtc } from "@/lib/hr/format";
+import { elutionHours, elutionJobDate, parseElutionDateTime, workOrderNumber } from "@/lib/engineering/format";
+import { roundMoney } from "@/lib/finance/format";
+import { ensureFinanceClearance } from "@/lib/finance/clearance";
+import { withSerializable } from "@/lib/finance/ledger";
 
 const MACHINE_CATEGORIES = [
   "ELUTION_PLANT",
@@ -694,12 +697,17 @@ export async function completeWorkOrderAction(
   const schema = z.object({
     resolution: z.string().trim().min(3, t.engineering.validation.resolution).max(4000),
     costTzs: z.number().nonnegative(t.engineering.validation.numberInvalid).max(100_000_000).optional(),
+    payee: z.string().trim().min(2, t.engineering.validation.required).max(160).optional(),
   });
   const parsed = schema.safeParse({
     resolution: text(formData, "resolution"),
     costTzs: optionalNumberValue(formData, "costTzs"),
+    payee: optionalText(formData, "payee"),
   });
   if (!parsed.success) return toFieldErrors(parsed.error);
+  if ((parsed.data.costTzs ?? 0) > 0 && !parsed.data.payee) {
+    return { status: "error", fieldErrors: { payee: [t.engineering.validation.required] } };
+  }
 
   const order = await prisma.maintenanceWorkOrder.findUnique({
     where: { id: orderId },
@@ -708,23 +716,66 @@ export async function completeWorkOrderAction(
   if (!order) return { status: "error", message: t.engineering.validation.notFound };
   if (order.status !== "IN_PROGRESS") return { status: "error", message: t.engineering.validation.invalidTransition };
 
-  await prisma.$transaction([
-    prisma.maintenanceWorkOrder.update({
-      where: { id: order.id },
-      data: {
-        status: "COMPLETED",
-        completedAt: new Date(),
-        resolution: parsed.data.resolution,
-        costTzs: parsed.data.costTzs !== undefined ? String(parsed.data.costTzs) : undefined,
-      },
-    }),
-    prisma.machine.update({
-      where: { id: order.machineId },
-      data: {
-        status: order.machine.status === "UNDER_MAINTENANCE" ? "OPERATIONAL" : order.machine.status,
-      },
-    }),
-  ]);
+  let outcome: { expenseId: string | null } | "unavailable";
+  try {
+    outcome = await withSerializable(async (tx) => {
+      const current = await tx.maintenanceWorkOrder.findUnique({
+        where: { id: orderId },
+        include: { machine: true },
+      });
+      if (!current || current.status !== "IN_PROGRESS") return "unavailable";
+      const updated = await tx.maintenanceWorkOrder.updateMany({
+        where: { id: current.id, status: "IN_PROGRESS" },
+        data: {
+          status: "COMPLETED",
+          completedAt: new Date(),
+          resolution: parsed.data.resolution,
+          costTzs: parsed.data.costTzs !== undefined ? String(roundMoney(parsed.data.costTzs)) : undefined,
+        },
+      });
+      if (updated.count === 0) return "unavailable";
+      if (current.machine.status === "UNDER_MAINTENANCE") {
+        await tx.machine.update({
+          where: { id: current.machineId },
+          data: { status: "OPERATIONAL" },
+        });
+      }
+
+      const cost = roundMoney(parsed.data.costTzs ?? 0);
+      if (cost <= 0) return { expenseId: null };
+      const department = await tx.department.findUnique({
+        where: { code: "ENG" },
+        select: { id: true },
+      });
+      const reference = workOrderNumber(current.seq);
+      const expense = await tx.expense.create({
+        data: {
+          expenseDate: todayUtc(),
+          category: "MAINTENANCE",
+          departmentId: department?.id,
+          payee: parsed.data.payee!,
+          description: `${reference}: ${current.title}`,
+          amount: String(cost),
+          supportingRef: reference,
+          createdById: user.id,
+        },
+      });
+      await ensureFinanceClearance(tx, {
+        sourceType: "expense",
+        sourceId: expense.id,
+        departmentCode: "ENG",
+        description: `Maintenance ${reference}: ${current.title}`,
+        amount: cost,
+        requestedById: user.id,
+      });
+      return { expenseId: expense.id };
+    });
+  } catch {
+    return { status: "error", message: t.engineering.validation.generic };
+  }
+  if (outcome === "unavailable") {
+    return { status: "error", message: t.engineering.validation.invalidTransition };
+  }
 
   await recordAudit({
     actorId: user.id,
@@ -735,10 +786,17 @@ export async function completeWorkOrderAction(
     entityId: order.id,
     description: `Completed maintenance work on ${order.machine.code}: ${order.title}`,
     oldValue: { status: order.status },
-    newValue: { status: "COMPLETED", resolution: parsed.data.resolution },
+    newValue: {
+      status: "COMPLETED",
+      resolution: parsed.data.resolution,
+      costTzs: parsed.data.costTzs,
+      expenseId: outcome.expenseId,
+    },
     ipAddress: await auditContext(),
   });
 
   revalidateEngineering("/engineering/maintenance");
+  revalidatePath("/finance/expenses");
+  revalidatePath("/finance/clearance");
   redirect(`/engineering/maintenance/${order.id}?saved=completed`);
 }

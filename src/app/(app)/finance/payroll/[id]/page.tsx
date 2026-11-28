@@ -7,6 +7,7 @@ import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { StatusBadge } from "@/components/ui/badge";
 import { FlashToast } from "@/components/ui/flash-toast";
 import { PayrollWorkflow } from "@/components/finance/payroll-forms";
+import { ClearanceStatusCard } from "@/components/finance/clearance-status";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
@@ -14,6 +15,8 @@ import { assertPageAccess, canDo } from "@/lib/hr/access";
 import { employeeNumber, formatDay, formatDayTime, formatTzs } from "@/lib/hr/format";
 import { payrollNumber, payrollPeriodLabel, toAmount } from "@/lib/finance/format";
 import { financeStatusKey } from "@/lib/finance/format";
+import { sourceClearance } from "@/lib/finance/clearance";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -59,6 +62,7 @@ export default async function PayrollRunPage({
     },
   });
   if (!run) notFound();
+  const clearance = await sourceClearance(prisma, "payroll_run", run.id);
 
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const savedMessages: Record<string, string | undefined> = {
@@ -101,21 +105,30 @@ export default async function PayrollRunPage({
     orderBy: { key: "asc" },
   });
 
-  const isOwnRun = run.createdById === user.id;
   const canSubmit = canDo(user, "finance.payroll.create");
-  const canApprove = canDo(user, "finance.payroll.approve");
-  const canPost = canDo(user, "finance.payroll.post");
+  const canPost = clearance?.status === "CLEARED" && canDo(user, "finance.payroll.post");
 
   return (
     <div className="mx-auto max-w-[1300px] space-y-5">
-      <PageHeader
-        eyebrow={t.finance.eyebrow}
+      <ReportPrintHeader
         title={`${t.finance.payroll.detailTitle} ${payrollPeriodLabel(run.year, run.month, localeKey)}`}
-        description={payrollNumber(run.seq, run.year, run.month)}
-        backHref="/finance/payroll"
-        backLabel={t.finance.payroll.title}
-        actions={<StatusBadge status={financeStatusKey(run.status)} label={t.finance.statuses[run.status]} />}
+        filters={[payrollNumber(run.seq, run.year, run.month), t.finance.statuses[run.status]]}
       />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.finance.eyebrow}
+          title={`${t.finance.payroll.detailTitle} ${payrollPeriodLabel(run.year, run.month, localeKey)}`}
+          description={payrollNumber(run.seq, run.year, run.month)}
+          backHref="/finance/payroll"
+          backLabel={t.finance.payroll.title}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge status={financeStatusKey(run.status)} label={t.finance.statuses[run.status]} />
+              <PrintReportButton label={t.common.print} />
+            </div>
+          }
+        />
+      </div>
 
       {savedMessage ? <FlashToast>{savedMessage}</FlashToast> : null}
 
@@ -210,27 +223,26 @@ export default async function PayrollRunPage({
         </div>
 
         <aside className="space-y-5">
-          <section className="card">
+          <section className="card print-hidden">
             <div className="flex items-center gap-2 border-b border-line px-5 py-4">
               <ShieldCheck className="h-4 w-4 text-navy" aria-hidden />
               <h2 className="section-title">{t.finance.common.actions}</h2>
             </div>
             <div className="p-5">
-              {run.status === "SUBMITTED" && canApprove && isOwnRun ? (
-                <p className="mb-3 text-[12px] leading-5 text-muted">{t.finance.payroll.selfApprove}</p>
+              {run.status === "SUBMITTED" ? (
+                <p className="mb-3 text-[12px] leading-5 text-muted">{t.finance.clearance.pending}</p>
               ) : null}
-              {run.status === "APPROVED" ? (
+              {run.status === "APPROVED" && clearance?.status !== "CLEARED" ? (
+                <p className="mb-3 text-[12px] leading-5 text-muted">{t.finance.clearance.pending}</p>
+              ) : null}
+              {run.status === "APPROVED" && clearance?.status === "CLEARED" ? (
                 <p className="mb-3 text-[12px] leading-5 text-muted">{t.finance.payroll.awaitingPosting}</p>
-              ) : null}
-              {run.status === "SUBMITTED" && !canApprove ? (
-                <p className="mb-3 text-[12px] leading-5 text-muted">{t.finance.payroll.awaitingApproval}</p>
               ) : null}
               <PayrollWorkflow
                 t={t}
                 runId={run.id}
                 status={run.status}
                 canSubmit={canSubmit}
-                canApprove={canApprove}
                 canPost={canPost}
               />
             </div>
@@ -287,9 +299,16 @@ export default async function PayrollRunPage({
             </div>
           </section>
 
+          <ClearanceStatusCard
+            clearance={clearance}
+            t={t}
+            locale={locale}
+            canOpen={canDo(user, "finance.clearance.view")}
+          />
+
           <Link
             href="/finance/payroll"
-            className="card flex items-center justify-between px-5 py-3.5 text-[12.5px] font-semibold text-navy transition-colors hover:border-navy-200"
+            className="card flex items-center justify-between px-5 py-3.5 text-[12.5px] font-semibold text-navy transition-colors hover:border-navy-200 print-hidden"
           >
             <span className="flex items-center gap-2">
               <Wallet className="h-4 w-4" aria-hidden />

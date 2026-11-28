@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ShieldAlert, ShieldCheck } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Badge, StatusBadge, type BadgeTone } from "@/components/ui/badge";
 import { FlashToast } from "@/components/ui/flash-toast";
 import { SafetyCloseForm } from "@/components/engineering/safety-close-form";
@@ -71,9 +71,16 @@ export default async function SafetyInspectionPage({
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.engineering.eyebrow}
         title={inspection.area}
+        printTitle={`${t.engineering.safety.title} · ${inspection.area}`}
+        printLabel={t.common.print}
+        printPeriod={`${safetyNumber(inspection.seq, inspection.inspectionDate)} · ${formatDay(inspection.inspectionDate, localeKey)}`}
+        printFilters={[
+          `${t.engineering.safety.risk}: ${t.engineering.safety.risks[inspection.riskLevel]}`,
+          `${t.engineering.safety.filterStatus}: ${t.engineering.safety.statuses[inspection.status]}`,
+        ]}
         description={`${safetyNumber(inspection.seq, inspection.inspectionDate)} · ${formatDay(inspection.inspectionDate, localeKey)}`}
         backHref="/engineering/safety"
         backLabel={t.engineering.safety.backToList}
@@ -137,7 +144,7 @@ export default async function SafetyInspectionPage({
           </section>
         </div>
 
-        <aside className="space-y-5">
+        <aside className="print-hidden space-y-5">
           <section className="card">
             <div className="border-b border-line px-5 py-4">
               <div className="flex items-center gap-2">

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CalendarPlus, CalendarRange } from "lucide-react";
 import type { Prisma } from "@prisma/client";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Select } from "@/components/ui/field";
 import { StatusBadge } from "@/components/ui/badge";
@@ -24,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function MyLeaveRequestsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; page?: string; saved?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; saved?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
   assertEmployeeWorkflowAccess(user, "workflows.leave.view");
@@ -33,6 +33,7 @@ export default async function MyLeaveRequestsPage({
     ? params.status!
     : "";
   const page = Math.max(1, Number(params.page) || 1);
+  const print = params.print === "1";
   const pageSize = 12;
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const where: Prisma.LeaveRequestWhereInput = { employeeId: user.employee!.id };
@@ -43,17 +44,24 @@ export default async function MyLeaveRequestsPage({
       where,
       include: { decidedBy: { select: { fullName: true } } },
       orderBy: { createdAt: "desc" },
-      skip: (page - 1) * pageSize,
-      take: pageSize,
+      skip: print ? 0 : (page - 1) * pageSize,
+      take: print ? undefined : pageSize,
     }),
     prisma.leaveRequest.count({ where }),
   ]);
 
+  const filterLabels = statusParam
+    ? [`${t.management.leave.status}: ${t.management.leave.leaveStatuses[statusParam as "PENDING" | "APPROVED" | "REJECTED"]}`]
+    : [];
+
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.management.eyebrow}
         title={t.management.leave.title}
+        printTitle={t.management.leave.title}
+        printLabel={t.common.print}
+        printFilters={filterLabels}
         description={t.management.leave.body}
         actions={
           canDo(user, "workflows.leave.create") ? (
@@ -66,7 +74,7 @@ export default async function MyLeaveRequestsPage({
       />
       {params.saved === "requested" ? <FlashToast>{t.management.leave.requestSaved}</FlashToast> : null}
 
-      <form method="get" className="card flex flex-wrap items-center gap-3 p-4">
+      <form method="get" className="print-hidden card flex flex-wrap items-center gap-3 p-4">
         <Select name="status" defaultValue={statusParam} className="sm:w-56" aria-label={t.management.leave.status}>
           <option value="">{t.management.fields.allStatuses}</option>
           {(["PENDING", "APPROVED", "REJECTED"] as const).map((status) => (
@@ -82,7 +90,7 @@ export default async function MyLeaveRequestsPage({
           <EmptyState icon={CalendarRange} title={t.management.leave.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table>
                 <thead>
                   <tr>
@@ -92,7 +100,7 @@ export default async function MyLeaveRequestsPage({
                     <Th>{t.management.leave.days}</Th>
                     <Th>{t.management.leave.status}</Th>
                     <Th>{t.management.leave.decideNote}</Th>
-                    <Th align="right">{t.common.actions}</Th>
+                    <Th align="right" className="print-hidden">{t.common.actions}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -109,7 +117,7 @@ export default async function MyLeaveRequestsPage({
                         {request.decisionNote || "—"}
                         {request.decidedBy ? <span className="block text-[10.5px]">{request.decidedBy.fullName}</span> : null}
                       </Td>
-                      <Td align="right">
+                      <Td align="right" className="print-hidden">
                         <Link href={`/workflows/leave/${request.id}`} className={buttonClasses({ variant: "ghost", size: "sm" })}>
                           {t.common.open}
                         </Link>
@@ -119,7 +127,7 @@ export default async function MyLeaveRequestsPage({
                 </tbody>
               </Table>
             </div>
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {requests.map((request) => (
                 <li key={request.id}>
                   <Link href={`/workflows/leave/${request.id}`} className="block px-5 py-4 hover:bg-canvas/50">
@@ -139,14 +147,16 @@ export default async function MyLeaveRequestsPage({
             </ul>
           </>
         )}
-        <Pagination
-          page={page}
-          totalPages={Math.max(1, Math.ceil(total / pageSize))}
-          basePath="/workflows/leave"
-          params={{ status: statusParam, page: String(page) }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        {!print ? (
+          <Pagination
+            page={page}
+            totalPages={Math.max(1, Math.ceil(total / pageSize))}
+            basePath="/workflows/leave"
+            params={{ status: statusParam, page: String(page) }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        ) : null}
       </section>
     </div>
   );

@@ -62,7 +62,7 @@ const DEPARTMENT_META: Record<
 const DEPARTMENT_PERMISSIONS: Record<DepartmentKey, string[]> = {
   management: ["management.employees.view", "management.performance.view"],
   engineering: ["engineering.production.view", "engineering.elution.view"],
-  finance: ["finance.sales.view", "finance.payroll.view", "finance.clearance.view"],
+  finance: ["finance.sales.view", "finance.payroll.view", "finance.clearance.view", "finance.tax.view"],
   chemicals: ["chemical.inventory.view"],
   procurement: ["procurement.requisitions.view", "procurement.invoices.view"],
   gold: ["gold.purchases.view", "gold.inventory.view"],
@@ -94,6 +94,7 @@ const PERMISSION_DEPARTMENT_CHILDREN: Record<
     { key: "debtCollection", labelKey: "debtCollection" },
     { key: "transactions", labelKey: "transactions" },
     { key: "clearance", labelKey: "clearance" },
+    { key: "companyTax", labelKey: "companyTax" },
   ],
   chemicals: [
     { key: "chemicalStock", labelKey: "chemicalStock" },
@@ -238,6 +239,9 @@ function departmentEntry(
         { label: t.nav.debtCollection, href: "/finance/debts" },
         { label: t.nav.transactions, href: "/finance/transactions" },
         { label: t.nav.clearance, href: "/finance/clearance" },
+        ...(workflows?.permissions.includes("finance.tax.view") ? [
+          { label: t.nav.companyTax, href: "/finance/tax" },
+        ] : []),
         ...workflowChildren,
       ],
     };

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, FlaskConical, ShieldCheck } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/badge";
 import { FlashToast } from "@/components/ui/flash-toast";
 import { VerifyOutputForm } from "@/components/engineering/verify-output-form";
@@ -72,9 +72,13 @@ export default async function ElutionJobPage({
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.engineering.eyebrow}
         title={job.customerName}
+        printTitle={`${t.engineering.elution.title} · ${job.customerName}`}
+        printLabel={t.common.print}
+        printPeriod={`${elutionNumber(job.seq, job.jobDate)} · ${formatDay(job.jobDate, localeKey)}`}
+        printFilters={[`${t.engineering.elution.status}: ${t.engineering.elution.statuses[job.status]}`]}
         description={`${elutionNumber(job.seq, job.jobDate)} · ${job.machine.code} · ${formatDay(job.jobDate, localeKey)}`}
         backHref="/engineering/elution"
         backLabel={t.engineering.elution.backToList}
@@ -167,7 +171,7 @@ export default async function ElutionJobPage({
           </section>
         </div>
 
-        <aside className="space-y-5">
+        <aside className="print-hidden space-y-5">
           <section className="card">
             <div className="border-b border-line px-5 py-4">
               <div className="flex items-center gap-2">

@@ -22,7 +22,6 @@ import { formatDay, todayUtc } from "@/lib/hr/format";
 import {
   engineeringStatusKey,
   formatGrams,
-  machineNumber,
   monthStartUtc,
 } from "@/lib/engineering/format";
 import { recentDayBuckets, seriesStart, sumByDay } from "@/lib/charts";

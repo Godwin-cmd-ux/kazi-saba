@@ -13,12 +13,15 @@ import { recordAudit } from "@/lib/audit";
 import { hasPermission } from "@/lib/rbac";
 import { assertDepartmentAccess } from "@/lib/hr/access";
 import { ensureFinanceClearance, requireSourceClearance } from "@/lib/finance/clearance";
+import { roundMoney } from "@/lib/finance/format";
 import { withSerializable } from "@/lib/finance/ledger";
 import { fileFromFormData, storeHrFile } from "@/lib/hr/documents";
 import { parseDateInput } from "@/lib/hr/format";
 import type { HrActionState } from "@/lib/hr/form-state";
 
 const CATEGORIES = ["SUPPLIER", "CONTRACTOR", "SERVICE_PROVIDER", "CONSULTANT", "PARTNER", "OTHER"] as const;
+const CLAIMABLE_CATEGORIES = ["CONTRACTOR", "SERVICE_PROVIDER", "CONSULTANT"] as const;
+const COMMITTED_EXPENSE_STATUSES = ["SUBMITTED", "APPROVED", "PAID"] as const;
 
 function text(formData: FormData, key: string): string {
   const value = formData.get(key);
@@ -190,14 +193,30 @@ export async function updateExternalContractAction(
   const stored = await storeHrFile(file, t);
   if (!stored.ok) return failure(stored.error);
 
-  let outcome: "updated" | "unavailable";
+  let outcome: "updated" | "unavailable" | "belowClaims" | "referenceLocked";
   try {
     outcome = await withSerializable(async (tx) => {
     const current = await tx.externalContract.findUnique({ where: { id } });
     if (!current || current.status === "ARCHIVED") return "unavailable";
+    const commitments = await tx.expense.aggregate({
+      where: {
+        supportingRef: current.reference,
+        category: "PROFESSIONAL",
+        status: { in: [...COMMITTED_EXPENSE_STATUSES] },
+      },
+      _sum: { amount: true },
+    });
+    const committed = Number(commitments._sum.amount ?? 0);
+    if (committed > 0 && current.reference !== data.reference) return "referenceLocked";
+    if (data.valueTzs !== null && data.valueTzs < committed - 0.005) return "belowClaims";
+    const valueChanged = Number(current.valueTzs ?? 0) !== Number(data.valueTzs ?? 0);
+    const sourceChanged = valueChanged ||
+      current.reference !== data.reference ||
+      current.externalParty !== data.externalParty;
+    const status = sourceChanged && current.status === "ACTIVE" ? "DRAFT" as const : undefined;
     const result = await tx.externalContract.updateMany({
       where: { id, status: { not: "ARCHIVED" } },
-      data,
+      data: { ...data, status },
     });
     if (result.count === 0) return "unavailable";
     await tx.externalContractEvent.create({
@@ -205,9 +224,11 @@ export async function updateExternalContractAction(
         contractId: id,
         actorId: user.id,
         action: "UPDATED",
-        description: `Updated external contract ${data.reference}`,
+        description: sourceChanged && status === "DRAFT"
+          ? `Financial details changed; external contract ${data.reference} returned to draft`
+          : `Updated external contract ${data.reference}`,
         oldValue: jsonValue(current),
-        newValue: jsonValue(data),
+        newValue: jsonValue({ ...data, status }),
       },
     });
     if (stored.upload) {
@@ -215,15 +236,43 @@ export async function updateExternalContractAction(
         data: { title: data.title, ...stored.upload, externalContractId: id, uploadedById: user.id },
       });
     }
-    if (data.valueTzs && data.valueTzs > 0) {
-      await ensureFinanceClearance(tx, {
-        sourceType: "external_contract",
-        sourceId: id,
-        departmentCode: "MGMT",
-        description: `External contract ${data.reference} — ${data.externalParty}`,
-        amount: data.valueTzs,
-        requestedById: user.id,
-      });
+    if (sourceChanged || (data.valueTzs ?? 0) > 0) {
+      if ((data.valueTzs ?? 0) > 0) {
+        await ensureFinanceClearance(tx, {
+          sourceType: "external_contract",
+          sourceId: id,
+          departmentCode: "MGMT",
+          description: `External contract ${data.reference} — ${data.externalParty}`,
+          amount: data.valueTzs ?? 0,
+          requestedById: user.id,
+          forceRefresh: sourceChanged,
+        });
+      } else {
+        const clearance = await tx.financeClearance.findUnique({
+          where: { sourceType_sourceId: { sourceType: "external_contract", sourceId: id } },
+        });
+        if (clearance) {
+          await tx.financeClearance.update({
+            where: { id: clearance.id },
+            data: {
+              amount: 0,
+              requestedById: user.id,
+              status: "CLEARED",
+              decidedById: null,
+              decidedAt: null,
+              decisionNote: null,
+            },
+          });
+          await tx.financeClearanceEvent.create({
+            data: {
+              clearanceId: clearance.id,
+              actorId: user.id,
+              action: "AMOUNT_CHANGED",
+              note: "Contract value removed; no Finance clearance is required for a zero value.",
+            },
+          });
+        }
+      }
     }
     return "updated";
     });
@@ -234,6 +283,8 @@ export async function updateExternalContractAction(
     throw error;
   }
   if (outcome === "unavailable") return failure(t.management.externalContracts.archivedNotice);
+  if (outcome === "belowClaims") return failure(t.management.externalContracts.valueBelowClaims);
+  if (outcome === "referenceLocked") return failure(t.management.externalContracts.referenceLocked);
 
   await recordAudit({
     actorId: user.id,
@@ -247,6 +298,110 @@ export async function updateExternalContractAction(
   });
   touch(`/management/external-contracts/${id}`);
   redirect(`/management/external-contracts/${id}?saved=updated`);
+}
+
+export async function createExternalContractExpenseAction(
+  _previous: HrActionState,
+  formData: FormData,
+): Promise<HrActionState> {
+  const user = await requireUser();
+  assertDepartmentAccess(user, "management");
+  const { t } = await getDictionary();
+  if (!hasPermission(user, "management.external_contracts.edit")) return failure(t.management.errors.notAllowed);
+
+  const contractId = text(formData, "contractId");
+  const expenseDate = parseDateInput(formData.get("expenseDate"));
+  const parsed = z.object({
+    amount: z.number().positive(t.finance.validation.positive).max(1_000_000_000_000),
+    description: z.string().trim().min(3, t.management.validation.required).max(500),
+  }).safeParse({
+    amount: Number(text(formData, "amount")),
+    description: text(formData, "description"),
+  });
+  if (!parsed.success) return { status: "error", fieldErrors: parsed.error.flatten().fieldErrors };
+  if (!expenseDate) return { status: "error", fieldErrors: { expenseDate: [t.management.validation.dateInvalid] } };
+
+  let outcome: { expenseId: string } | "notFound" | "notActive" | "notClaimable" | "clearance" | "date" | "capacity";
+  try {
+    outcome = await withSerializable(async (tx) => {
+      const current = await tx.externalContract.findUnique({ where: { id: contractId } });
+      if (!current || current.status === "ARCHIVED") return "notFound";
+      if (current.status !== "ACTIVE") return "notActive";
+      if (!CLAIMABLE_CATEGORIES.some((category) => category === current.category)) return "notClaimable";
+      if (expenseDate < current.startDate || (current.endDate && expenseDate > current.endDate)) return "date";
+      const value = Number(current.valueTzs ?? 0);
+      if (value <= 0) return "notClaimable";
+      await tx.externalContract.update({ where: { id: current.id }, data: { updatedAt: new Date() } });
+      if (!(await requireSourceClearance(tx, "external_contract", current.id))) return "clearance";
+      const commitments = await tx.expense.aggregate({
+        where: {
+          supportingRef: current.reference,
+          category: "PROFESSIONAL",
+          status: { in: [...COMMITTED_EXPENSE_STATUSES] },
+        },
+        _sum: { amount: true },
+      });
+      const committed = Number(commitments._sum.amount ?? 0);
+      const amount = roundMoney(parsed.data.amount);
+      if (amount > value - committed + 0.005) return "capacity";
+      const department = await tx.department.findUnique({ where: { code: "MGMT" }, select: { id: true } });
+      const expense = await tx.expense.create({
+        data: {
+          expenseDate,
+          category: "PROFESSIONAL",
+          departmentId: department?.id,
+          payee: current.externalParty,
+          description: `Contract ${current.reference}: ${parsed.data.description}`,
+          amount: String(amount),
+          supportingRef: current.reference,
+          createdById: user.id,
+        },
+      });
+      await ensureFinanceClearance(tx, {
+        sourceType: "expense",
+        sourceId: expense.id,
+        departmentCode: "MGMT",
+        description: `${current.reference} payment claim for ${current.externalParty}`,
+        amount,
+        requestedById: user.id,
+      });
+      await tx.externalContractEvent.create({
+        data: {
+          contractId: current.id,
+          actorId: user.id,
+          action: "EXPENSE_SUBMITTED",
+          description: `Submitted payment claim ${expense.id} for ${amount.toLocaleString("en-TZ")} TZS`,
+          newValue: { expenseId: expense.id, amount: String(amount), status: "SUBMITTED" },
+        },
+      });
+      return { expenseId: expense.id };
+    });
+  } catch {
+    return failure(t.management.errors.generic);
+  }
+
+  const x = t.management.externalContracts;
+  if (outcome === "notFound") return failure(t.management.errors.notFound);
+  if (outcome === "notActive") return failure(x.claimNotActive);
+  if (outcome === "notClaimable") return failure(x.claimNotClaimable);
+  if (outcome === "clearance") return failure(x.clearancePending);
+  if (outcome === "date") return failure(x.claimDateOutside);
+  if (outcome === "capacity") return failure(x.claimExceedsValue);
+
+  await recordAudit({
+    actorId: user.id,
+    actorEmail: user.email,
+    action: "hr.external_contract.expense_submitted",
+    module: "management",
+    entityType: "ExternalContract",
+    entityId: contractId,
+    description: `Submitted contractor payment claim against external contract ${contractId}`,
+    newValue: { expenseId: outcome.expenseId, amount: String(parsed.data.amount) },
+    ipAddress: await auditContext(),
+  });
+  revalidatePath("/finance/expenses");
+  touch(`/management/external-contracts/${contractId}`);
+  redirect(`/management/external-contracts/${contractId}?saved=claim`);
 }
 
 export async function setExternalContractStatusAction(

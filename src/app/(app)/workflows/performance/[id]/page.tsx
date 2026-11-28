@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Download, FileText, Pencil } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/badge";
 import { FlashToast } from "@/components/ui/flash-toast";
 import { requireUser } from "@/lib/auth/session";
@@ -53,9 +53,16 @@ export default async function MyPerformanceReportPage({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={reportNumber(report.seq, report.reportDate)}
         title={`${t.management.performance.title} · ${formatDay(report.reportDate, localeKey)}`}
+        printTitle={t.management.performance.title}
+        printLabel={t.common.print}
+        printPeriod={`${reportNumber(report.seq, report.reportDate)} · ${formatDay(report.reportDate, localeKey)}`}
+        printFilters={[
+          `${t.management.performance.department}: ${locale === "sw" ? report.department.nameSw : report.department.name}`,
+          `${t.management.fields.status}: ${t.management.performance.statuses[report.status]}`,
+        ]}
         description={locale === "sw" ? report.department.nameSw : report.department.name}
         backHref="/workflows/performance"
         backLabel={t.management.performance.back}
@@ -134,11 +141,11 @@ export default async function MyPerformanceReportPage({
                     <div className="flex min-w-0 items-start gap-2">
                       <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden />
                       <div className="min-w-0">
-                        <p className="truncate text-[12.5px] font-medium text-ink">{document.title ?? document.fileName}</p>
+                        <p className="truncate print:overflow-visible print:whitespace-normal print:break-words print:text-clip text-[12.5px] font-medium text-ink">{document.title ?? document.fileName}</p>
                         <p className="text-[10.5px] text-muted">{documentNumber(document.seq)} · {formatDay(document.createdAt, localeKey)}</p>
                       </div>
                     </div>
-                    <a href={`/api/hr/documents/${document.id}`} className="inline-flex shrink-0 items-center gap-1 text-[11.5px] font-semibold text-orange-700 hover:underline">
+                    <a href={`/api/hr/documents/${document.id}`} className="print-hidden inline-flex shrink-0 items-center gap-1 text-[11.5px] font-semibold text-orange-700 hover:underline">
                       <Download className="h-3.5 w-3.5" aria-hidden />
                       {t.common.download}
                     </a>

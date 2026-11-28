@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { ArrowRightLeft } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Select } from "@/components/ui/field";
 import { StatusBadge } from "@/components/ui/badge";
@@ -27,7 +27,7 @@ const STATUSES = ["IN_TRANSIT", "RECEIVED"] as const;
 export default async function TransfersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; page?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([
     getDictionary(),
@@ -35,6 +35,7 @@ export default async function TransfersPage({
     searchParams,
   ]);
   assertPageAccess(user, ["gold.transfers.view"]);
+  const printing = params.print === "1";
 
   const statusParam = STATUSES.includes(params.status as (typeof STATUSES)[number])
     ? (params.status as (typeof STATUSES)[number])
@@ -53,8 +54,8 @@ export default async function TransfersPage({
         createdBy: { select: { fullName: true } },
       },
       orderBy: [{ transferDate: "desc" }, { createdAt: "desc" }],
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      skip: printing ? 0 : (page - 1) * PAGE_SIZE,
+      take: printing ? undefined : PAGE_SIZE,
     }),
     prisma.goldTransfer.count({ where }),
   ]);
@@ -62,7 +63,10 @@ export default async function TransfersPage({
 
   return (
     <div className="mx-auto max-w-[1150px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
+        printTitle={tr.title}
+        printLabel={t.common.print}
+        printFilters={statusParam ? [`${tr.filterStatus}: ${tr.statuses[statusParam]}`] : []}
         eyebrow={t.gold.eyebrow}
         title={tr.title}
         description={tr.body}
@@ -77,7 +81,7 @@ export default async function TransfersPage({
         }
       />
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+      <form method="get" className="card print-hidden flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
         <Select name="status" defaultValue={statusParam ?? ""} className="sm:w-56" aria-label={tr.filterStatus}>
           <option value="">{tr.allStatuses}</option>
           {STATUSES.map((status) => (
@@ -104,7 +108,7 @@ export default async function TransfersPage({
           <EmptyState icon={ArrowRightLeft} title={tr.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table minWidth="min-w-[980px]">
                 <thead>
                   <tr>
@@ -149,7 +153,7 @@ export default async function TransfersPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line print-hidden md:hidden">
               {rows.map((row) => (
                 <li key={row.id} className="px-5 py-4">
                   <div className="flex items-start justify-between gap-3">
@@ -175,14 +179,16 @@ export default async function TransfersPage({
           </>
         )}
 
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          basePath="/gold/transfers"
-          params={{ status: statusParam ?? "", page: String(page) }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        {!printing ? (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            basePath="/gold/transfers"
+            params={{ status: statusParam ?? "", page: String(page) }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        ) : null}
       </section>
     </div>
   );

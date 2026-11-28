@@ -12,6 +12,7 @@ export type ClearanceRequest = {
   description: string;
   amount: number;
   requestedById: string;
+  forceRefresh?: boolean;
 };
 
 /**
@@ -20,26 +21,28 @@ export type ClearanceRequest = {
  * recorded in the clearance history so stale approval never covers a new amount.
  */
 export async function ensureFinanceClearance(db: Db, data: ClearanceRequest) {
+  const { forceRefresh, ...request } = data;
   const existing = await db.financeClearance.findUnique({
-    where: { sourceType_sourceId: { sourceType: data.sourceType, sourceId: data.sourceId } },
+    where: { sourceType_sourceId: { sourceType: request.sourceType, sourceId: request.sourceId } },
   });
 
   if (!existing) {
-    const created = await db.financeClearance.create({ data });
+    const created = await db.financeClearance.create({ data: request });
     await db.financeClearanceEvent.create({
-      data: { clearanceId: created.id, actorId: data.requestedById, action: "REQUESTED" },
+      data: { clearanceId: created.id, actorId: request.requestedById, action: "REQUESTED" },
     });
     return created;
   }
 
-  const amountChanged = Number(existing.amount) !== Number(data.amount);
-  if (amountChanged || existing.status === "REJECTED") {
+  const amountChanged = Number(existing.amount) !== Number(request.amount);
+  if (amountChanged || existing.status === "REJECTED" || forceRefresh) {
     const updated = await db.financeClearance.update({
       where: { id: existing.id },
       data: {
-        departmentCode: data.departmentCode,
-        description: data.description,
-        amount: data.amount,
+        departmentCode: request.departmentCode,
+        description: request.description,
+        amount: request.amount,
+        requestedById: request.requestedById,
         status: "PENDING",
         decidedById: null,
         decidedAt: null,
@@ -49,9 +52,9 @@ export async function ensureFinanceClearance(db: Db, data: ClearanceRequest) {
     await db.financeClearanceEvent.create({
       data: {
         clearanceId: updated.id,
-        actorId: data.requestedById,
-        action: amountChanged ? "AMOUNT_CHANGED" : "RESUBMITTED",
-        note: amountChanged ? `Amount changed to ${data.amount}` : undefined,
+        actorId: request.requestedById,
+        action: amountChanged ? "AMOUNT_CHANGED" : forceRefresh ? "SOURCE_CHANGED" : "RESUBMITTED",
+        note: amountChanged ? `Amount changed to ${request.amount}` : undefined,
       },
     });
     return updated;

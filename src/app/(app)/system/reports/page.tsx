@@ -11,7 +11,7 @@ import {
   Users2,
   type LucideIcon,
 } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { StatCard } from "@/components/ui/stat-card";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
@@ -109,7 +109,16 @@ export default async function ReportsPage() {
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
-      <PageHeader eyebrow={t.system.eyebrow} title={r.title} description={r.body} backHref="/dashboard" backLabel={t.system.back} />
+      <ReportPageHeader
+        eyebrow={t.system.eyebrow}
+        title={r.title}
+        printTitle={r.title}
+        printLabel={t.common.print}
+        printPeriod={new Intl.DateTimeFormat(localeKey, { month: "long", year: "numeric", timeZone: "Africa/Dar_es_Salaam" }).format(now)}
+        description={r.body}
+        backHref="/dashboard"
+        backLabel={t.system.back}
+      />
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {employees !== null ? <StatCard icon={Users2} label={r.kpis.activeEmployees} value={employees} /> : null}
@@ -141,7 +150,7 @@ export default async function ReportsPage() {
         ) : null}
       </section>
 
-      <section className="space-y-3">
+      <section className="print-hidden space-y-3">
         <div>
           <h2 className="text-[15px] font-semibold text-navy">{r.cardsTitle}</h2>
           <p className="mt-1 text-[12.5px] text-muted">{r.cardsBody}</p>

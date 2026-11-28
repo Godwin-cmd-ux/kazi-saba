@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/ui/badge";
 import { FormAlert } from "@/components/ui/alert";
 import { FlashToast } from "@/components/ui/flash-toast";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 import { ReceiptPostForm } from "@/components/procurement/receipt-post-form";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
@@ -73,15 +74,23 @@ export default async function GoodsReceiptDetailPage({
 
   return (
     <div className="mx-auto max-w-[1050px] space-y-5">
-      <PageHeader
-        eyebrow={t.procurement.eyebrow}
-        title={receipt.po.supplier.name}
-        description={`${goodsReceiptNumber(receipt.seq, receipt.receivedAt)} · ${formatDay(receipt.receivedAt, localeKey)}`}
-        backHref="/procurement/receipts"
-        backLabel={r.backToList}
+      <ReportPrintHeader
+        title={r.title}
+        period={formatDay(receipt.receivedAt, localeKey)}
+        filters={[goodsReceiptNumber(receipt.seq, receipt.receivedAt), receipt.po.supplier.name, r.statuses[receipt.status]]}
       />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.procurement.eyebrow}
+          title={receipt.po.supplier.name}
+          description={`${goodsReceiptNumber(receipt.seq, receipt.receivedAt)} · ${formatDay(receipt.receivedAt, localeKey)}`}
+          backHref="/procurement/receipts"
+          backLabel={r.backToList}
+          actions={<PrintReportButton label={t.common.print} />}
+        />
+      </div>
 
-      {savedMessage ? <FlashToast>{savedMessage}</FlashToast> : null}
+      {savedMessage ? <div className="print-hidden"><FlashToast>{savedMessage}</FlashToast></div> : null}
 
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
@@ -150,7 +159,7 @@ export default async function GoodsReceiptDetailPage({
         </div>
 
         <aside className="space-y-5">
-          <section className="card">
+          <section className={isPending ? "card print-hidden" : "card"}>
             <div className="border-b border-line px-5 py-4">
               <div className="flex items-center gap-2">
                 <ClipboardCheck className="h-4 w-4 text-orange-600" aria-hidden />

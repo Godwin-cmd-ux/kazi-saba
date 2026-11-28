@@ -2,19 +2,21 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { ClipboardCheck, PackageCheck, Scale } from "lucide-react";
+import { PackageCheck, Scale } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/badge";
 import { FormAlert } from "@/components/ui/alert";
 import { FlashToast } from "@/components/ui/flash-toast";
-import { PurchaseDecision } from "@/components/gold/purchase-decision";
 import { PurchaseCustodyForm } from "@/components/gold/purchase-custody-form";
+import { ClearanceStatusCard } from "@/components/finance/clearance-status";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess, canDo } from "@/lib/hr/access";
 import { formatDay, formatDayTime, formatTzs } from "@/lib/hr/format";
 import { formatGrams, formatPurity, goldStatusKey, kycNumber, lotNumber, purchaseNumber } from "@/lib/gold/format";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
+import { sourceClearance } from "@/lib/finance/clearance";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -71,10 +73,11 @@ export default async function PurchaseDetailPage({
             ? p.savedReceived
             : null;
 
-  const isPending = purchase.status === "SUBMITTED";
-  const isCreator = purchase.createdById === user.id;
-  const canDecide = isPending && !isCreator && canDo(user, "gold.purchases.approve");
-  const canReceive = purchase.status === "APPROVED" && canDo(user, "gold.purchases.receive");
+  const clearance = await sourceClearance(prisma, "gold_purchase", purchase.id);
+  const canReceive =
+    purchase.status === "APPROVED" &&
+    clearance?.status === "CLEARED" &&
+    canDo(user, "gold.purchases.receive");
   const locations = canReceive
     ? await prisma.location.findMany({
         where: { department: { code: "GOLD" } },
@@ -85,13 +88,20 @@ export default async function PurchaseDetailPage({
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
-      <PageHeader
-        eyebrow={t.gold.eyebrow}
+      <ReportPrintHeader
         title={purchaseNumber(purchase.seq, purchase.purchaseDate)}
-        description={purchase.kyc.legalName}
-        backHref="/gold/purchases"
-        backLabel={p.backToList}
+        filters={[purchase.kyc.legalName, p.statuses[purchase.status]]}
       />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.gold.eyebrow}
+          title={purchaseNumber(purchase.seq, purchase.purchaseDate)}
+          description={purchase.kyc.legalName}
+          backHref="/gold/purchases"
+          backLabel={p.backToList}
+          actions={<PrintReportButton label={t.common.print} />}
+        />
+      </div>
 
       {savedMessage ? <FlashToast>{savedMessage}</FlashToast> : null}
 
@@ -172,7 +182,7 @@ export default async function PurchaseDetailPage({
                 <Detail label={p.custodyNote} value={purchase.custodyNote} />
               </dl>
             ) : purchase.status === "APPROVED" ? (
-              <div className="p-5 sm:p-6">
+              <div className="p-5 sm:p-6 print-hidden">
                 {canReceive ? (
                   <PurchaseCustodyForm
                     t={t}
@@ -193,39 +203,18 @@ export default async function PurchaseDetailPage({
         </div>
 
         <aside className="space-y-5">
-          <section className="card">
-            <div className="border-b border-line px-5 py-4">
-              <div className="flex items-center gap-2">
-                <ClipboardCheck className="h-4 w-4 text-orange-600" aria-hidden />
-                <h2 className="section-title">{p.approveTitle}</h2>
-              </div>
-              <p className="mt-1 text-[12px] leading-5 text-muted">{p.approveBody}</p>
-            </div>
-            <div className="space-y-3 p-5">
-              {isPending ? (
-                isCreator ? (
-                  <FormAlert tone="error">{p.selfApprove}</FormAlert>
-                ) : canDecide ? (
-                  <PurchaseDecision t={t} purchaseId={purchase.id} />
-                ) : (
-                  <p className="text-[12.5px] text-muted">{t.gold.validation.notAllowed}</p>
-                )
-              ) : (
-                <dl className="grid gap-4">
-                  <Detail
-                    label={p.status}
-                    value={<StatusBadge status={goldStatusKey(purchase.status)} label={p.statuses[purchase.status]} />}
-                  />
-                  <Detail label={p.approvedBy} value={purchase.approvedBy?.fullName} />
-                  <Detail
-                    label={p.approvedOn}
-                    value={purchase.approvedAt ? formatDayTime(purchase.approvedAt, localeKey) : null}
-                  />
-                  <Detail label={p.rejectionNote} value={purchase.rejectionNote} />
-                </dl>
-              )}
-            </div>
-          </section>
+          {clearance ? (
+            <ClearanceStatusCard
+              clearance={clearance}
+              t={t}
+              locale={locale}
+              canOpen={canDo(user, "finance.clearance.view")}
+            />
+          ) : (
+            <section className="card p-5">
+              <FormAlert tone="error">{t.gold.validation.notAllowed}</FormAlert>
+            </section>
+          )}
 
           <section className="card card-pad">
             <dl className="space-y-3">

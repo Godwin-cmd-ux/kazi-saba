@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ClipboardList } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Select } from "@/components/ui/field";
 import { Badge } from "@/components/ui/badge";
@@ -28,7 +28,7 @@ function monthKey(date: Date): string {
 export default async function RegisterPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; type?: string }>;
+  searchParams: Promise<{ month?: string; type?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([
     getDictionary(),
@@ -36,6 +36,7 @@ export default async function RegisterPage({
     searchParams,
   ]);
   assertPageAccess(user, ["gold.register.view"]);
+  const printing = params.print === "1";
 
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const r = t.gold.register;
@@ -77,7 +78,7 @@ export default async function RegisterPage({
       transfer: { select: { seq: true, transferDate: true } },
     },
     orderBy: [{ movedAt: "desc" }, { createdAt: "desc" }],
-    take: 300,
+    take: printing ? undefined : 300,
   });
 
   let fineIn = 0;
@@ -91,7 +92,11 @@ export default async function RegisterPage({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
+        printTitle={r.title}
+        printLabel={t.common.print}
+        printPeriod={month || undefined}
+        printFilters={typeParam ? [`${r.type}: ${r.types[typeParam]}`] : []}
         eyebrow={t.gold.eyebrow}
         title={r.title}
         description={r.body}
@@ -99,7 +104,7 @@ export default async function RegisterPage({
         backLabel={t.gold.back}
       />
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+      <form method="get" className="card print-hidden flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
         <Select name="month" defaultValue={month} className="sm:w-44" aria-label={r.month}>
           <option value="">{r.allMonths}</option>
           {months.map((key) => (

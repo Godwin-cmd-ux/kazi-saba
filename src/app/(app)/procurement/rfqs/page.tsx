@@ -8,6 +8,7 @@ import { Select } from "@/components/ui/field";
 import { StatusBadge } from "@/components/ui/badge";
 import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
@@ -27,7 +28,7 @@ const STATUSES = ["OPEN", "AWARDED", "CANCELLED"] as const;
 export default async function RfqsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; page?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([
     getDictionary(),
@@ -40,6 +41,7 @@ export default async function RfqsPage({
     ? (params.status as (typeof STATUSES)[number])
     : undefined;
   const page = Math.max(1, Number(params.page) || 1);
+  const print = params.print === "1";
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const where: Prisma.RfqWhereInput = statusParam ? { status: statusParam } : {};
   const r = t.procurement.rfqs;
@@ -52,24 +54,29 @@ export default async function RfqsPage({
         _count: { select: { quotations: true } },
       },
       orderBy: [{ issuedAt: "desc" }, { createdAt: "desc" }],
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      skip: print ? 0 : (page - 1) * PAGE_SIZE,
+      take: print ? undefined : PAGE_SIZE,
     }),
     prisma.rfq.count({ where }),
   ]);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const filterLabels = statusParam ? [`${r.filterStatus}: ${r.statuses[statusParam]}`] : [];
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
-      <PageHeader
-        eyebrow={t.procurement.eyebrow}
-        title={r.title}
-        description={r.body}
-        backHref="/procurement"
-        backLabel={t.procurement.back}
-      />
+      <ReportPrintHeader title={r.title} filters={filterLabels} />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.procurement.eyebrow}
+          title={r.title}
+          description={r.body}
+          backHref="/procurement"
+          backLabel={t.procurement.back}
+          actions={<PrintReportButton label={t.common.print} />}
+        />
+      </div>
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+      <form method="get" className="card print-hidden flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
         <Select name="status" defaultValue={statusParam ?? ""} className="sm:w-56" aria-label={r.filterStatus}>
           <option value="">{r.allStatuses}</option>
           {STATUSES.map((status) => (
@@ -96,7 +103,7 @@ export default async function RfqsPage({
           <EmptyState icon={FileText} title={r.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table minWidth="min-w-[880px]">
                 <thead>
                   <tr>
@@ -140,7 +147,7 @@ export default async function RfqsPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {rfqs.map((rfq) => (
                 <li key={rfq.id} className="px-5 py-4">
                   <div className="flex items-start justify-between gap-3">
@@ -163,14 +170,16 @@ export default async function RfqsPage({
           </>
         )}
 
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          basePath="/procurement/rfqs"
-          params={{ status: statusParam ?? "", page: String(page) }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        {!print ? (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            basePath="/procurement/rfqs"
+            params={{ status: statusParam ?? "", page: String(page) }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        ) : null}
       </section>
     </div>
   );

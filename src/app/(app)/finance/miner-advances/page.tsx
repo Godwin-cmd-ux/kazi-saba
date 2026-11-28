@@ -6,6 +6,7 @@ import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { buttonClasses } from "@/components/ui/button";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
@@ -36,21 +37,27 @@ export default async function MinerAdvancesPage() {
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
-        eyebrow={t.finance.eyebrow}
-        title={t.finance.minerAdvances.title}
-        description={t.finance.minerAdvances.body}
-        backHref="/finance"
-        backLabel={t.finance.back}
-        actions={
-          canDo(user, "finance.miner_advances.create") ? (
-            <Link href="/finance/miner-advances/new" className={buttonClasses()}>
-              <Plus className="h-4 w-4" aria-hidden />
-              {t.finance.minerAdvances.new}
-            </Link>
-          ) : null
-        }
-      />
+      <ReportPrintHeader title={t.finance.minerAdvances.title} />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.finance.eyebrow}
+          title={t.finance.minerAdvances.title}
+          description={t.finance.minerAdvances.body}
+          backHref="/finance"
+          backLabel={t.finance.back}
+          actions={
+            <>
+              <PrintReportButton label={t.common.print} />
+              {canDo(user, "finance.miner_advances.create") ? (
+                <Link href="/finance/miner-advances/new" className={buttonClasses()}>
+                  <Plus className="h-4 w-4" aria-hidden />
+                  {t.finance.minerAdvances.new}
+                </Link>
+              ) : null}
+            </>
+          }
+        />
+      </div>
 
       <section className="card">
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
@@ -68,7 +75,7 @@ export default async function MinerAdvancesPage() {
         {accounts.length === 0 ? (
           <EmptyState icon={Users} title={t.finance.minerAdvances.noAccounts} />
         ) : (
-          <div className="hidden md:block">
+          <div className="hidden md:block print:block">
             <Table minWidth="min-w-[820px]">
               <thead>
                 <tr>
@@ -113,7 +120,7 @@ export default async function MinerAdvancesPage() {
           </div>
         )}
         {accounts.length > 0 ? (
-          <ul className="divide-y divide-line md:hidden">
+          <ul className="divide-y divide-line md:hidden print:hidden">
             {accounts.map((account) => (
               <li key={account.id} className="px-5 py-4">
                 <div className="flex items-start justify-between gap-3">

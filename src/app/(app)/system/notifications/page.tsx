@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Bell, CheckCheck } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { buttonClasses } from "@/components/ui/button";
@@ -30,9 +30,12 @@ export default async function NotificationsPage() {
 
   return (
     <div className="mx-auto max-w-[900px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.system.eyebrow}
         title={n.title}
+        printTitle={n.title}
+        printLabel={t.common.print}
+        printPeriod={locale === "sw" ? "Kipindi: Zote" : "Period: All periods"}
         description={n.body}
         backHref="/dashboard"
         backLabel={t.system.back}
@@ -88,7 +91,7 @@ export default async function NotificationsPage() {
                   </p>
                 </div>
                 {!item.readAt ? (
-                  <form action={markNotificationReadAction} className="shrink-0">
+                  <form action={markNotificationReadAction} className="shrink-0 print:hidden">
                     <input type="hidden" name="id" value={item.id} />
                     <button
                       type="submit"

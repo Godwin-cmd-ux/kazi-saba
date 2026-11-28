@@ -6,12 +6,15 @@ import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/badge";
 import { FlashToast } from "@/components/ui/flash-toast";
 import { ExpenseWorkflow } from "@/components/finance/expense-forms";
+import { ClearanceStatusCard } from "@/components/finance/clearance-status";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess, canDo } from "@/lib/hr/access";
 import { formatDay, formatTzs } from "@/lib/hr/format";
 import { expenseNumber, financeStatusKey } from "@/lib/finance/format";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
+import { sourceClearance } from "@/lib/finance/clearance";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -52,6 +55,7 @@ export default async function ExpenseDetailPage({
     },
   });
   if (!expense) notFound();
+  const clearance = await sourceClearance(prisma, "expense", expense.id);
 
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const savedMessages: Record<string, string | undefined> = {
@@ -61,20 +65,28 @@ export default async function ExpenseDetailPage({
     expensePaid: t.finance.saved.expensePaid,
   };
   const savedMessage = query.saved ? savedMessages[query.saved] : undefined;
-  const isOwnExpense = expense.createdById === user.id;
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
-      <PageHeader
-        eyebrow={t.finance.eyebrow}
+      <ReportPrintHeader
         title={`${t.finance.expenses.detailTitle} ${expenseNumber(expense.seq, expense.expenseDate)}`}
-        description={expense.payee}
-        backHref="/finance/expenses"
-        backLabel={t.finance.expenses.title}
-        actions={
-          <StatusBadge status={financeStatusKey(expense.status)} label={t.finance.statuses[expense.status]} />
-        }
+        filters={[expense.payee, t.finance.statuses[expense.status]]}
       />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.finance.eyebrow}
+          title={`${t.finance.expenses.detailTitle} ${expenseNumber(expense.seq, expense.expenseDate)}`}
+          description={expense.payee}
+          backHref="/finance/expenses"
+          backLabel={t.finance.expenses.title}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge status={financeStatusKey(expense.status)} label={t.finance.statuses[expense.status]} />
+              <PrintReportButton label={t.common.print} />
+            </div>
+          }
+        />
+      </div>
 
       {savedMessage ? <FlashToast>{savedMessage}</FlashToast> : null}
 
@@ -155,7 +167,7 @@ export default async function ExpenseDetailPage({
         </div>
 
         <aside className="space-y-5">
-          <section className="card">
+          <section className="card print-hidden">
             <div className="flex items-center gap-2 border-b border-line px-5 py-4">
               {expense.status === "PAID" ? (
                 <FileCheck2 className="h-4 w-4 text-success" aria-hidden />
@@ -168,36 +180,15 @@ export default async function ExpenseDetailPage({
             </div>
             <div className="p-5">
               {expense.status === "SUBMITTED" ? (
-                canDo(user, "finance.expenses.approve") ? (
-                  <>
-                    {isOwnExpense ? (
-                      <p className="mb-3 text-[12px] leading-5 text-muted">{t.finance.expenses.selfApprove}</p>
-                    ) : null}
-                    <ExpenseWorkflow
-                      t={t}
-                      expenseId={expense.id}
-                      status={expense.status}
-                      canApprove
-                      canPay={false}
-                    />
-                  </>
-                ) : (
-                  <p className="text-[12.5px] text-muted">{t.finance.expenses.awaitingApproval}</p>
-                )
+                <p className="text-[12.5px] text-muted">{t.finance.clearance.pending}</p>
               ) : expense.status === "APPROVED" ? (
-                canDo(user, "finance.expenses.create") ? (
+                clearance?.status === "CLEARED" && canDo(user, "finance.expenses.create") ? (
                   <>
                     <p className="mb-3 text-[12px] leading-5 text-muted">{t.finance.expenses.awaitingPayment}</p>
-                    <ExpenseWorkflow
-                      t={t}
-                      expenseId={expense.id}
-                      status={expense.status}
-                      canApprove={false}
-                      canPay
-                    />
+                    <ExpenseWorkflow t={t} expenseId={expense.id} canPay />
                   </>
                 ) : (
-                  <p className="text-[12.5px] text-muted">{t.finance.expenses.awaitingPayment}</p>
+                  <p className="text-[12.5px] text-muted">{t.finance.clearance.pending}</p>
                 )
               ) : expense.status === "PAID" ? (
                 <p className="text-[12.5px] leading-5 text-muted">{t.finance.expenses.paidNote}</p>
@@ -207,9 +198,16 @@ export default async function ExpenseDetailPage({
             </div>
           </section>
 
+          <ClearanceStatusCard
+            clearance={clearance}
+            t={t}
+            locale={locale}
+            canOpen={canDo(user, "finance.clearance.view")}
+          />
+
           <Link
             href="/finance/expenses"
-            className="card flex items-center justify-between px-5 py-3.5 text-[12.5px] font-semibold text-navy transition-colors hover:border-navy-200"
+            className="card flex items-center justify-between px-5 py-3.5 text-[12.5px] font-semibold text-navy transition-colors hover:border-navy-200 print-hidden"
           >
             {t.finance.expenses.title}
           </Link>

@@ -9,13 +9,15 @@ import { StatusBadge } from "@/components/ui/badge";
 import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { buttonClasses } from "@/components/ui/button";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess, canDo } from "@/lib/hr/access";
 import { employeeNumber, formatDay, formatTzs } from "@/lib/hr/format";
 import { salaryAdvanceBalances } from "@/lib/finance/ledger";
-import { financeStatusKey, salaryAdvanceNumber, toAmount } from "@/lib/finance/format";
+import { actualSalaryAdvanceOutstanding } from "@/lib/finance/visibility";
+import { financeStatusKey, salaryAdvanceNumber } from "@/lib/finance/format";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -28,7 +30,7 @@ const STATUSES = ["PENDING", "APPROVED", "PAID", "CLOSED", "REJECTED"] as const;
 export default async function SalaryAdvancesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; page?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([
     getDictionary(),
@@ -40,7 +42,8 @@ export default async function SalaryAdvancesPage({
   const statusParam = STATUSES.includes(params.status as (typeof STATUSES)[number])
     ? (params.status as (typeof STATUSES)[number])
     : undefined;
-  const page = Math.max(1, Number(params.page) || 1);
+  const printing = params.print === "1";
+  const page = printing ? 1 : Math.max(1, Number(params.page) || 1);
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const where: Prisma.SalaryAdvanceWhereInput = statusParam ? { status: statusParam } : {};
 
@@ -52,7 +55,7 @@ export default async function SalaryAdvancesPage({
       },
       orderBy: [{ requestDate: "desc" }, { seq: "desc" }],
       skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      take: printing ? undefined : PAGE_SIZE,
     }),
     prisma.salaryAdvance.count({ where }),
   ]);
@@ -64,23 +67,32 @@ export default async function SalaryAdvancesPage({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
-        eyebrow={t.finance.eyebrow}
+      <ReportPrintHeader
         title={t.finance.salaryAdvances.title}
-        description={t.finance.salaryAdvances.body}
-        backHref="/finance"
-        backLabel={t.finance.back}
-        actions={
-          canDo(user, "finance.salary_advances.create") ? (
-            <Link href="/finance/salary-advances/new" className={buttonClasses()}>
-              <Plus className="h-4 w-4" aria-hidden />
-              {t.finance.salaryAdvances.new}
-            </Link>
-          ) : null
-        }
+        filters={statusParam ? [t.finance.statuses[statusParam]] : []}
       />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.finance.eyebrow}
+          title={t.finance.salaryAdvances.title}
+          description={t.finance.salaryAdvances.body}
+          backHref="/finance"
+          backLabel={t.finance.back}
+          actions={
+            <>
+              <PrintReportButton label={t.common.print} />
+              {canDo(user, "finance.salary_advances.create") ? (
+                <Link href="/finance/salary-advances/new" className={buttonClasses()}>
+                  <Plus className="h-4 w-4" aria-hidden />
+                  {t.finance.salaryAdvances.new}
+                </Link>
+              ) : null}
+            </>
+          }
+        />
+      </div>
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5 print-hidden">
         <Select
           name="status"
           defaultValue={statusParam ?? ""}
@@ -112,7 +124,7 @@ export default async function SalaryAdvancesPage({
           <EmptyState icon={Banknote} title={t.finance.salaryAdvances.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table minWidth="min-w-[960px]">
                 <thead>
                   <tr>
@@ -127,10 +139,10 @@ export default async function SalaryAdvancesPage({
                 </thead>
                 <tbody>
                   {advances.map((advance) => {
-                    const balance =
-                      advance.status === "PAID" || advance.status === "CLOSED"
-                        ? Math.max(0, balances.get(advance.id) ?? 0)
-                        : toAmount(advance.amount);
+                    const balance = actualSalaryAdvanceOutstanding(
+                      advance.status,
+                      balances.get(advance.id),
+                    );
                     return (
                       <Tr key={advance.id}>
                         <Td className="whitespace-nowrap font-mono text-[11px] text-muted">
@@ -169,8 +181,13 @@ export default async function SalaryAdvancesPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
-              {advances.map((advance) => (
+            <ul className="divide-y divide-line md:hidden print:hidden">
+              {advances.map((advance) => {
+                const balance = actualSalaryAdvanceOutstanding(
+                  advance.status,
+                  balances.get(advance.id),
+                );
+                return (
                 <li key={advance.id} className="px-5 py-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -190,21 +207,33 @@ export default async function SalaryAdvancesPage({
                       label={t.finance.statuses[advance.status]}
                     />
                   </div>
-                  <p className="mt-2 text-right text-[12.5px] font-semibold tabular-nums text-navy">
-                    {formatTzs(advance.amount)}
-                  </p>
+                  <div className="mt-2 space-y-1 text-right">
+                    <p className="text-[12.5px] font-semibold tabular-nums text-navy">
+                      {formatTzs(advance.amount)}
+                    </p>
+                    <p
+                      className={`text-[11.5px] font-semibold tabular-nums ${
+                        balance > 0.005 ? "text-danger" : "text-muted"
+                      }`}
+                    >
+                      {t.finance.salaryAdvances.outstanding}: {formatTzs(balance)}
+                    </p>
+                  </div>
                 </li>
-              ))}
+                );
+              })}
             </ul>
 
-            <Pagination
-              page={page}
-              totalPages={totalPages}
-              basePath="/finance/salary-advances"
-              params={{ status: statusParam }}
-              previousLabel={t.common.previous}
-              nextLabel={t.common.next}
-            />
+            <div className="print-hidden">
+              <Pagination
+                page={page}
+                totalPages={totalPages}
+                basePath="/finance/salary-advances"
+                params={{ status: statusParam }}
+                previousLabel={t.common.previous}
+                nextLabel={t.common.next}
+              />
+            </div>
           </>
         )}
       </section>

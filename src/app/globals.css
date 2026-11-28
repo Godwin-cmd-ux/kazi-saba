@@ -235,7 +235,11 @@
   .card {
     box-shadow: none !important;
     border-color: #cbd5e1 !important;
-    break-inside: avoid;
+    break-inside: auto;
+  }
+
+  .overflow-x-auto {
+    overflow: visible !important;
   }
 
   table {
@@ -250,6 +254,18 @@
 
   tr {
     break-inside: avoid;
+  }
+
+  th,
+  td {
+    padding: 6px 8px !important;
+    vertical-align: top !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+
+  .print-only {
+    break-after: avoid;
   }
 
   a {

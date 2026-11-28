@@ -8,6 +8,7 @@ import { Input, Select } from "@/components/ui/field";
 import { StatusBadge } from "@/components/ui/badge";
 import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 import { FlashToast } from "@/components/ui/flash-toast";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
@@ -26,7 +27,7 @@ const PAGE_SIZE = 12;
 export default async function SuppliersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; status?: string; page?: string; created?: string }>;
+  searchParams: Promise<{ q?: string; status?: string; page?: string; created?: string; print?: string }>;
 }) {
   const [{ t }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
   assertPageAccess(user, ["procurement.suppliers.view"]);
@@ -34,6 +35,7 @@ export default async function SuppliersPage({
   const query = (params.q ?? "").trim();
   const statusParam = params.status === "ACTIVE" || params.status === "INACTIVE" ? params.status : undefined;
   const page = Math.max(1, Number(params.page) || 1);
+  const print = params.print === "1";
 
   const where: Prisma.SupplierWhereInput = {
     ...(statusParam ? { isActive: statusParam === "ACTIVE" } : {}),
@@ -54,35 +56,45 @@ export default async function SuppliersPage({
       where,
       include: { _count: { select: { quotations: true, purchaseOrders: true, supplierInvoices: true } } },
       orderBy: { name: "asc" },
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      skip: print ? 0 : (page - 1) * PAGE_SIZE,
+      take: print ? undefined : PAGE_SIZE,
     }),
     prisma.supplier.count({ where }),
   ]);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const s = t.procurement.suppliers;
+  const filterLabels = [
+    query ? `${s.searchPlaceholder}: ${query}` : "",
+    statusParam ? `${s.filterStatus}: ${s.statuses[statusParam]}` : "",
+  ].filter(Boolean);
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
-        eyebrow={t.procurement.eyebrow}
-        title={s.title}
-        description={s.body}
-        backHref="/procurement"
-        backLabel={t.procurement.back}
-        actions={
-          canDo(user, "procurement.suppliers.manage") ? (
-            <Link href="/procurement/suppliers/new" className={buttonClasses()}>
-              <Plus className="h-4 w-4" aria-hidden />
-              {s.new}
-            </Link>
-          ) : null
-        }
-      />
+      <ReportPrintHeader title={s.title} filters={filterLabels} />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.procurement.eyebrow}
+          title={s.title}
+          description={s.body}
+          backHref="/procurement"
+          backLabel={t.procurement.back}
+          actions={
+            <>
+              <PrintReportButton label={t.common.print} />
+              {canDo(user, "procurement.suppliers.manage") ? (
+                <Link href="/procurement/suppliers/new" className={buttonClasses()}>
+                  <Plus className="h-4 w-4" aria-hidden />
+                  {s.new}
+                </Link>
+              ) : null}
+            </>
+          }
+        />
+      </div>
 
-      {params.created === "1" ? <FlashToast>{s.created}</FlashToast> : null}
+      {params.created === "1" ? <div className="print-hidden"><FlashToast>{s.created}</FlashToast></div> : null}
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+      <form method="get" className="card print-hidden flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
         <Input
           name="q"
           defaultValue={query}
@@ -113,7 +125,7 @@ export default async function SuppliersPage({
           <EmptyState icon={Users2} title={s.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table minWidth="min-w-[900px]">
                 <thead>
                   <tr>
@@ -155,7 +167,7 @@ export default async function SuppliersPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {suppliers.map((supplier) => (
                 <li key={supplier.id} className="px-5 py-4">
                   <div className="flex items-start justify-between gap-3">
@@ -178,14 +190,16 @@ export default async function SuppliersPage({
           </>
         )}
 
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          basePath="/procurement/suppliers"
-          params={{ q: query, status: statusParam ?? "", page: String(page) }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        {!print ? (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            basePath="/procurement/suppliers"
+            params={{ q: query, status: statusParam ?? "", page: String(page) }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        ) : null}
       </section>
     </div>
   );

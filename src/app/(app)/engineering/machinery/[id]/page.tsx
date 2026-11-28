@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ClipboardList, FlaskConical, Plus } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { FlashToast } from "@/components/ui/flash-toast";
@@ -97,9 +97,16 @@ export default async function MachineDetailPage({
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.engineering.eyebrow}
         title={machine.name}
+        printTitle={machine.name}
+        printLabel={t.common.print}
+        printFilters={[
+          `${t.engineering.machines.code}: ${machineNumber(machine.seq)}`,
+          `${t.engineering.machines.category}: ${t.engineering.machines.categories[machine.category]}`,
+          `${t.engineering.machines.status}: ${t.engineering.machines.statuses[machine.status]}`,
+        ]}
         description={`${machineNumber(machine.seq)} · ${t.engineering.machines.categories[machine.category]}${
           machine.location ? ` · ${machine.location}` : ""
         }`}
@@ -352,7 +359,7 @@ export default async function MachineDetailPage({
           </section>
         </div>
 
-        <aside className="space-y-5">
+        <aside className="print-hidden space-y-5">
           <section className="card">
             <div className="border-b border-line px-5 py-4">
               <h2 className="section-title">{t.engineering.machines.status}</h2>

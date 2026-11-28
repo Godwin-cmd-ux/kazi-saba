@@ -2,13 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ExternalContractCategory, ExternalContractStatus, type Prisma } from "@prisma/client";
 import { Eye, FileText, Plus, Search } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Input, Select } from "@/components/ui/field";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
@@ -35,11 +34,12 @@ export default async function ExternalContractsPage({
   assertPageAccess(user, ["management.external_contracts.view"]);
   const x = t.management.externalContracts;
   const q = (params.q ?? "").trim();
-  const status = STATUSES.includes(params.status as (typeof STATUSES)[number]) ? params.status! : "ACTIVE";
+  const requestedStatus = STATUSES.includes(params.status as (typeof STATUSES)[number]) ? params.status! : "ACTIVE";
   const category = params.category && CATEGORIES.includes(params.category as (typeof CATEGORIES)[number])
     ? params.category as (typeof CATEGORIES)[number]
     : undefined;
   const expiring = params.expiring === "1";
+  const status = expiring ? "ACTIVE" : requestedStatus;
   const print = params.print === "1";
   const page = Math.max(1, Number(params.page) || 1);
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
@@ -69,31 +69,28 @@ export default async function ExternalContractsPage({
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const filterLabels = [
     q ? `${x.search}: ${q}` : "",
-    status !== "ACTIVE" ? `${x.status}: ${status}` : "",
+    `${x.status}: ${status === "ALL" ? t.common.all : x.statuses[status as ExternalContractStatus]}`,
     category ? `${x.category}: ${x.categories[category]}` : "",
     expiring ? x.expiringFilter : "",
   ].filter(Boolean);
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-5">
-      <ReportPrintHeader title={x.title} filters={filterLabels} />
-      <div className="print-hidden">
-        <PageHeader
-          eyebrow={t.management.eyebrow}
-          title={x.title}
-          description={x.body}
-          actions={
-            <>
-              <PrintReportButton label={t.common.print} />
-              {canDo(user, "management.external_contracts.create") ? (
-                <Link href="/management/external-contracts/new" className={buttonClasses()}>
-                  <Plus className="h-4 w-4" aria-hidden />{x.new}
-                </Link>
-              ) : null}
-            </>
-          }
-        />
-      </div>
+      <ReportPageHeader
+        eyebrow={t.management.eyebrow}
+        title={x.title}
+        printTitle={x.title}
+        printLabel={t.common.print}
+        printFilters={filterLabels}
+        description={x.body}
+        actions={
+          canDo(user, "management.external_contracts.create") ? (
+            <Link href="/management/external-contracts/new" className={buttonClasses()}>
+              <Plus className="h-4 w-4" aria-hidden />{x.new}
+            </Link>
+          ) : null
+        }
+      />
       <form method="get" className="card print-hidden flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:p-5">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted/60" aria-hidden />
@@ -124,7 +121,7 @@ export default async function ExternalContractsPage({
               <Table>
                 <thead><tr>
                   <Th>{x.reference}</Th><Th>{x.title}</Th><Th>{x.externalParty}</Th><Th>{x.category}</Th>
-                  <Th>{x.start}</Th><Th>{x.end}</Th><Th align="right">{x.value}</Th><Th>{x.status}</Th><Th align="right">{t.common.actions}</Th>
+                  <Th>{x.start}</Th><Th>{x.end}</Th><Th align="right">{x.value}</Th><Th>{x.status}</Th><Th align="right" className="print-hidden">{t.common.actions}</Th>
                 </tr></thead>
                 <tbody>{contracts.map((contract) => (
                   <Tr key={contract.id}>

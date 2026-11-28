@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Boxes, Scale, Vault } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { StatCard } from "@/components/ui/stat-card";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { StatusBadge, Badge } from "@/components/ui/badge";
@@ -19,9 +19,14 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t.gold.inventory.title };
 }
 
-export default async function InventoryPage() {
-  const [{ t, locale }, user] = await Promise.all([getDictionary(), requireUser()]);
+export default async function InventoryPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ print?: string }>;
+}) {
+  const [{ t, locale }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
   assertPageAccess(user, ["gold.inventory.view"]);
+  const printing = params.print === "1";
 
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const inv = t.gold.inventory;
@@ -39,7 +44,7 @@ export default async function InventoryPage() {
         purchase: { select: { id: true, seq: true, purchaseDate: true, kyc: { select: { legalName: true } } } },
       },
       orderBy: [{ receivedAt: "desc" }],
-      take: 20,
+      take: printing ? undefined : 20,
     }),
     prisma.goldMovement.findMany({
       include: {
@@ -48,7 +53,7 @@ export default async function InventoryPage() {
         lot: { select: { seq: true } },
       },
       orderBy: [{ movedAt: "desc" }, { createdAt: "desc" }],
-      take: 20,
+      take: printing ? undefined : 20,
     }),
   ]);
 
@@ -60,7 +65,9 @@ export default async function InventoryPage() {
 
   return (
     <div className="mx-auto max-w-[1250px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
+        printTitle={inv.title}
+        printLabel={t.common.print}
         eyebrow={t.gold.eyebrow}
         title={inv.title}
         description={inv.body}

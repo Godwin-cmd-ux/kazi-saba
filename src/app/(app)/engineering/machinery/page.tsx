@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { Plus, Wrench } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Select } from "@/components/ui/field";
 import { StatusBadge } from "@/components/ui/badge";
@@ -27,7 +27,7 @@ const STATUSES = ["OPERATIONAL", "UNDER_MAINTENANCE", "OUT_OF_SERVICE", "RETIRED
 export default async function MachineryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; page?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
   assertPageAccess(user, ["engineering.machinery.view"]);
@@ -36,6 +36,7 @@ export default async function MachineryPage({
     ? (params.status as (typeof STATUSES)[number])
     : undefined;
   const page = Math.max(1, Number(params.page) || 1);
+  const print = params.print === "1";
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
 
   const where: Prisma.MachineWhereInput = statusParam ? { status: statusParam } : {};
@@ -44,8 +45,8 @@ export default async function MachineryPage({
     prisma.machine.findMany({
       where,
       orderBy: [{ name: "asc" }],
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      skip: print ? 0 : (page - 1) * PAGE_SIZE,
+      take: print ? undefined : PAGE_SIZE,
       include: {
         _count: {
           select: {
@@ -64,9 +65,12 @@ export default async function MachineryPage({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.engineering.eyebrow}
         title={t.engineering.machines.title}
+        printTitle={t.engineering.machines.title}
+        printLabel={t.common.print}
+        printFilters={statusParam ? [`${t.engineering.machines.filterStatus}: ${t.engineering.machines.statuses[statusParam]}`] : []}
         description={t.engineering.machines.body}
         backHref="/engineering"
         backLabel={t.engineering.back}
@@ -80,7 +84,7 @@ export default async function MachineryPage({
         }
       />
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+      <form method="get" className="card print-hidden flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
         <Select
           name="status"
           defaultValue={statusParam ?? ""}
@@ -112,7 +116,7 @@ export default async function MachineryPage({
           <EmptyState icon={Wrench} title={t.engineering.machines.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table>
                 <thead>
                   <tr>
@@ -121,7 +125,7 @@ export default async function MachineryPage({
                     <Th>{t.engineering.machines.category}</Th>
                     <Th>{t.engineering.machines.location}</Th>
                     <Th>{t.engineering.machines.status}</Th>
-                    <Th align="right">{t.common.actions}</Th>
+                    <Th align="right" className="print-hidden">{t.common.actions}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -151,7 +155,7 @@ export default async function MachineryPage({
                           label={t.engineering.machines.statuses[machine.status]}
                         />
                       </Td>
-                      <Td align="right">
+                      <Td align="right" className="print-hidden">
                         <Link
                           href={`/engineering/machinery/${machine.id}`}
                           className="text-[12.5px] font-semibold text-orange-700 underline-offset-4 hover:underline"
@@ -165,7 +169,7 @@ export default async function MachineryPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {machines.map((machine) => (
                 <li key={machine.id} className="px-5 py-4">
                   <div className="flex items-start justify-between gap-3">
@@ -193,14 +197,16 @@ export default async function MachineryPage({
           </>
         )}
 
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          basePath="/engineering/machinery"
-          params={{ status: statusParam ?? "", page: String(page) }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        {!print ? (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            basePath="/engineering/machinery"
+            params={{ status: statusParam ?? "", page: String(page) }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        ) : null}
       </section>
     </div>
   );

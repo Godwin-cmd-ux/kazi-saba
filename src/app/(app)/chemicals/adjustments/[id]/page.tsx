@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { Layers, ShieldCheck } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { FormAlert } from "@/components/ui/alert";
 import { FlashToast } from "@/components/ui/flash-toast";
@@ -35,7 +35,7 @@ export default async function AdjustmentDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ saved?: string }>;
+  searchParams: Promise<{ saved?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, { id }, query] = await Promise.all([
     getDictionary(),
@@ -77,7 +77,11 @@ export default async function AdjustmentDetailPage({
 
   return (
     <div className="mx-auto max-w-[1000px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
+        printTitle={`${t.chemicals.adjustments.number}: ${adjustmentNumber(adjustment.seq, adjustment.adjustmentDate)}`}
+        printLabel={t.common.print}
+        printPeriod={formatDay(adjustment.adjustmentDate, localeKey)}
+        printFilters={[adjustment.batch.chemical.name, t.chemicals.adjustments.statuses[adjustment.status]]}
         eyebrow={t.chemicals.eyebrow}
         title={adjustment.batch.chemical.name}
         description={`${adjustmentNumber(adjustment.seq, adjustment.adjustmentDate)} · ${formatDay(adjustment.adjustmentDate, localeKey)}`}
@@ -140,7 +144,7 @@ export default async function AdjustmentDetailPage({
         </div>
 
         <aside className="space-y-5">
-          <section className="card">
+          <section className={`card ${isPending ? "print-hidden" : ""}`}>
             <div className="border-b border-line px-5 py-4">
               <div className="flex items-center gap-2">
                 {isPending ? (

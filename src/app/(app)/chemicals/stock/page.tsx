@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { Layers } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Select } from "@/components/ui/field";
 import { Badge } from "@/components/ui/badge";
@@ -36,7 +36,7 @@ const statusLabels: Record<StockStatus, "statusInStock" | "statusLow" | "statusE
 export default async function ChemicalStockPage({
   searchParams,
 }: {
-  searchParams: Promise<{ chemical?: string; location?: string; status?: string; page?: string }>;
+  searchParams: Promise<{ chemical?: string; location?: string; status?: string; page?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([
     getDictionary(),
@@ -44,6 +44,7 @@ export default async function ChemicalStockPage({
     searchParams,
   ]);
   assertPageAccess(user, ["chemical.inventory.view"]);
+  const printing = params.print === "1";
 
   const statusParam = STATUSES.includes(params.status as StockStatus)
     ? (params.status as StockStatus)
@@ -108,12 +109,33 @@ export default async function ChemicalStockPage({
 
   const page = Math.max(1, Number(params.page) || 1);
   const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const visible = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const visible = printing ? rows : rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
 
   return (
     <div className="mx-auto max-w-[1300px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
+        printTitle={t.chemicals.stock.title}
+        printLabel={t.common.print}
+        printFilters={[
+          ...(params.chemical
+            ? [
+                `${t.chemicals.stock.filterChemical}: ${
+                  chemicals.find((chemical) => chemical.id === params.chemical)?.name ?? params.chemical
+                }`,
+              ]
+            : []),
+          ...(params.location
+            ? [
+                `${t.chemicals.stock.filterLocation}: ${
+                  locations.find((location) => location.id === params.location)?.name ?? params.location
+                }`,
+              ]
+            : []),
+          ...(statusParam
+            ? [`${t.chemicals.stock.filterStatus}: ${t.chemicals.stock[statusLabels[statusParam]]}`]
+            : []),
+        ]}
         eyebrow={t.chemicals.eyebrow}
         title={t.chemicals.stock.title}
         description={t.chemicals.stock.body}
@@ -121,7 +143,7 @@ export default async function ChemicalStockPage({
         backLabel={t.chemicals.back}
       />
 
-      <form method="get" className="card grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end sm:p-5">
+      <form method="get" className="card print-hidden grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end sm:p-5">
         <div>
           <label htmlFor="chemical" className="mb-1 block text-[11.5px] font-semibold text-muted">
             {t.chemicals.stock.filterChemical}
@@ -182,7 +204,7 @@ export default async function ChemicalStockPage({
           <EmptyState icon={Layers} title={t.chemicals.stock.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table minWidth="min-w-[960px]">
                 <thead>
                   <tr>
@@ -245,7 +267,7 @@ export default async function ChemicalStockPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line print-hidden md:hidden">
               {visible.map((row) => {
                 const unit = t.chemicals.units[row.batch.chemical.baseUnit];
                 return (
@@ -291,19 +313,21 @@ export default async function ChemicalStockPage({
           </>
         )}
 
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          basePath="/chemicals/stock"
-          params={{
-            chemical: params.chemical ?? "",
-            location: params.location ?? "",
-            status: statusParam ?? "",
-            page: String(page),
-          }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        {!printing ? (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            basePath="/chemicals/stock"
+            params={{
+              chemical: params.chemical ?? "",
+              location: params.location ?? "",
+              status: statusParam ?? "",
+              page: String(page),
+            }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        ) : null}
       </section>
     </div>
   );

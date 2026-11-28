@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/ui/badge";
 import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { buttonClasses } from "@/components/ui/button";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
@@ -27,7 +28,7 @@ const STATUSES = ["SUBMITTED", "POSTED", "REJECTED"] as const;
 export default async function SalesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; page?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([
     getDictionary(),
@@ -39,7 +40,8 @@ export default async function SalesPage({
   const statusParam = STATUSES.includes(params.status as (typeof STATUSES)[number])
     ? (params.status as (typeof STATUSES)[number])
     : undefined;
-  const page = Math.max(1, Number(params.page) || 1);
+  const printing = params.print === "1";
+  const page = printing ? 1 : Math.max(1, Number(params.page) || 1);
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const where: Prisma.FinanceSaleWhereInput = statusParam ? { status: statusParam } : {};
 
@@ -49,7 +51,7 @@ export default async function SalesPage({
       include: { createdBy: { select: { fullName: true } }, _count: { select: { lines: true } } },
       orderBy: [{ saleDate: "desc" }, { createdAt: "desc" }],
       skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      take: printing ? undefined : PAGE_SIZE,
     }),
     prisma.financeSale.count({ where }),
   ]);
@@ -57,23 +59,32 @@ export default async function SalesPage({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
-        eyebrow={t.finance.eyebrow}
+      <ReportPrintHeader
         title={t.finance.sales.title}
-        description={t.finance.sales.body}
-        backHref="/finance"
-        backLabel={t.finance.back}
-        actions={
-          canDo(user, "finance.sales.create") ? (
-            <Link href="/finance/sales/new" className={buttonClasses()}>
-              <Plus className="h-4 w-4" aria-hidden />
-              {t.finance.sales.new}
-            </Link>
-          ) : null
-        }
+        filters={statusParam ? [t.finance.statuses[statusParam]] : []}
       />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.finance.eyebrow}
+          title={t.finance.sales.title}
+          description={t.finance.sales.body}
+          backHref="/finance"
+          backLabel={t.finance.back}
+          actions={
+            <>
+              <PrintReportButton label={t.common.print} />
+              {canDo(user, "finance.sales.create") ? (
+                <Link href="/finance/sales/new" className={buttonClasses()}>
+                  <Plus className="h-4 w-4" aria-hidden />
+                  {t.finance.sales.new}
+                </Link>
+              ) : null}
+            </>
+          }
+        />
+      </div>
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5 print-hidden">
         <Select
           name="status"
           defaultValue={statusParam ?? ""}
@@ -105,7 +116,7 @@ export default async function SalesPage({
           <EmptyState icon={FileText} title={t.finance.sales.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table minWidth="min-w-[980px]">
                 <thead>
                   <tr>
@@ -163,7 +174,7 @@ export default async function SalesPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {sales.map((sale) => {
                 const outstanding = Math.max(0, toAmount(sale.total) - toAmount(sale.paidAmount));
                 return (
@@ -186,7 +197,9 @@ export default async function SalesPage({
                       />
                     </div>
                     <div className="mt-2 flex items-center justify-between text-[12px]">
-                      <span className="text-muted">
+                      <span
+                        className={outstanding > 0.005 ? "font-semibold text-danger" : "text-muted"}
+                      >
                         {t.finance.sales.outstanding}: {formatTzs(outstanding)}
                       </span>
                       <span className="font-semibold tabular-nums text-navy">{formatTzs(sale.total)}</span>
@@ -196,14 +209,16 @@ export default async function SalesPage({
               })}
             </ul>
 
-            <Pagination
-              page={page}
-              totalPages={totalPages}
-              basePath="/finance/sales"
-              params={{ status: statusParam }}
-              previousLabel={t.common.previous}
-              nextLabel={t.common.next}
-            />
+            <div className="print-hidden">
+              <Pagination
+                page={page}
+                totalPages={totalPages}
+                basePath="/finance/sales"
+                params={{ status: statusParam }}
+                previousLabel={t.common.previous}
+                nextLabel={t.common.next}
+              />
+            </div>
           </>
         )}
       </section>

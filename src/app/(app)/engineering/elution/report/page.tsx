@@ -78,14 +78,16 @@ export default async function ElutionReportPage({
   return (
     <div className="mx-auto max-w-[1400px] space-y-5">
       <ReportPrintHeader title={x.reportTitle} period={period} filters={filterLabels} />
-      <PageHeader
-        eyebrow={t.engineering.eyebrow}
-        title={x.reportTitle}
-        description={x.startMonthNote}
-        backHref="/engineering/elution"
-        backLabel={x.backToList}
-        actions={range ? <PrintReportButton label={t.common.print} /> : null}
-      />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.engineering.eyebrow}
+          title={x.reportTitle}
+          description={x.startMonthNote}
+          backHref="/engineering/elution"
+          backLabel={x.backToList}
+          actions={range ? <PrintReportButton label={t.common.print} /> : null}
+        />
+      </div>
 
       <form method="get" className="card print-hidden grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[190px_190px_auto_auto] lg:items-end lg:p-5">
         <Field label={x.month} htmlFor="month" required error={range ? undefined : x.invalidMonth}>

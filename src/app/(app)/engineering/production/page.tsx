@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { ClipboardCheck, Plus } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Select } from "@/components/ui/field";
 import { Pagination } from "@/components/ui/pagination";
@@ -27,7 +27,7 @@ const SHIFTS = ["DAY", "NIGHT"] as const;
 export default async function ProductionReportsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ shift?: string; page?: string; saved?: string }>;
+  searchParams: Promise<{ shift?: string; page?: string; saved?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
   assertPageAccess(user, ["engineering.production.view"]);
@@ -36,6 +36,7 @@ export default async function ProductionReportsPage({
     ? (params.shift as (typeof SHIFTS)[number])
     : undefined;
   const page = Math.max(1, Number(params.page) || 1);
+  const print = params.print === "1";
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
 
   const where: Prisma.ProductionReportWhereInput = shiftParam ? { shift: shiftParam } : {};
@@ -45,8 +46,8 @@ export default async function ProductionReportsPage({
       where,
       include: { machine: { select: { code: true } } },
       orderBy: [{ reportDate: "desc" }, { createdAt: "desc" }],
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      skip: print ? 0 : (page - 1) * PAGE_SIZE,
+      take: print ? undefined : PAGE_SIZE,
     }),
     prisma.productionReport.count({ where }),
     prisma.productionReport.aggregate({
@@ -59,9 +60,16 @@ export default async function ProductionReportsPage({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.engineering.eyebrow}
         title={t.engineering.production.title}
+        printTitle={t.engineering.production.title}
+        printLabel={t.common.print}
+        printFilters={[
+          ...(shiftParam ? [`${t.engineering.production.filterShift}: ${t.engineering.production.shifts[shiftParam]}`] : []),
+          `${t.engineering.production.totalTons}: ${formatQuantity(totals._sum.tonsMilled ?? 0, 2, localeKey)}`,
+          `${t.engineering.production.totalGold}: ${formatGrams(totals._sum.goldProduced ?? 0, localeKey)}`,
+        ]}
         description={t.engineering.production.body}
         backHref="/engineering"
         backLabel={t.engineering.back}
@@ -77,7 +85,7 @@ export default async function ProductionReportsPage({
 
       {params.saved === "created" ? <FlashToast>{t.engineering.production.created}</FlashToast> : null}
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+      <form method="get" className="card print-hidden flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
         <Select
           name="shift"
           defaultValue={shiftParam ?? ""}
@@ -120,7 +128,7 @@ export default async function ProductionReportsPage({
           <EmptyState icon={ClipboardCheck} title={t.engineering.production.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table minWidth="min-w-[900px]">
                 <thead>
                   <tr>
@@ -153,7 +161,7 @@ export default async function ProductionReportsPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {reports.map((report) => (
                 <li key={report.id} className="px-5 py-4">
                   <div className="flex items-start justify-between gap-3">
@@ -179,14 +187,16 @@ export default async function ProductionReportsPage({
           </>
         )}
 
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          basePath="/engineering/production"
-          params={{ shift: shiftParam ?? "", page: String(page) }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        {!print ? (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            basePath="/engineering/production"
+            params={{ shift: shiftParam ?? "", page: String(page) }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        ) : null}
       </section>
     </div>
   );

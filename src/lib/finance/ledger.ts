@@ -1,5 +1,4 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
-import { prisma } from "@/lib/db";
 import { roundMoney, toAmount } from "@/lib/finance/format";
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -34,6 +33,26 @@ export async function debtorBalances(db: Db, accountIds: string[]): Promise<Map<
 export async function debtorBalance(db: Db, accountId: string): Promise<number> {
   const balances = await debtorBalances(db, [accountId]);
   return balances.get(accountId) ?? 0;
+}
+
+export async function debtorRepaymentCapacity(
+  db: Db,
+  accountId: string,
+  excludeTransactionId?: string,
+): Promise<number> {
+  const outstanding = await debtorBalance(db, accountId);
+  const pending = await db.debtTransaction.groupBy({
+    by: ["type"],
+    where: {
+      accountId,
+      status: "PENDING",
+      type: { in: ["REPAYMENT", "CREDIT"] },
+      ...(excludeTransactionId ? { id: { not: excludeTransactionId } } : {}),
+    },
+    _sum: { amount: true },
+  });
+  const reserved = pending.reduce((sum, row) => sum + toAmount(row._sum.amount ?? 0), 0);
+  return roundMoney(Math.max(0, outstanding - reserved));
 }
 
 export async function salaryAdvanceBalances(

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Eye, FileText, Plus, Search } from "lucide-react";
 import type { Prisma } from "@prisma/client";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Input, Select } from "@/components/ui/field";
 import { Badge, StatusBadge } from "@/components/ui/badge";
@@ -32,18 +32,20 @@ const PAGE_SIZE = 12;
 export default async function ContractsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; status?: string; filter?: string; page?: string }>;
+  searchParams: Promise<{ q?: string; status?: string; filter?: string; page?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
   assertPageAccess(user, ["management.contracts.view"]);
 
   const q = (params.q ?? "").trim();
   const filter = params.filter === "expiring" ? "expiring" : "";
-  const status =
+  const requestedStatus =
     params.status === "RENEWED" || params.status === "TERMINATED" || params.status === "ALL"
       ? params.status
       : "ACTIVE";
+  const status = filter === "expiring" ? "ACTIVE" : requestedStatus;
   const page = Math.max(1, Number(params.page) || 1);
+  const print = params.print === "1";
   const today = todayUtc();
   const soon = new Date(today.getTime() + 60 * 86_400_000);
 
@@ -66,20 +68,28 @@ export default async function ContractsPage({
       where,
       include: { employee: true },
       orderBy: [{ status: "asc" }, { startDate: "desc" }],
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      skip: print ? 0 : (page - 1) * PAGE_SIZE,
+      take: print ? undefined : PAGE_SIZE,
     }),
     prisma.employmentContract.count({ where }),
   ]);
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
+  const filterLabels = [
+    q ? `${t.management.fields.search}: ${q}` : "",
+    `${t.management.contracts.statusFilter}: ${status === "ALL" ? t.common.all : t.management.statuses[status]}`,
+    filter === "expiring" ? t.management.contracts.expiringFilter : "",
+  ].filter((label): label is string => Boolean(label));
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.management.eyebrow}
         title={t.management.contracts.title}
+        printTitle={t.management.contracts.title}
+        printLabel={t.common.print}
+        printFilters={filterLabels}
         description={t.management.contracts.body}
         actions={
           canDo(user, "management.contracts.create") ? (
@@ -91,7 +101,7 @@ export default async function ContractsPage({
         }
       />
 
-      <form method="get" className="card flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:p-5">
+      <form method="get" className="print-hidden card flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:p-5">
         <div className="relative flex-1">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted/60"
@@ -105,7 +115,7 @@ export default async function ContractsPage({
             aria-label={t.management.fields.search}
           />
         </div>
-        <Select name="status" defaultValue={filter ? "ACTIVE" : status} className="lg:w-48" aria-label={t.management.contracts.statusFilter}>
+        <Select name="status" defaultValue={status} className="lg:w-48" aria-label={t.management.contracts.statusFilter}>
           <option value="ACTIVE">{t.management.statuses.ACTIVE}</option>
           <option value="RENEWED">{t.management.statuses.RENEWED}</option>
           <option value="TERMINATED">{t.management.statuses.TERMINATED}</option>
@@ -147,7 +157,7 @@ export default async function ContractsPage({
           <EmptyState icon={FileText} title={t.management.contracts.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table>
                 <thead>
                   <tr>
@@ -158,7 +168,7 @@ export default async function ContractsPage({
                     <Th>{t.management.contracts.end}</Th>
                     <Th>{t.management.contracts.expires}</Th>
                     <Th>{t.management.fields.status}</Th>
-                    <Th align="right">{t.common.actions}</Th>
+                    <Th align="right" className="print-hidden">{t.common.actions}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -198,7 +208,7 @@ export default async function ContractsPage({
                           label={t.management.statuses[contract.status]}
                         />
                       </Td>
-                      <Td align="right">
+                      <Td align="right" className="print-hidden">
                         <Link
                           href={`/management/contracts/${contract.id}`}
                           className={buttonClasses({ variant: "ghost", size: "sm" })}
@@ -213,7 +223,7 @@ export default async function ContractsPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {contracts.map((contract) => (
                 <li key={contract.id}>
                   <Link href={`/management/contracts/${contract.id}`} className="block px-5 py-4 hover:bg-canvas/50">
@@ -240,14 +250,16 @@ export default async function ContractsPage({
           </>
         )}
 
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          basePath="/management/contracts"
-          params={{ q, status, filter, page: String(page) }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        {!print ? (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            basePath="/management/contracts"
+            params={{ q, status, filter, page: String(page) }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        ) : null}
       </section>
     </div>
   );

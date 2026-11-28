@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { ClipboardCheck, Receipt, Scale, Truck } from "lucide-react";
+import { Receipt, Scale, Truck } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { FormAlert } from "@/components/ui/alert";
 import { FlashToast } from "@/components/ui/flash-toast";
-import { SupplierInvoiceDecision } from "@/components/procurement/supplier-invoice-decision";
+import { ClearanceStatusCard } from "@/components/finance/clearance-status";
 import { SupplierInvoicePayForm } from "@/components/procurement/supplier-invoice-pay-form";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
@@ -20,6 +20,8 @@ import {
   purchaseOrderNumber,
   supplierInvoiceNumber,
 } from "@/lib/procurement/format";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
+import { sourceClearance } from "@/lib/finance/clearance";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -75,20 +77,28 @@ export default async function SupplierInvoiceDetailPage({
           : query.saved === "paid"
             ? n.savedPaid
             : null;
-  const isPending = invoice.status === "SUBMITTED";
-  const isCreator = invoice.submittedById === user.id;
-  const canDecide = isPending && !isCreator && canDo(user, "procurement.invoices.approve");
-  const canPay = invoice.status === "APPROVED" && canDo(user, "procurement.invoices.pay");
+  const clearance = await sourceClearance(prisma, "supplier_invoice", invoice.id);
+  const canPay =
+    invoice.status === "APPROVED" &&
+    clearance?.status === "CLEARED" &&
+    canDo(user, "procurement.invoices.pay");
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
-      <PageHeader
-        eyebrow={t.procurement.eyebrow}
-        title={invoice.invoiceNumber}
-        description={`${supplierInvoiceNumber(invoice.seq)} · ${invoice.supplier.name}`}
-        backHref="/procurement/invoices"
-        backLabel={n.backToList}
+      <ReportPrintHeader
+        title={supplierInvoiceNumber(invoice.seq)}
+        filters={[invoice.invoiceNumber, invoice.supplier.name, n.statuses[invoice.status]]}
       />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.procurement.eyebrow}
+          title={invoice.invoiceNumber}
+          description={`${supplierInvoiceNumber(invoice.seq)} · ${invoice.supplier.name}`}
+          backHref="/procurement/invoices"
+          backLabel={n.backToList}
+          actions={<PrintReportButton label={t.common.print} />}
+        />
+      </div>
 
       {savedMessage ? <FlashToast>{savedMessage}</FlashToast> : null}
 
@@ -172,41 +182,20 @@ export default async function SupplierInvoiceDetailPage({
         </div>
 
         <aside className="space-y-5">
-          <section className="card">
-            <div className="border-b border-line px-5 py-4">
-              <div className="flex items-center gap-2">
-                <ClipboardCheck className="h-4 w-4 text-orange-600" aria-hidden />
-                <h2 className="section-title">{n.approveTitle}</h2>
-              </div>
-              <p className="mt-1 text-[12px] leading-5 text-muted">{n.approveBody}</p>
-            </div>
-            <div className="space-y-3 p-5">
-              {isPending ? (
-                isCreator ? (
-                  <FormAlert tone="error">{n.selfApprove}</FormAlert>
-                ) : canDecide ? (
-                  <SupplierInvoiceDecision t={t} invoiceId={invoice.id} />
-                ) : (
-                  <p className="text-[12.5px] text-muted">{t.procurement.validation.notAllowed}</p>
-                )
-              ) : (
-                <dl className="grid gap-4">
-                  <Detail
-                    label={n.status}
-                    value={<StatusBadge status={procurementStatusKey(invoice.status)} label={n.statuses[invoice.status]} />}
-                  />
-                  <Detail label={n.approvedBy} value={invoice.approvedBy?.fullName} />
-                  <Detail
-                    label={n.approvedOn}
-                    value={invoice.approvedAt ? formatDayTime(invoice.approvedAt, localeKey) : null}
-                  />
-                  <Detail label={n.rejectionNote} value={invoice.rejectionNote} />
-                </dl>
-              )}
-            </div>
-          </section>
+          {clearance ? (
+            <ClearanceStatusCard
+              clearance={clearance}
+              t={t}
+              locale={locale}
+              canOpen={canDo(user, "finance.clearance.view")}
+            />
+          ) : (
+            <section className="card p-5">
+              <FormAlert tone="error">{t.procurement.validation.notAllowed}</FormAlert>
+            </section>
+          )}
 
-          <section className="card">
+          <section className="card print-hidden">
             <div className="border-b border-line px-5 py-4">
               <div className="flex items-center gap-2">
                 <Truck className="h-4 w-4 text-navy" aria-hidden />

@@ -3,12 +3,7 @@
 import Link from "next/link";
 import { useActionState, useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import {
-  approveSaleAction,
-  createSaleAction,
-  recordSalePaymentAction,
-  rejectSaleAction,
-} from "@/app/(app)/finance/actions";
+import { createSaleAction, recordSalePaymentAction } from "@/app/(app)/finance/actions";
 import { initialFinanceState, type FinanceActionState } from "@/lib/finance/form-state";
 import type { Dictionary } from "@/i18n";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
@@ -228,39 +223,6 @@ export function SaleForm({
         </div>
       </div>
     </form>
-  );
-}
-
-export function SaleDecision({ t, saleId }: { t: Dictionary; saleId: string }) {
-  const [approveState, approveAction] = useActionState<FinanceActionState, FormData>(
-    approveSaleAction,
-    initialFinanceState,
-  );
-  const [rejectState, rejectAction] = useActionState<FinanceActionState, FormData>(
-    rejectSaleAction,
-    initialFinanceState,
-  );
-
-  return (
-    <div className="space-y-4">
-      <form action={approveAction} className="space-y-3">
-        <input type="hidden" name="saleId" value={saleId} />
-        <ErrorAlert state={approveState} />
-        <SubmitButton pendingLabel={t.common.loading} variant="success">
-          {t.finance.sales.approve}
-        </SubmitButton>
-      </form>
-      <form action={rejectAction} className="space-y-3 border-t border-line pt-4">
-        <input type="hidden" name="saleId" value={saleId} />
-        <ErrorAlert state={rejectState} />
-        <Field label={t.finance.sales.rejectNote} htmlFor="rejectionNote">
-          <Textarea id="rejectionNote" name="rejectionNote" rows={2} />
-        </Field>
-        <SubmitButton pendingLabel={t.common.loading} variant="secondary" className="text-danger">
-          {t.finance.sales.reject}
-        </SubmitButton>
-      </form>
-    </div>
   );
 }
 

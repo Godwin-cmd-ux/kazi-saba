@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { ArrowRightLeft, Plus } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Select } from "@/components/ui/field";
 import { StatusBadge } from "@/components/ui/badge";
@@ -27,7 +27,7 @@ const STATUSES = ["PENDING", "APPROVED", "REJECTED"] as const;
 export default async function IssuesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; page?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([
     getDictionary(),
@@ -35,6 +35,7 @@ export default async function IssuesPage({
     searchParams,
   ]);
   assertPageAccess(user, ["chemical.issues.view"]);
+  const printing = params.print === "1";
 
   const statusParam = STATUSES.includes(params.status as (typeof STATUSES)[number])
     ? (params.status as (typeof STATUSES)[number])
@@ -51,8 +52,8 @@ export default async function IssuesPage({
         _count: { select: { lines: true } },
       },
       orderBy: [{ issueDate: "desc" }, { createdAt: "desc" }],
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      skip: printing ? 0 : (page - 1) * PAGE_SIZE,
+      take: printing ? undefined : PAGE_SIZE,
     }),
     prisma.chemicalIssue.count({ where }),
   ]);
@@ -61,7 +62,14 @@ export default async function IssuesPage({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
+        printTitle={t.chemicals.issues.title}
+        printLabel={t.common.print}
+        printFilters={
+          statusParam
+            ? [`${t.chemicals.issues.filterStatus}: ${t.chemicals.issues.statuses[statusParam]}`]
+            : []
+        }
         eyebrow={t.chemicals.eyebrow}
         title={t.chemicals.issues.title}
         description={t.chemicals.issues.body}
@@ -77,7 +85,7 @@ export default async function IssuesPage({
         }
       />
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+      <form method="get" className="card print-hidden flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
         <Select
           name="status"
           defaultValue={statusParam ?? ""}
@@ -109,7 +117,7 @@ export default async function IssuesPage({
           <EmptyState icon={ArrowRightLeft} title={t.chemicals.issues.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table minWidth="min-w-[860px]">
                 <thead>
                   <tr>
@@ -158,7 +166,7 @@ export default async function IssuesPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line print-hidden md:hidden">
               {issues.map((issue) => (
                 <li key={issue.id} className="px-5 py-4">
                   <div className="flex items-start justify-between gap-3">
@@ -188,14 +196,16 @@ export default async function IssuesPage({
           </>
         )}
 
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          basePath="/chemicals/issues"
-          params={{ status: statusParam ?? "", page: String(page) }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        {!printing ? (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            basePath="/chemicals/issues"
+            params={{ status: statusParam ?? "", page: String(page) }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        ) : null}
       </section>
     </div>
   );

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Eye, HardHat, Plus, Search } from "lucide-react";
 import type { Prisma } from "@prisma/client";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Input, Select } from "@/components/ui/field";
 import { StatusBadge } from "@/components/ui/badge";
@@ -25,7 +25,7 @@ const PAGE_SIZE = 12;
 export default async function CasualWorkersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; status?: string; page?: string }>;
+  searchParams: Promise<{ q?: string; status?: string; page?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
   assertPageAccess(user, ["management.casual_workers.view"]);
@@ -33,6 +33,7 @@ export default async function CasualWorkersPage({
   const q = (params.q ?? "").trim();
   const status = params.status === "ALL" || params.status === "INACTIVE" ? params.status : "ACTIVE";
   const page = Math.max(1, Number(params.page) || 1);
+  const print = params.print === "1";
 
   const seqMatch =
     /^ks[- ]?cw[- ]?0*(\d+)$/i.exec(q)?.[1] ?? (/^0*\d+$/.test(q) ? q.replace(/^0+/, "") : null);
@@ -52,8 +53,8 @@ export default async function CasualWorkersPage({
       where,
       include: { department: true, _count: { select: { assignments: true } } },
       orderBy: [{ status: "asc" }, { fullName: "asc" }],
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      skip: print ? 0 : (page - 1) * PAGE_SIZE,
+      take: print ? undefined : PAGE_SIZE,
     }),
     prisma.casualWorker.count({ where }),
   ]);
@@ -61,12 +62,19 @@ export default async function CasualWorkersPage({
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const canCreate = canDo(user, "management.casual_workers.create");
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
+  const filterLabels = [
+    q ? `${t.management.fields.search}: ${q}` : "",
+    `${t.management.fields.status}: ${status === "ALL" ? t.common.all : t.management.statuses[status]}`,
+  ];
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.management.eyebrow}
         title={t.management.casual.title}
+        printTitle={t.management.casual.title}
+        printLabel={t.common.print}
+        printFilters={filterLabels}
         description={t.management.casual.body}
         actions={
           canCreate ? (
@@ -78,7 +86,7 @@ export default async function CasualWorkersPage({
         }
       />
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+      <form method="get" className="print-hidden card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
         <div className="relative flex-1">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted/60"
@@ -118,7 +126,7 @@ export default async function CasualWorkersPage({
           <EmptyState icon={HardHat} title={t.management.casual.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table>
                 <thead>
                   <tr>
@@ -129,7 +137,7 @@ export default async function CasualWorkersPage({
                     <Th>{t.management.fields.startDate}</Th>
                     <Th>{t.management.casual.totalAssignments}</Th>
                     <Th>{t.management.fields.status}</Th>
-                    <Th align="right">{t.common.actions}</Th>
+                    <Th align="right" className="print-hidden">{t.common.actions}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -154,7 +162,7 @@ export default async function CasualWorkersPage({
                       <Td>
                         <StatusBadge status={hrStatusKey(worker.status)} label={t.management.statuses[worker.status]} />
                       </Td>
-                      <Td align="right">
+                      <Td align="right" className="print-hidden">
                         <Link
                           href={`/management/casual-workers/${worker.id}`}
                           className={buttonClasses({ variant: "ghost", size: "sm" })}
@@ -169,7 +177,7 @@ export default async function CasualWorkersPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {workers.map((worker) => (
                 <li key={worker.id}>
                   <Link href={`/management/casual-workers/${worker.id}`} className="block px-5 py-4 hover:bg-canvas/50">
@@ -193,14 +201,16 @@ export default async function CasualWorkersPage({
           </>
         )}
 
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          basePath="/management/casual-workers"
-          params={{ q, status, page: String(page) }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        {!print ? (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            basePath="/management/casual-workers"
+            params={{ q, status, page: String(page) }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        ) : null}
       </section>
     </div>
   );

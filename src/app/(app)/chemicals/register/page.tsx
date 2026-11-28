@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { FlaskConical, Plus } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Select } from "@/components/ui/field";
 import { Badge } from "@/components/ui/badge";
@@ -26,7 +26,7 @@ const PAGE_SIZE = 15;
 export default async function ChemicalRegisterPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; saved?: string; page?: string }>;
+  searchParams: Promise<{ status?: string; saved?: string; page?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([
     getDictionary(),
@@ -34,6 +34,7 @@ export default async function ChemicalRegisterPage({
     searchParams,
   ]);
   assertPageAccess(user, ["chemical.inventory.view"]);
+  const printing = params.print === "1";
 
   const statusParam = params.status === "ACTIVE" || params.status === "INACTIVE" ? params.status : undefined;
   const page = Math.max(1, Number(params.page) || 1);
@@ -50,8 +51,8 @@ export default async function ChemicalRegisterPage({
         _count: { select: { batches: true } },
       },
       orderBy: { name: "asc" },
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      skip: printing ? 0 : (page - 1) * PAGE_SIZE,
+      take: printing ? undefined : PAGE_SIZE,
     }),
     prisma.chemical.count({ where }),
   ]);
@@ -60,7 +61,18 @@ export default async function ChemicalRegisterPage({
 
   return (
     <div className="mx-auto max-w-[1300px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
+        printTitle={t.chemicals.register.title}
+        printLabel={t.common.print}
+        printFilters={
+          statusParam
+            ? [
+                `${t.chemicals.register.filterStatus}: ${
+                  statusParam === "ACTIVE" ? t.chemicals.register.active : t.chemicals.register.inactive
+                }`,
+              ]
+            : []
+        }
         eyebrow={t.chemicals.eyebrow}
         title={t.chemicals.register.title}
         description={t.chemicals.register.body}
@@ -78,7 +90,7 @@ export default async function ChemicalRegisterPage({
 
       {params.saved === "created" ? <FlashToast>{t.chemicals.register.created}</FlashToast> : null}
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+      <form method="get" className="card print-hidden flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
         <Select
           name="status"
           defaultValue={statusParam ?? ""}
@@ -107,7 +119,7 @@ export default async function ChemicalRegisterPage({
           <EmptyState icon={FlaskConical} title={t.chemicals.register.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table minWidth="min-w-[1000px]">
                 <thead>
                   <tr>
@@ -162,7 +174,7 @@ export default async function ChemicalRegisterPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line print-hidden md:hidden">
               {chemicals.map((chemical) => (
                 <li key={chemical.id} className="px-5 py-4">
                   <div className="flex items-start justify-between gap-3">
@@ -189,14 +201,16 @@ export default async function ChemicalRegisterPage({
           </>
         )}
 
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          basePath="/chemicals/register"
-          params={{ status: statusParam ?? "", page: String(page) }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        {!printing ? (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            basePath="/chemicals/register"
+            params={{ status: statusParam ?? "", page: String(page) }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        ) : null}
       </section>
     </div>
   );

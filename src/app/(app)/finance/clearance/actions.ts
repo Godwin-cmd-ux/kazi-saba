@@ -3,7 +3,6 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { getDictionary } from "@/lib/locale";
 import { clientInfoFromHeaders, requireUser } from "@/lib/auth/session";
@@ -11,8 +10,8 @@ import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
 import { hasPermission } from "@/lib/rbac";
 import { assertDepartmentAccess } from "@/lib/hr/access";
-import { postLedgerEntry, withSerializable } from "@/lib/finance/ledger";
-import { roundMoney } from "@/lib/finance/format";
+import { withSerializable } from "@/lib/finance/ledger";
+import { applyClearedSource, applyRejectedSource, ClearanceSourceError } from "@/lib/finance/clearance-workflows";
 import type { FinanceActionState } from "@/lib/finance/form-state";
 
 class ClearanceWorkflowError extends Error {}
@@ -35,9 +34,14 @@ function revalidateClearance(path?: string) {
   revalidatePath("/finance/debts");
   revalidatePath("/finance/salary-advances");
   revalidatePath("/finance/payroll");
+  revalidatePath("/procurement");
+  revalidatePath("/procurement/purchase-orders");
   revalidatePath("/procurement/invoices");
+  revalidatePath("/gold");
   revalidatePath("/gold/purchases");
   revalidatePath("/gold/sales");
+  revalidatePath("/gold/inventory");
+  revalidatePath("/gold/register");
   revalidatePath("/chemicals/sales");
   revalidatePath("/management/external-contracts");
   if (path) revalidatePath(path);
@@ -103,29 +107,15 @@ export async function decideClearanceAction(
         },
       });
 
-      if (data.decision === "CLEARED" && current.sourceType === "chemical_sale") {
-        await postClearedChemicalSale(tx, current.sourceId, user.id);
-      }
-      if (data.decision === "CLEARED" && current.sourceType === "sale_payment") {
-        await postClearedSalePayment(tx, current.sourceId, user.id);
-      }
-      if (data.decision === "REJECTED" && current.sourceType === "sale_payment") {
-        await tx.salePayment.updateMany({
-          where: { id: current.sourceId, status: "PENDING" },
-          data: { status: "REJECTED" },
-        });
-      }
-      if (data.decision === "REJECTED" && current.sourceType === "chemical_sale") {
-        await tx.financeSale.updateMany({
-          where: { sourceType: "chemical_sale", sourceId: clearance.sourceId, status: "SUBMITTED" },
-          data: { status: "REJECTED", approvedById: user.id, approvedAt: new Date(), rejectionNote: data.note ?? null },
-        });
+      if (data.decision === "CLEARED") {
+        await applyClearedSource(tx, current.sourceType, current.sourceId, user.id);
+      } else {
+        await applyRejectedSource(tx, current.sourceType, current.sourceId, user.id, data.note);
       }
     });
   } catch (error) {
-    if (error instanceof ClearanceWorkflowError) {
-      return failure(error.message.startsWith("PAYMENT_") || error.message === "SALE_NOT_FOUND" ? t.finance.clearance.postFailed : error.message);
-    }
+    if (error instanceof ClearanceSourceError) return failure(t.finance.clearance.postFailed);
+    if (error instanceof ClearanceWorkflowError) return failure(error.message);
     return failure(t.chemicals.validation.concurrency);
   }
 
@@ -143,70 +133,4 @@ export async function decideClearanceAction(
 
   revalidateClearance();
   redirect(`/finance/clearance?saved=${data.decision === "CLEARED" ? "cleared" : "rejected"}`);
-}
-
-async function postClearedSalePayment(
-  tx: Prisma.TransactionClient,
-  paymentId: string,
-  actorId: string,
-) {
-  const payment = await tx.salePayment.findUnique({
-    where: { id: paymentId },
-    include: { sale: { select: { id: true, status: true, customerName: true, paidAmount: true } } },
-  });
-  if (!payment) throw new ClearanceWorkflowError("PAYMENT_NOT_FOUND");
-  if (payment.status === "POSTED") return;
-  if (payment.status !== "PENDING" || payment.sale.status !== "POSTED") {
-    throw new ClearanceWorkflowError("PAYMENT_NOT_POSTABLE");
-  }
-  const updated = await tx.salePayment.updateMany({
-    where: { id: payment.id, status: "PENDING" },
-    data: { status: "POSTED" },
-  });
-  if (updated.count === 0) throw new ClearanceWorkflowError("PAYMENT_NOT_POSTABLE");
-  await tx.financeSale.update({
-    where: { id: payment.saleId },
-    data: { paidAmount: String(roundMoney(Number(payment.sale.paidAmount) + Number(payment.amount))) },
-  });
-  await postLedgerEntry(tx, {
-    entryDate: payment.paidAt,
-    direction: "INFLOW",
-    category: "COLLECTION",
-    amount: Number(payment.amount),
-    description: `Invoice payment from ${payment.sale.customerName}`,
-    sourceType: "sale_payment",
-    sourceId: payment.id,
-    createdById: actorId,
-  });
-}
-
-async function postClearedChemicalSale(
-  tx: Prisma.TransactionClient,
-  saleId: string,
-  actorId: string,
-) {
-  const sale = await tx.chemicalSale.findUnique({
-    where: { id: saleId },
-    include: { batch: { include: { chemical: { select: { code: true, name: true } } } } },
-  });
-  if (!sale) return;
-  const financeSale = await tx.financeSale.findUnique({
-    where: { sourceType_sourceId: { sourceType: "chemical_sale", sourceId: saleId } },
-  });
-  if (!financeSale || financeSale.status === "POSTED") return;
-
-  await tx.financeSale.update({
-    where: { id: financeSale.id },
-    data: { status: "POSTED", approvedById: actorId, approvedAt: new Date() },
-  });
-  await postLedgerEntry(tx, {
-    entryDate: sale.saleDate,
-    direction: "INFLOW",
-    category: "SALES",
-    amount: Number(financeSale.total),
-    description: `Chemical sale to ${sale.customerName}`,
-    sourceType: "finance_sale",
-    sourceId: financeSale.id,
-    createdById: actorId,
-  });
 }

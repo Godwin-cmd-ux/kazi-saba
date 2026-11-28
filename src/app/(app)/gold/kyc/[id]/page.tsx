@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { ShieldCheck, UserCheck } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { FormAlert } from "@/components/ui/alert";
 import { FlashToast } from "@/components/ui/flash-toast";
@@ -34,7 +34,7 @@ export default async function KycDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ saved?: string }>;
+  searchParams: Promise<{ saved?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, { id }, query] = await Promise.all([
     getDictionary(),
@@ -75,7 +75,11 @@ export default async function KycDetailPage({
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
+        printTitle={`${k.title}: ${kyc.legalName}`}
+        printLabel={t.common.print}
+        printPeriod={kycNumber(kyc.seq)}
+        printFilters={[k.statuses[kyc.status]]}
         eyebrow={t.gold.eyebrow}
         title={kyc.legalName}
         description={kycNumber(kyc.seq)}
@@ -146,7 +150,7 @@ export default async function KycDetailPage({
               {canDo(user, "gold.purchases.create") && kyc.status === "VERIFIED" ? (
                 <Link
                   href={`/gold/purchases/new?kyc=${kyc.id}`}
-                  className="text-[12.5px] font-semibold text-orange-700 underline-offset-4 hover:underline"
+                  className="print-hidden text-[12.5px] font-semibold text-orange-700 underline-offset-4 hover:underline"
                 >
                   {p.new}
                 </Link>
@@ -179,7 +183,7 @@ export default async function KycDetailPage({
         </div>
 
         <aside className="space-y-5">
-          <section className="card">
+          <section className={`card ${isPending ? "print-hidden" : ""}`}>
             <div className="border-b border-line px-5 py-4">
               <div className="flex items-center gap-2">
                 <UserCheck className="h-4 w-4 text-orange-600" aria-hidden />

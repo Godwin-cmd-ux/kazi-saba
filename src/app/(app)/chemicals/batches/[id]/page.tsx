@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { ArrowRightLeft, CalendarClock, Layers, ShieldCheck, TriangleAlert } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -30,9 +30,21 @@ function Detail({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-export default async function ChemicalBatchPage({ params }: { params: Promise<{ id: string }> }) {
-  const [{ t, locale }, user, { id }] = await Promise.all([getDictionary(), requireUser(), params]);
+export default async function ChemicalBatchPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ print?: string }>;
+}) {
+  const [{ t, locale }, user, { id }, query] = await Promise.all([
+    getDictionary(),
+    requireUser(),
+    params,
+    searchParams,
+  ]);
   assertPageAccess(user, ["chemical.inventory.view"]);
+  const printing = query.print === "1";
 
   const batch = await prisma.chemicalBatch.findUnique({
     where: { id },
@@ -50,7 +62,7 @@ export default async function ChemicalBatchPage({ params }: { params: Promise<{ 
       where: { batchId: batch.id },
       include: { createdBy: { select: { fullName: true } } },
       orderBy: { createdAt: "desc" },
-      take: 25,
+      take: printing ? undefined : 25,
     }),
     prisma.chemicalIssueLine.findMany({
       where: { batchId: batch.id, issue: { status: "PENDING" } },
@@ -76,7 +88,14 @@ export default async function ChemicalBatchPage({ params }: { params: Promise<{ 
 
   return (
     <div className="mx-auto max-w-[1150px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
+        printTitle={`${t.chemicals.batches.title}: ${batch.batchNumber}`}
+        printLabel={t.common.print}
+        printPeriod={formatDay(batch.receivedAt, localeKey)}
+        printFilters={[
+          `${batch.chemical.code} · ${batch.chemical.name}`,
+          `${t.chemicals.stock.location}: ${batch.location.name}`,
+        ]}
         eyebrow={`${batch.chemical.code} · ${batch.batchNumber}`}
         title={batch.chemical.name}
         description={t.chemicals.batches.body}
@@ -244,7 +263,7 @@ export default async function ChemicalBatchPage({ params }: { params: Promise<{ 
             )}
           </section>
 
-          <section className="card">
+          <section className="card print-hidden">
             <div className="border-b border-line px-5 py-4">
               <h2 className="section-title">{t.common.actions}</h2>
             </div>

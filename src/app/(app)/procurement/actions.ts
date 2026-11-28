@@ -15,7 +15,8 @@ import { assertDepartmentAccess } from "@/lib/hr/access";
 import type { ProcActionState } from "@/lib/procurement/form-state";
 import { parseDateInput, todayUtc } from "@/lib/hr/format";
 import { roundMoney, toAmount } from "@/lib/finance/format";
-import { postLedgerEntry } from "@/lib/finance/ledger";
+import { postLedgerEntry, withSerializable } from "@/lib/finance/ledger";
+import { ensureFinanceClearance, requireSourceClearance } from "@/lib/finance/clearance";
 import { poMatchSnapshot, poOutstanding } from "@/lib/procurement/match";
 import { supplierInvoiceNumber } from "@/lib/procurement/format";
 
@@ -472,7 +473,7 @@ export async function awardQuotationAction(
     });
     await tx.rfq.update({ where: { id: rfq.id }, data: { status: "AWARDED" } });
 
-    return tx.purchaseOrder.create({
+    const created = await tx.purchaseOrder.create({
       data: {
         quotationId: quotation.id,
         rfqId: rfq.id,
@@ -496,6 +497,15 @@ export async function awardQuotationAction(
         },
       },
     });
+    await ensureFinanceClearance(tx, {
+      sourceType: "purchase_order",
+      sourceId: created.id,
+      departmentCode: "PROC",
+      description: `Purchase order for ${quotation.supplier.name}`,
+      amount: toAmount(created.total),
+      requestedById: user.id,
+    });
+    return created;
   });
 
   await recordAudit({
@@ -516,75 +526,24 @@ export async function awardQuotationAction(
 
 export async function approvePurchaseOrderAction(
   _prev: ProcActionState,
-  formData: FormData,
+  _formData: FormData,
 ): Promise<ProcActionState> {
   const user = await requireUser();
   assertDepartmentAccess(user, "procurement");
   const { t } = await getDictionary();
   if (!hasPermission(user, "procurement.purchase_orders.approve")) return denied(t);
-
-  const po = await prisma.purchaseOrder.findUnique({ where: { id: text(formData, "poId") } });
-  if (!po) return failure(t.procurement.validation.notFound);
-  if (po.status !== "SUBMITTED") return failure(t.procurement.purchaseOrders.validation.alreadyProcessed);
-  if (po.createdById === user.id) return failure(t.procurement.purchaseOrders.validation.sameApprover);
-
-  await prisma.purchaseOrder.update({
-    where: { id: po.id },
-    data: { status: "APPROVED", approvedById: user.id, approvedAt: new Date() },
-  });
-
-  await recordAudit({
-    actorId: user.id,
-    actorEmail: user.email,
-    action: "procurement.purchase_order.approve",
-    module: "procurement",
-    entityType: "PurchaseOrder",
-    entityId: po.id,
-    description: `Approved purchase order ${po.seq}`,
-    oldValue: { status: po.status },
-    newValue: { status: "APPROVED" },
-    ipAddress: await auditContext(),
-  });
-
-  revalidateProcurement(`/procurement/purchase-orders/${po.id}`);
-  redirect(`/procurement/purchase-orders/${po.id}?saved=approved`);
+  return denied(t);
 }
 
 export async function rejectPurchaseOrderAction(
   _prev: ProcActionState,
-  formData: FormData,
+  _formData: FormData,
 ): Promise<ProcActionState> {
   const user = await requireUser();
   assertDepartmentAccess(user, "procurement");
   const { t } = await getDictionary();
   if (!hasPermission(user, "procurement.purchase_orders.approve")) return denied(t);
-
-  const po = await prisma.purchaseOrder.findUnique({ where: { id: text(formData, "poId") } });
-  if (!po) return failure(t.procurement.validation.notFound);
-  if (po.status !== "SUBMITTED") return failure(t.procurement.purchaseOrders.validation.alreadyProcessed);
-  if (po.createdById === user.id) return failure(t.procurement.purchaseOrders.validation.sameApprover);
-
-  const rejectionNote = optionalText(formData, "rejectionNote");
-  await prisma.purchaseOrder.update({
-    where: { id: po.id },
-    data: { status: "REJECTED", approvedById: user.id, approvedAt: new Date(), rejectionNote },
-  });
-
-  await recordAudit({
-    actorId: user.id,
-    actorEmail: user.email,
-    action: "procurement.purchase_order.reject",
-    module: "procurement",
-    entityType: "PurchaseOrder",
-    entityId: po.id,
-    description: `Rejected purchase order ${po.seq}`,
-    oldValue: { status: po.status },
-    newValue: { status: "REJECTED", note: rejectionNote ?? null },
-    ipAddress: await auditContext(),
-  });
-
-  revalidateProcurement(`/procurement/purchase-orders/${po.id}`);
-  redirect(`/procurement/purchase-orders/${po.id}?saved=rejected`);
+  return denied(t);
 }
 
 export async function createGoodsReceiptAction(
@@ -601,6 +560,9 @@ export async function createGoodsReceiptAction(
   const po = await prisma.purchaseOrder.findUnique({ where: { id: poId }, select: { id: true, status: true } });
   if (!po) return failure(t.procurement.validation.notFound);
   if (po.status !== "APPROVED") return failure(t.procurement.receipts.validation.notApproved);
+  if (!(await requireSourceClearance(prisma, "purchase_order", po.id))) {
+    return failure(t.procurement.receipts.validation.notApproved);
+  }
 
   const lineIds = formData.getAll("receiptLineId");
   const lineQuantities = formData.getAll("receiptLineQuantity");
@@ -610,6 +572,9 @@ export async function createGoodsReceiptAction(
   try {
     receiptId = await prisma.$transaction(
       async (tx) => {
+        if (!(await requireSourceClearance(tx, "purchase_order", po.id))) {
+          throw new Error("CLEARANCE_REQUIRED");
+        }
         const outstanding = await poOutstanding(tx, po.id);
         if (!outstanding) throw new Error("PO_NOT_FOUND");
         const byId = new Map(outstanding.map((line) => [line.id, line]));
@@ -650,6 +615,9 @@ export async function createGoodsReceiptAction(
     );
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
+    if (code === "CLEARANCE_REQUIRED") {
+      return failure(t.procurement.receipts.validation.notApproved);
+    }
     if (code === "OVER_QUANTITY") {
       return failure(t.procurement.receipts.validation.overQuantity);
     }
@@ -683,20 +651,57 @@ export async function postGoodsReceiptAction(
   const { t } = await getDictionary();
   if (!hasPermission(user, "procurement.receipts.post")) return denied(t);
 
-  const receipt = await prisma.goodsReceipt.findUnique({ where: { id: text(formData, "receiptId") } });
+  const receiptId = text(formData, "receiptId");
+  const receipt = await prisma.goodsReceipt.findUnique({ where: { id: receiptId } });
   if (!receipt) return failure(t.procurement.validation.notFound);
   if (receipt.status !== "PENDING") return failure(t.procurement.receipts.validation.alreadyPosted);
   if (receipt.createdById === user.id) return failure(t.procurement.receipts.validation.samePoster);
+  if (!(await requireSourceClearance(prisma, "purchase_order", receipt.poId))) {
+    return failure(t.procurement.receipts.validation.notApproved);
+  }
 
-  await prisma.goodsReceipt.update({
-    where: { id: receipt.id },
-    data: {
-      status: "POSTED",
-      inspectedById: user.id,
-      inspectedAt: new Date(),
-      inspectionNote: optionalText(formData, "inspectionNote"),
-    },
-  });
+  let outcome: "posted" | "unavailable" | "overQuantity";
+  try {
+    outcome = await withSerializable(async (tx) => {
+      const current = await tx.goodsReceipt.findUnique({
+        where: { id: receiptId },
+        include: { lines: { select: { poLineId: true, quantity: true } } },
+      });
+      if (!current || current.status !== "PENDING") return "unavailable";
+      if (current.createdById === user.id) return "unavailable";
+      if (!(await requireSourceClearance(tx, "purchase_order", current.poId))) return "unavailable";
+
+      await tx.purchaseOrder.update({
+        where: { id: current.poId },
+        data: { updatedAt: new Date() },
+      });
+      const outstanding = await poOutstanding(tx, current.poId);
+      if (!outstanding) return "unavailable";
+      const remainingByLine = new Map(outstanding.map((line) => [line.id, line.remaining]));
+      const quantities = new Map<string, number>();
+      for (const line of current.lines) {
+        quantities.set(line.poLineId, (quantities.get(line.poLineId) ?? 0) + toAmount(line.quantity));
+      }
+      for (const [poLineId, quantity] of quantities) {
+        if (quantity > (remainingByLine.get(poLineId) ?? 0) + 0.0005) return "overQuantity";
+      }
+
+      const updated = await tx.goodsReceipt.updateMany({
+        where: { id: current.id, status: "PENDING" },
+        data: {
+          status: "POSTED",
+          inspectedById: user.id,
+          inspectedAt: new Date(),
+          inspectionNote: optionalText(formData, "inspectionNote"),
+        },
+      });
+      return updated.count > 0 ? "posted" : "unavailable";
+    });
+  } catch {
+    return failure(t.procurement.validation.generic);
+  }
+  if (outcome === "overQuantity") return failure(t.procurement.receipts.validation.overQuantity);
+  if (outcome === "unavailable") return failure(t.procurement.receipts.validation.alreadyPosted);
 
   await recordAudit({
     actorId: user.id,
@@ -732,6 +737,9 @@ export async function createSupplierInvoiceAction(
   });
   if (!po) return failure(t.procurement.validation.notFound);
   if (po.status !== "APPROVED") return failure(t.procurement.invoices.validation.notApproved);
+  if (!(await requireSourceClearance(prisma, "purchase_order", po.id))) {
+    return failure(t.procurement.invoices.validation.notApproved);
+  }
 
   const invoiceNumberValue = text(formData, "invoiceNumber");
   if (!invoiceNumberValue) return failure(t.procurement.invoices.validation.invoiceNumberRequired);
@@ -739,38 +747,56 @@ export async function createSupplierInvoiceAction(
   const amount = numberValue(formData, "amount");
   if (!Number.isFinite(amount) || amount <= 0) return failure(t.procurement.invoices.validation.positive);
 
-  const snapshot = await poMatchSnapshot(prisma, po.id);
-  if (!snapshot) return failure(t.procurement.validation.notFound);
-  if (!snapshot.hasPostedReceipt) return failure(t.procurement.invoices.validation.noReceipt);
-  if (roundMoney(amount) > snapshot.available + 0.005) {
-    return failure(t.procurement.invoices.validation.amountExceeds);
-  }
-
-  const duplicate = await prisma.supplierInvoice.findUnique({
-    where: { supplierId_invoiceNumber: { supplierId: po.supplierId, invoiceNumber: invoiceNumberValue } },
-    select: { id: true },
-  });
-  if (duplicate) return failure(t.procurement.invoices.validation.duplicateInvoice);
-
   let invoiceId: string;
   try {
-    const invoice = await prisma.supplierInvoice.create({
-      data: {
-        poId: po.id,
-        supplierId: po.supplierId,
-        invoiceNumber: invoiceNumberValue,
-        invoiceDate,
-        amount: String(roundMoney(amount)),
-        status: "SUBMITTED",
-        notes: optionalText(formData, "notes"),
-        submittedById: user.id,
+    invoiceId = await prisma.$transaction(
+      async (tx) => {
+        if (!(await requireSourceClearance(tx, "purchase_order", po.id))) {
+          throw new Error("CLEARANCE_REQUIRED");
+        }
+        const snapshot = await poMatchSnapshot(tx, po.id);
+        if (!snapshot) throw new Error("PO_NOT_FOUND");
+        if (!snapshot.hasPostedReceipt) throw new Error("NO_RECEIPT");
+        if (roundMoney(amount) > snapshot.available + 0.005) throw new Error("AMOUNT_EXCEEDS");
+        const duplicate = await tx.supplierInvoice.findUnique({
+          where: { supplierId_invoiceNumber: { supplierId: po.supplierId, invoiceNumber: invoiceNumberValue } },
+          select: { id: true },
+        });
+        if (duplicate) throw new Error("DUPLICATE_INVOICE");
+        const invoice = await tx.supplierInvoice.create({
+          data: {
+            poId: po.id,
+            supplierId: po.supplierId,
+            invoiceNumber: invoiceNumberValue,
+            invoiceDate,
+            amount: String(roundMoney(amount)),
+            status: "SUBMITTED",
+            notes: optionalText(formData, "notes"),
+            submittedById: user.id,
+          },
+        });
+        await ensureFinanceClearance(tx, {
+          sourceType: "supplier_invoice",
+          sourceId: invoice.id,
+          departmentCode: "PROC",
+          description: `Supplier invoice ${invoice.invoiceNumber}`,
+          amount: roundMoney(amount),
+          requestedById: user.id,
+        });
+        return invoice.id;
       },
-    });
-    invoiceId = invoice.id;
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       return failure(t.procurement.invoices.validation.duplicateInvoice);
     }
+    const code = error instanceof Error ? error.message : "";
+    if (code === "CLEARANCE_REQUIRED") return failure(t.procurement.invoices.validation.notApproved);
+    if (code === "PO_NOT_FOUND") return failure(t.procurement.validation.notFound);
+    if (code === "NO_RECEIPT") return failure(t.procurement.invoices.validation.noReceipt);
+    if (code === "AMOUNT_EXCEEDS") return failure(t.procurement.invoices.validation.amountExceeds);
+    if (code === "DUPLICATE_INVOICE") return failure(t.procurement.invoices.validation.duplicateInvoice);
     throw error;
   }
 
@@ -792,82 +818,24 @@ export async function createSupplierInvoiceAction(
 
 export async function approveSupplierInvoiceAction(
   _prev: ProcActionState,
-  formData: FormData,
+  _formData: FormData,
 ): Promise<ProcActionState> {
   const user = await requireUser();
   assertDepartmentAccess(user, "procurement");
   const { t } = await getDictionary();
   if (!hasPermission(user, "procurement.invoices.approve")) return denied(t);
-
-  const invoice = await prisma.supplierInvoice.findUnique({ where: { id: text(formData, "invoiceId") } });
-  if (!invoice) return failure(t.procurement.validation.notFound);
-  if (invoice.status !== "SUBMITTED") return failure(t.procurement.invoices.validation.alreadyProcessed);
-  if (invoice.submittedById === user.id) return failure(t.procurement.invoices.validation.sameApprover);
-
-  const snapshot = await poMatchSnapshot(prisma, invoice.poId);
-  if (!snapshot) return failure(t.procurement.validation.notFound);
-  if (!snapshot.hasPostedReceipt) return failure(t.procurement.invoices.validation.noReceipt);
-  if (toAmount(invoice.amount) > snapshot.receivedValue + 0.005) {
-    return failure(t.procurement.invoices.validation.amountExceeds);
-  }
-
-  await prisma.supplierInvoice.update({
-    where: { id: invoice.id },
-    data: { status: "APPROVED", approvedById: user.id, approvedAt: new Date() },
-  });
-
-  await recordAudit({
-    actorId: user.id,
-    actorEmail: user.email,
-    action: "procurement.invoice.approve",
-    module: "procurement",
-    entityType: "SupplierInvoice",
-    entityId: invoice.id,
-    description: `Approved supplier invoice ${invoice.invoiceNumber}`,
-    oldValue: { status: invoice.status },
-    newValue: { status: "APPROVED" },
-    ipAddress: await auditContext(),
-  });
-
-  revalidateProcurement(`/procurement/invoices/${invoice.id}`);
-  redirect(`/procurement/invoices/${invoice.id}?saved=approved`);
+  return denied(t);
 }
 
 export async function rejectSupplierInvoiceAction(
   _prev: ProcActionState,
-  formData: FormData,
+  _formData: FormData,
 ): Promise<ProcActionState> {
   const user = await requireUser();
   assertDepartmentAccess(user, "procurement");
   const { t } = await getDictionary();
   if (!hasPermission(user, "procurement.invoices.approve")) return denied(t);
-
-  const invoice = await prisma.supplierInvoice.findUnique({ where: { id: text(formData, "invoiceId") } });
-  if (!invoice) return failure(t.procurement.validation.notFound);
-  if (invoice.status !== "SUBMITTED") return failure(t.procurement.invoices.validation.alreadyProcessed);
-  if (invoice.submittedById === user.id) return failure(t.procurement.invoices.validation.sameApprover);
-
-  const rejectionNote = optionalText(formData, "rejectionNote");
-  await prisma.supplierInvoice.update({
-    where: { id: invoice.id },
-    data: { status: "REJECTED", approvedById: user.id, approvedAt: new Date(), rejectionNote },
-  });
-
-  await recordAudit({
-    actorId: user.id,
-    actorEmail: user.email,
-    action: "procurement.invoice.reject",
-    module: "procurement",
-    entityType: "SupplierInvoice",
-    entityId: invoice.id,
-    description: `Rejected supplier invoice ${invoice.invoiceNumber}`,
-    oldValue: { status: invoice.status },
-    newValue: { status: "REJECTED", note: rejectionNote ?? null },
-    ipAddress: await auditContext(),
-  });
-
-  revalidateProcurement(`/procurement/invoices/${invoice.id}`);
-  redirect(`/procurement/invoices/${invoice.id}?saved=rejected`);
+  return denied(t);
 }
 
 export async function paySupplierInvoiceAction(
@@ -886,6 +854,9 @@ export async function paySupplierInvoiceAction(
   if (!invoice) return failure(t.procurement.validation.notFound);
   if (invoice.status === "PAID") return failure(t.procurement.invoices.validation.alreadyPaid);
   if (invoice.status !== "APPROVED") return failure(t.procurement.invoices.validation.notApproved);
+  if (!(await requireSourceClearance(prisma, "supplier_invoice", invoice.id))) {
+    return failure(t.procurement.invoices.validation.notApproved);
+  }
 
   const methodRaw = text(formData, "paymentMethod");
   const paymentMethod = PAYMENT_METHODS.includes(methodRaw as (typeof PAYMENT_METHODS)[number])
@@ -895,28 +866,35 @@ export async function paySupplierInvoiceAction(
     optionalText(formData, "paymentReference") ?? `${supplierInvoiceNumber(invoice.seq)}-${Date.now()}`;
   const paidAt = new Date();
 
-  await prisma.$transaction(async (tx) => {
-    await tx.supplierInvoice.update({
-      where: { id: invoice.id },
-      data: {
-        status: "PAID",
-        paidById: user.id,
-        paidAt,
-        paymentMethod,
-        paymentReference,
-      },
-    });
-    await postLedgerEntry(tx, {
-      entryDate: todayUtc(),
-      direction: "OUTFLOW",
-      category: "PROCUREMENT",
-      amount: toAmount(invoice.amount),
-      description: `Supplier payment ${supplierInvoiceNumber(invoice.seq)} · ${invoice.supplier.name}`,
-      sourceType: "supplier_invoice",
-      sourceId: invoice.id,
-      createdById: user.id,
-    });
-  });
+  const paid = await prisma.$transaction(
+    async (tx) => {
+      if (!(await requireSourceClearance(tx, "supplier_invoice", invoice.id))) return false;
+      const updated = await tx.supplierInvoice.updateMany({
+        where: { id: invoice.id, status: "APPROVED" },
+        data: {
+          status: "PAID",
+          paidById: user.id,
+          paidAt,
+          paymentMethod,
+          paymentReference,
+        },
+      });
+      if (updated.count === 0) return false;
+      await postLedgerEntry(tx, {
+        entryDate: todayUtc(),
+        direction: "OUTFLOW",
+        category: "PROCUREMENT",
+        amount: toAmount(invoice.amount),
+        description: `Supplier payment ${supplierInvoiceNumber(invoice.seq)} · ${invoice.supplier.name}`,
+        sourceType: "supplier_invoice",
+        sourceId: invoice.id,
+        createdById: user.id,
+      });
+      return true;
+    },
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+  );
+  if (!paid) return failure(t.procurement.invoices.validation.alreadyPaid);
 
   await recordAudit({
     actorId: user.id,

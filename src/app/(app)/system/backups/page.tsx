@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { DatabaseBackup, Download, Info } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -60,9 +60,12 @@ export default async function BackupsPage({
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.system.eyebrow}
         title={b.title}
+        printTitle={b.title}
+        printLabel={t.common.print}
+        printPeriod={records[0] ? `${b.started}: ${formatDayTime(records[0].startedAt, localeKey)}` : undefined}
         description={b.body}
         backHref="/dashboard"
         backLabel={t.system.back}
@@ -81,7 +84,7 @@ export default async function BackupsPage({
       {params.saved ? <FlashToast>{b.saved}</FlashToast> : null}
       {errorMessage ? <FlashToast tone="error">{errorMessage}</FlashToast> : null}
 
-      <section className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+      <section className="print-hidden card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-navy-100/70 text-navy">
           <Info className="h-[18px] w-[18px]" aria-hidden />
         </span>
@@ -94,14 +97,14 @@ export default async function BackupsPage({
         </Badge>
       </section>
 
-      {!ready ? <FormAlert tone="error">{b.configHint}</FormAlert> : null}
+      {!ready ? <div className="print-hidden"><FormAlert tone="error">{b.configHint}</FormAlert></div> : null}
 
       <section className="card overflow-hidden">
         {records.length === 0 ? (
           <EmptyState icon={DatabaseBackup} title={b.empty} body={b.emptyBody} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table minWidth="min-w-[1020px]">
                 <thead>
                   <tr>
@@ -137,7 +140,7 @@ export default async function BackupsPage({
                           </div>
                           {record.cloudError ? (
                             <p
-                              className="mt-1 max-w-[220px] truncate text-[10.5px] text-[#9a6a12]"
+                              className="mt-1 max-w-[220px] truncate print:overflow-visible print:whitespace-normal print:break-words print:text-clip text-[10.5px] text-[#9a6a12]"
                               title={record.cloudError}
                             >
                               {record.cloudError}
@@ -145,7 +148,7 @@ export default async function BackupsPage({
                           ) : null}
                           {record.error ? (
                             <p
-                              className="mt-1 max-w-[220px] truncate text-[10.5px] text-danger"
+                              className="mt-1 max-w-[220px] truncate print:overflow-visible print:whitespace-normal print:break-words print:text-clip text-[10.5px] text-danger"
                               title={record.error}
                             >
                               {record.error}
@@ -175,28 +178,34 @@ export default async function BackupsPage({
                         <Td>
                           <div className="flex flex-col gap-1">
                             {schemaHref ? (
-                              <a
-                                href={schemaHref}
-                                target={record.schemaUrl ? "_blank" : undefined}
-                                rel={record.schemaUrl ? "noreferrer" : undefined}
-                                className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-orange-700 hover:underline"
-                              >
-                                <Download className="h-3 w-3" aria-hidden />
-                                {b.schema} · {formatBytes(record.schemaBytes)}
-                              </a>
+                              <>
+                                <a
+                                  href={schemaHref}
+                                  target={record.schemaUrl ? "_blank" : undefined}
+                                  rel={record.schemaUrl ? "noreferrer" : undefined}
+                                  className="print-hidden inline-flex items-center gap-1 text-[11.5px] font-semibold text-orange-700 hover:underline"
+                                >
+                                  <Download className="h-3 w-3" aria-hidden />
+                                  {b.schema} · {formatBytes(record.schemaBytes)}
+                                </a>
+                                <span className="hidden print:inline">{b.schema} · {formatBytes(record.schemaBytes)}</span>
+                              </>
                             ) : (
                               <span className="text-[11.5px] text-muted">{b.schema} · —</span>
                             )}
                             {seedHref ? (
-                              <a
-                                href={seedHref}
-                                target={record.seedUrl ? "_blank" : undefined}
-                                rel={record.seedUrl ? "noreferrer" : undefined}
-                                className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-orange-700 hover:underline"
-                              >
-                                <Download className="h-3 w-3" aria-hidden />
-                                {b.seed} · {formatBytes(record.seedBytes)}
-                              </a>
+                              <>
+                                <a
+                                  href={seedHref}
+                                  target={record.seedUrl ? "_blank" : undefined}
+                                  rel={record.seedUrl ? "noreferrer" : undefined}
+                                  className="print-hidden inline-flex items-center gap-1 text-[11.5px] font-semibold text-orange-700 hover:underline"
+                                >
+                                  <Download className="h-3 w-3" aria-hidden />
+                                  {b.seed} · {formatBytes(record.seedBytes)}
+                                </a>
+                                <span className="hidden print:inline">{b.seed} · {formatBytes(record.seedBytes)}</span>
+                              </>
                             ) : (
                               <span className="text-[11.5px] text-muted">{b.seed} · —</span>
                             )}
@@ -217,7 +226,7 @@ export default async function BackupsPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {records.map((record) => {
                 const schemaHref =
                   record.schemaUrl ??

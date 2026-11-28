@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { FlashToast } from "@/components/ui/flash-toast";
-import { DebtTransactionDecision, DebtTransactionForm } from "@/components/finance/debt-forms";
+import { DebtTransactionForm } from "@/components/finance/debt-forms";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
@@ -14,6 +14,9 @@ import { assertPageAccess, canDo } from "@/lib/hr/access";
 import { formatDay, formatTzs } from "@/lib/hr/format";
 import { debtorBalance } from "@/lib/finance/ledger";
 import { debtorNumber, financeStatusKey, toAmount } from "@/lib/finance/format";
+import { clearanceStatusKey, sourceClearance } from "@/lib/finance/clearance";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
+import { ClearanceStatusCard } from "@/components/finance/clearance-status";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -48,6 +51,18 @@ export default async function DebtorAccountPage({
     },
   });
   if (!account) notFound();
+  const clearanceByTransaction = new Map(
+    await Promise.all(
+      account.transactions.map(async (transaction) => [
+        transaction.id,
+        await sourceClearance(prisma, "debt_transaction", transaction.id),
+      ] as const),
+    ),
+  );
+  const clearanceHistory = account.transactions.flatMap((transaction) => {
+    const clearance = clearanceByTransaction.get(transaction.id);
+    return clearance ? [{ transaction, clearance }] : [];
+  });
 
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const savedMessages: Record<string, string | undefined> = {
@@ -66,23 +81,32 @@ export default async function DebtorAccountPage({
   }
 
   const canCreate = canDo(user, "finance.debts.manage");
-  const canApprove = canDo(user, "finance.debts.approve");
+  const canOpenClearance = canDo(user, "finance.clearance.view");
   const pending = account.transactions.filter((transaction) => transaction.status === "PENDING");
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
-        eyebrow={t.finance.eyebrow}
-        title={account.name}
-        description={`${debtorNumber(account.seq)} · ${t.finance.debts.accountTypes[account.type]}`}
-        backHref="/finance/debts"
-        backLabel={t.finance.debts.title}
-        actions={
-          <Badge tone={account.type === "MINER" ? "orange" : "navy"}>
-            {t.finance.debts.accountTypes[account.type]}
-          </Badge>
-        }
+      <ReportPrintHeader
+        title={t.finance.debts.accountDetail}
+        filters={[account.name, debtorNumber(account.seq), t.finance.debts.accountTypes[account.type]]}
       />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.finance.eyebrow}
+          title={account.name}
+          description={`${debtorNumber(account.seq)} · ${t.finance.debts.accountTypes[account.type]}`}
+          backHref="/finance/debts"
+          backLabel={t.finance.debts.title}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone={account.type === "MINER" ? "orange" : "navy"}>
+                {t.finance.debts.accountTypes[account.type]}
+              </Badge>
+              <PrintReportButton label={t.common.print} />
+            </div>
+          }
+        />
+      </div>
 
       {savedMessage ? <FlashToast>{savedMessage}</FlashToast> : null}
 
@@ -121,6 +145,7 @@ export default async function DebtorAccountPage({
                 </thead>
                 <tbody>
                   {account.transactions.map((transaction) => {
+                    const clearance = clearanceByTransaction.get(transaction.id);
                     const increasing = transaction.type === "ADVANCE" || transaction.type === "CHARGE";
                     return (
                       <Tr key={transaction.id}>
@@ -137,6 +162,22 @@ export default async function DebtorAccountPage({
                             status={financeStatusKey(transaction.status)}
                             label={t.finance.statuses[transaction.status]}
                           />
+                          {clearance ? (
+                            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                              <StatusBadge
+                                status={clearanceStatusKey(clearance.status)}
+                                label={t.finance.clearance.statuses[clearance.status]}
+                              />
+                              {canOpenClearance ? (
+                                <Link
+                                  href={`/finance/clearance/${clearance.id}`}
+                                  className="font-mono text-[10.5px] font-semibold text-navy hover:underline"
+                                >
+                                  FC-{String(clearance.seq).padStart(5, "0")}
+                                </Link>
+                              ) : null}
+                            </div>
+                          ) : null}
                         </Td>
                       </Tr>
                     );
@@ -150,12 +191,14 @@ export default async function DebtorAccountPage({
           </section>
 
           {pending.length > 0 ? (
-            <section className="card">
+            <section className="card print-hidden">
               <div className="border-b border-line px-5 py-4 sm:px-6">
                 <h2 className="section-title">{t.finance.overview.pendingDebts}</h2>
               </div>
               <ul className="divide-y divide-line">
-                {pending.map((transaction) => (
+                {pending.map((transaction) => {
+                  const clearance = clearanceByTransaction.get(transaction.id);
+                  return (
                   <li key={transaction.id} className="space-y-3 px-5 py-4 sm:px-6">
                     <p className="text-[13px] font-semibold text-ink">
                       {t.finance.debts.transactionTypes[transaction.type]} · {formatTzs(transaction.amount)}
@@ -163,24 +206,56 @@ export default async function DebtorAccountPage({
                     <p className="text-[11.5px] text-muted">
                       {formatDay(transaction.transactionDate, localeKey)} · {transaction.createdBy.fullName}
                     </p>
-                    {canApprove ? (
-                      transaction.createdById === user.id ? (
-                        <p className="text-[11.5px] text-muted">{t.finance.debts.selfApprove}</p>
-                      ) : (
-                        <DebtTransactionDecision t={t} transactionId={transaction.id} />
-                      )
+                    {clearance ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StatusBadge
+                          status={clearanceStatusKey(clearance.status)}
+                          label={t.finance.clearance.statuses[clearance.status]}
+                        />
+                        {canOpenClearance ? (
+                          <Link
+                            href={`/finance/clearance/${clearance.id}`}
+                            className="font-mono text-[10.5px] font-semibold text-navy hover:underline"
+                          >
+                            FC-{String(clearance.seq).padStart(5, "0")}
+                          </Link>
+                        ) : null}
+                      </div>
                     ) : (
                       <p className="text-[11.5px] text-muted">{t.finance.debts.awaitingApproval}</p>
                     )}
                   </li>
-                ))}
+                  );
+                })}
               </ul>
+            </section>
+          ) : null}
+
+          {clearanceHistory.length > 0 ? (
+            <section className="space-y-4">
+              <h2 className="section-title">{t.finance.clearance.history}</h2>
+              <div className="grid gap-4 xl:grid-cols-2">
+                {clearanceHistory.map(({ transaction, clearance }) => (
+                  <div key={clearance.id} className="space-y-2">
+                    <p className="px-1 text-[12px] font-semibold text-ink">
+                      {t.finance.debts.transactionTypes[transaction.type]} · {formatTzs(transaction.amount)}
+                      {transaction.reference ? ` · ${transaction.reference}` : ""}
+                    </p>
+                    <ClearanceStatusCard
+                      t={t}
+                      locale={locale}
+                      canOpen={canOpenClearance}
+                      clearance={clearance}
+                    />
+                  </div>
+                ))}
+              </div>
             </section>
           ) : null}
         </div>
 
         <aside className="space-y-5">
-          <section className="card">
+          <section className="card print-hidden">
             <div className="border-b border-line px-5 py-4">
               <div className="flex items-center gap-2">
                 <Landmark className="h-4 w-4 text-orange-600" aria-hidden />
@@ -214,7 +289,7 @@ export default async function DebtorAccountPage({
 
           <Link
             href="/finance/debts"
-            className="card flex items-center justify-between px-5 py-3.5 text-[12.5px] font-semibold text-navy transition-colors hover:border-navy-200"
+            className="card flex items-center justify-between px-5 py-3.5 text-[12.5px] font-semibold text-navy transition-colors hover:border-navy-200 print-hidden"
           >
             {t.finance.debts.directory}
           </Link>

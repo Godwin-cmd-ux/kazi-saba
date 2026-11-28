@@ -97,6 +97,20 @@ export function CompleteWorkOrderForm({ t, orderId }: { t: Dictionary; orderId: 
           invalid={Boolean(errors.costTzs)}
         />
       </Field>
+      <Field
+        label={t.engineering.maintenance.payee}
+        htmlFor="payee"
+        hint={t.engineering.maintenance.costClearance}
+        error={errors.payee?.[0]}
+      >
+        <Input
+          id="payee"
+          name="payee"
+          type="text"
+          maxLength={160}
+          invalid={Boolean(errors.payee)}
+        />
+      </Field>
       <SubmitButton pendingLabel={t.common.loading} variant="success" className="sm:w-56">
         {t.engineering.maintenance.complete}
       </SubmitButton>

@@ -58,7 +58,21 @@ export async function totalCustody(db: Db): Promise<GoldBalance> {
   return { fine: roundGrams(fine), gross: roundGrams(gross) };
 }
 
-export async function availableFineAt(db: Db, locationId: string): Promise<number> {
+export async function availableFineAt(
+  db: Db,
+  locationId: string,
+  excludeSaleId?: string,
+): Promise<number> {
   const balance = await locationBalance(db, locationId);
-  return balance.fine;
+  const pending = await db.goldSale.groupBy({
+    by: ["locationId"],
+    where: {
+      locationId,
+      status: "SUBMITTED",
+      ...(excludeSaleId ? { id: { not: excludeSaleId } } : {}),
+    },
+    _sum: { fineWeight: true },
+  });
+  const reserved = pending.reduce((sum, row) => sum + Number(row._sum.fineWeight ?? 0), 0);
+  return roundGrams(balance.fine - reserved);
 }

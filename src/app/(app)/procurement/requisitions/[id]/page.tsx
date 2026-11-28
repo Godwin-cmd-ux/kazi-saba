@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/ui/badge";
 import { FormAlert } from "@/components/ui/alert";
 import { FlashToast } from "@/components/ui/flash-toast";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 import { RequisitionDecision } from "@/components/procurement/requisition-decision";
 import { RfqCreateForm } from "@/components/procurement/rfq-create-form";
 import { requireUser } from "@/lib/auth/session";
@@ -80,15 +81,23 @@ export default async function RequisitionDetailPage({
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
-      <PageHeader
-        eyebrow={t.procurement.eyebrow}
-        title={requisition.purpose}
-        description={`${requisitionNumber(requisition.seq, requisition.requestDate)} · ${formatDay(requisition.requestDate, localeKey)}`}
-        backHref="/procurement/requisitions"
-        backLabel={r.backToList}
+      <ReportPrintHeader
+        title={`${r.title}: ${requisition.purpose}`}
+        period={formatDay(requisition.requestDate, localeKey)}
+        filters={[requisitionNumber(requisition.seq, requisition.requestDate), r.statuses[requisition.status]]}
       />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.procurement.eyebrow}
+          title={requisition.purpose}
+          description={`${requisitionNumber(requisition.seq, requisition.requestDate)} · ${formatDay(requisition.requestDate, localeKey)}`}
+          backHref="/procurement/requisitions"
+          backLabel={r.backToList}
+          actions={<PrintReportButton label={t.common.print} />}
+        />
+      </div>
 
-      {savedMessage ? <FlashToast>{savedMessage}</FlashToast> : null}
+      {savedMessage ? <div className="print-hidden"><FlashToast>{savedMessage}</FlashToast></div> : null}
 
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
@@ -165,7 +174,7 @@ export default async function RequisitionDetailPage({
         </div>
 
         <aside className="space-y-5">
-          <section className="card">
+          <section className={isPending ? "card print-hidden" : "card"}>
             <div className="border-b border-line px-5 py-4">
               <div className="flex items-center gap-2">
                 <ClipboardCheck className="h-4 w-4 text-orange-600" aria-hidden />
@@ -222,7 +231,9 @@ export default async function RequisitionDetailPage({
                     {r.rfqOpen} · {rfqNumber(requisition.rfq.seq, requisition.rfq.issuedAt)}
                   </Link>
                 ) : canDo(user, "procurement.rfq.create") ? (
-                  <RfqCreateForm t={t} requisitionId={requisition.id} />
+                  <div className="print-hidden">
+                    <RfqCreateForm t={t} requisitionId={requisition.id} />
+                  </div>
                 ) : (
                   <p className="text-[12.5px] text-muted">{t.procurement.validation.notAllowed}</p>
                 )

@@ -105,6 +105,8 @@ test("super administrator keeps the original permission-based navigation", () =>
       en.nav.payroll,
       en.nav.debtCollection,
       en.nav.transactions,
+      en.nav.clearance,
+      en.nav.companyTax,
     ],
     chemicals: [
       en.nav.chemicalStock,

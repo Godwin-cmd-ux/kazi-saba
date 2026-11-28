@@ -2,20 +2,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Download, FileText, Pencil, TriangleAlert } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { FlashToast } from "@/components/ui/flash-toast";
 import { ExternalContractForm } from "@/components/hr/external-contract-form";
-import { ExternalContractControls } from "@/components/hr/external-contract-controls";
+import { ExternalContractClaimForm, ExternalContractControls } from "@/components/hr/external-contract-controls";
 import { DocumentUploadForm } from "@/components/hr/document-upload-form";
-import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 import { buttonClasses } from "@/components/ui/button";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertDepartmentAccess, assertPageAccess, canDo } from "@/lib/hr/access";
 import { sourceClearance } from "@/lib/finance/clearance";
+import { expenseNumber, financeStatusKey } from "@/lib/finance/format";
 import {
   documentNumber,
   formatDay,
@@ -76,6 +76,30 @@ export default async function ExternalContractDetailPage({
   });
   if (!contract) notFound();
   const clearance = await sourceClearance(prisma, "external_contract", contract.id);
+  const contractExpenses = await prisma.expense.findMany({
+    where: { supportingRef: contract.reference, category: "PROFESSIONAL" },
+    orderBy: [{ expenseDate: "desc" }, { createdAt: "desc" }],
+    select: { id: true, seq: true, expenseDate: true, amount: true, status: true, paidAt: true },
+  });
+  const committed = contractExpenses.reduce(
+    (sum, expense) => sum + (["SUBMITTED", "APPROVED", "PAID"].includes(expense.status) ? Number(expense.amount) : 0),
+    0,
+  );
+  const paid = contractExpenses.reduce((sum, expense) => sum + (expense.status === "PAID" ? Number(expense.amount) : 0), 0);
+  const remaining = Math.max(0, Number(contract.valueTzs ?? 0) - committed);
+  const claimable = ["CONTRACTOR", "SERVICE_PROVIDER", "CONSULTANT"].includes(contract.category);
+  const canClaim = claimable && contract.status === "ACTIVE" && remaining > 0 && clearance?.status === "CLEARED";
+  const claimHint = contract.status !== "ACTIVE"
+    ? x.claimNotActive
+    : Number(contract.valueTzs ?? 0) <= 0
+      ? x.claimRequiresValue
+      : clearance?.status !== "CLEARED"
+        ? x.clearancePending
+        : remaining <= 0
+          ? x.claimFullyCommitted
+          : !canDo(user, "management.external_contracts.edit")
+            ? t.management.errors.notAllowed
+            : null;
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const editing = query.edit === "1" && contract.status !== "ARCHIVED" && canDo(user, "management.external_contracts.edit");
   const savedMessage = query.saved === "created"
@@ -88,7 +112,9 @@ export default async function ExternalContractDetailPage({
           ? x.archived
           : query.saved === "document"
             ? t.management.documents.uploaded
-            : null;
+            : query.saved === "claim"
+              ? x.claimSubmitted
+              : null;
   const clearanceMessage = clearance?.status === "PENDING"
     ? x.clearancePending
     : clearance?.status === "CLEARED"
@@ -99,27 +125,31 @@ export default async function ExternalContractDetailPage({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <ReportPrintHeader title={x.title} filters={[contract.reference, contract.externalParty]} />
-      <div className="print-hidden">
-        <PageHeader
-          eyebrow={t.management.eyebrow}
-          title={contract.reference}
-          description={`${contract.title} · ${contract.externalParty}`}
-          backHref="/management/external-contracts"
-          backLabel={x.back}
-          actions={
-            <>
-              <PrintReportButton label={t.common.print} />
-              {canDo(user, "management.external_contracts.edit") && contract.status !== "ARCHIVED" && !editing ? (
-                <Link href={`/management/external-contracts/${contract.id}?edit=1`} className={buttonClasses({ variant: "secondary" })}>
-                  <Pencil className="h-4 w-4" aria-hidden />{x.edit}
-                </Link>
-              ) : null}
-              <StatusBadge status={hrStatusKey(contract.status)} label={x.statuses[contract.status]} />
-            </>
-          }
-        />
-      </div>
+      <ReportPageHeader
+        eyebrow={t.management.eyebrow}
+        title={contract.reference}
+        printTitle={`${x.detailTitle} · ${contract.reference}`}
+        printLabel={t.common.print}
+        printPeriod={`${formatDay(contract.startDate, localeKey)} – ${contract.endDate ? formatDay(contract.endDate, localeKey) : x.noEnd}`}
+        printFilters={[
+          `${x.externalParty}: ${contract.externalParty}`,
+          `${x.category}: ${x.categories[contract.category]}`,
+          `${x.status}: ${x.statuses[contract.status]}`,
+        ]}
+        description={`${contract.title} · ${contract.externalParty}`}
+        backHref="/management/external-contracts"
+        backLabel={x.back}
+        actions={
+          <>
+            {canDo(user, "management.external_contracts.edit") && contract.status !== "ARCHIVED" && !editing ? (
+              <Link href={`/management/external-contracts/${contract.id}?edit=1`} className={buttonClasses({ variant: "secondary" })}>
+                <Pencil className="h-4 w-4" aria-hidden />{x.edit}
+              </Link>
+            ) : null}
+            <StatusBadge status={hrStatusKey(contract.status)} label={x.statuses[contract.status]} />
+          </>
+        }
+      />
 
       {savedMessage ? <FlashToast>{savedMessage}</FlashToast> : null}
 
@@ -226,11 +256,11 @@ export default async function ExternalContractDetailPage({
                 <div className="flex min-w-0 items-start gap-2">
                   <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted" aria-hidden />
                   <div className="min-w-0">
-                    <p className="truncate text-[12.5px] font-medium text-ink">{document.title ?? document.fileName}</p>
+                    <p className="truncate print:overflow-visible print:whitespace-normal print:break-words print:text-clip text-[12.5px] font-medium text-ink">{document.title ?? document.fileName}</p>
                     <p className="text-[10.5px] text-muted">{documentNumber(document.seq)} · {formatDayTime(document.createdAt, localeKey)}</p>
                   </div>
                 </div>
-                <a href={`/api/hr/documents/${document.id}`} className="inline-flex shrink-0 items-center gap-1 text-[11.5px] font-semibold text-orange-700 hover:underline">
+                <a href={`/api/hr/documents/${document.id}`} className="print-hidden inline-flex shrink-0 items-center gap-1 text-[11.5px] font-semibold text-orange-700 hover:underline">
                   <Download className="h-3.5 w-3.5" aria-hidden />{t.common.download}
                 </a>
               </li>
@@ -244,6 +274,51 @@ export default async function ExternalContractDetailPage({
           </div>
         ) : null}
       </section>
+
+      {claimable ? (
+        <section className="card overflow-hidden">
+          <div className="border-b border-line px-5 py-4 sm:px-6">
+            <h2 className="section-title">{x.claimTitle}</h2>
+            <p className="mt-1 text-[12px] leading-5 text-muted">{x.claimBody}</p>
+          </div>
+          <dl className="grid gap-x-6 gap-y-4 border-b border-line p-5 sm:grid-cols-3 sm:p-6">
+            <Detail label={x.committed} value={formatTzs(committed)} />
+            <Detail label={x.paid} value={formatTzs(paid)} />
+            <Detail label={x.remaining} value={formatTzs(remaining)} />
+          </dl>
+          {contractExpenses.length > 0 ? (
+            <Table minWidth="min-w-[600px]">
+              <thead>
+                <tr>
+                  <Th>{x.reference}</Th>
+                  <Th>{t.finance.common.date}</Th>
+                  <Th>{t.finance.expenses.amount}</Th>
+                  <Th>{x.status}</Th>
+                  <Th>{t.finance.expenses.paidOn}</Th>
+                </tr>
+              </thead>
+              <tbody>{contractExpenses.map((expense) => (
+                <Tr key={expense.id}>
+                  <Td className="font-mono">{expenseNumber(expense.seq, expense.expenseDate)}</Td>
+                  <Td className="whitespace-nowrap">{formatDay(expense.expenseDate, localeKey)}</Td>
+                  <Td className="whitespace-nowrap">{formatTzs(expense.amount)}</Td>
+                  <Td><StatusBadge status={financeStatusKey(expense.status)} label={t.finance.statuses[expense.status]} /></Td>
+                  <Td className="whitespace-nowrap">{expense.paidAt ? formatDay(expense.paidAt, localeKey) : "—"}</Td>
+                </Tr>
+              ))}</tbody>
+            </Table>
+          ) : (
+            <p className="px-5 py-6 text-center text-[12.5px] text-muted">{x.claimEmpty}</p>
+          )}
+          {canClaim && canDo(user, "management.external_contracts.edit") ? (
+            <div className="print-hidden border-t border-line p-5">
+              <ExternalContractClaimForm t={t} contractId={contract.id} remaining={remaining} />
+            </div>
+          ) : claimHint ? (
+            <p className="border-t border-line px-5 py-4 text-[12.5px] text-muted">{claimHint}</p>
+          ) : null}
+        </section>
+      ) : null}
 
       <section className="card overflow-hidden">
         <div className="border-b border-line px-5 py-4 sm:px-6">

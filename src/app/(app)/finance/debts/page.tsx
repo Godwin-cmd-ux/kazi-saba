@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select } from "@/components/ui/field";
 import { EmptyState } from "@/components/ui/empty-state";
 import { buttonClasses } from "@/components/ui/button";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
@@ -49,23 +50,32 @@ export default async function DebtsPage({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
-        eyebrow={t.finance.eyebrow}
+      <ReportPrintHeader
         title={t.finance.debts.title}
-        description={t.finance.debts.body}
-        backHref="/finance"
-        backLabel={t.finance.back}
-        actions={
-          canDo(user, "finance.debts.manage") ? (
-            <Link href="/finance/debts/new" className={buttonClasses()}>
-              <Plus className="h-4 w-4" aria-hidden />
-              {t.finance.debts.newAccount}
-            </Link>
-          ) : null
-        }
+        filters={typeParam ? [t.finance.debts.accountTypes[typeParam]] : []}
       />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.finance.eyebrow}
+          title={t.finance.debts.title}
+          description={t.finance.debts.body}
+          backHref="/finance"
+          backLabel={t.finance.back}
+          actions={
+            <>
+              <PrintReportButton label={t.common.print} />
+              {canDo(user, "finance.debts.manage") ? (
+                <Link href="/finance/debts/new" className={buttonClasses()}>
+                  <Plus className="h-4 w-4" aria-hidden />
+                  {t.finance.debts.newAccount}
+                </Link>
+              ) : null}
+            </>
+          }
+        />
+      </div>
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5 print-hidden">
         <Select name="type" defaultValue={typeParam ?? ""} className="sm:w-56" aria-label={t.finance.debts.accountType}>
           <option value="">{t.finance.common.all}</option>
           {TYPES.map((type) => (
@@ -93,7 +103,7 @@ export default async function DebtsPage({
           <EmptyState icon={BadgeDollarSign} title={t.finance.debts.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table minWidth="min-w-[900px]">
                 <thead>
                   <tr>
@@ -138,7 +148,7 @@ export default async function DebtsPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {accounts.map((account) => {
                 const balance = Math.max(0, balances.get(account.id) ?? 0);
                 const href = account.type === "MINER" ? `/finance/miner-advances/${account.id}` : `/finance/debts/${account.id}`;

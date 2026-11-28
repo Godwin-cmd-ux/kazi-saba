@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ClipboardList, PlayCircle, ShieldCheck, Wrench } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Badge, StatusBadge, type BadgeTone } from "@/components/ui/badge";
 import { FlashToast } from "@/components/ui/flash-toast";
+import { ClearanceStatusCard } from "@/components/finance/clearance-status";
 import {
   CompleteWorkOrderForm,
   StartWorkOrderForm,
@@ -16,6 +17,8 @@ import { getDictionary } from "@/lib/locale";
 import { assertPageAccess, canDo } from "@/lib/hr/access";
 import { formatDayTime, formatTzs } from "@/lib/hr/format";
 import { engineeringStatusKey, workOrderNumber } from "@/lib/engineering/format";
+import { expenseNumber, financeStatusKey } from "@/lib/finance/format";
+import { sourceClearance } from "@/lib/finance/clearance";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -64,6 +67,15 @@ export default async function WorkOrderPage({
 
   if (!order) notFound();
 
+  const maintenanceExpense = await prisma.expense.findFirst({
+    where: { supportingRef: workOrderNumber(order.seq), category: "MAINTENANCE" },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, seq: true, expenseDate: true, payee: true, amount: true, status: true },
+  });
+  const clearance = maintenanceExpense
+    ? await sourceClearance(prisma, "expense", maintenanceExpense.id)
+    : null;
+
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const savedMessages: Record<string, string> = {
     created: t.engineering.maintenance.created,
@@ -76,13 +88,21 @@ export default async function WorkOrderPage({
 
   const canApprove = canDo(user, "engineering.maintenance.approve");
   const canComplete = canDo(user, "engineering.maintenance.complete");
+  const canViewExpense = canDo(user, "finance.expenses.view");
   const isOwnRequest = order.requestedById === user.id;
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.engineering.eyebrow}
         title={order.title}
+        printTitle={`${t.engineering.maintenance.title} · ${order.title}`}
+        printLabel={t.common.print}
+        printPeriod={`${workOrderNumber(order.seq)} · ${formatDayTime(order.createdAt, localeKey)}`}
+        printFilters={[
+          `${t.engineering.maintenance.priority}: ${t.engineering.maintenance.priorities[order.priority]}`,
+          `${t.engineering.maintenance.filterStatus}: ${t.engineering.maintenance.statuses[order.status]}`,
+        ]}
         description={`${workOrderNumber(order.seq)} · ${order.machine.code} · ${order.machine.name}`}
         backHref="/engineering/maintenance"
         backLabel={t.engineering.maintenance.backToList}
@@ -165,9 +185,36 @@ export default async function WorkOrderPage({
               </div>
             </section>
           ) : null}
+
+          {maintenanceExpense ? (
+            <section className="card">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
+                <h2 className="section-title">{t.finance.expenses.categories.MAINTENANCE}</h2>
+                <StatusBadge
+                  status={financeStatusKey(maintenanceExpense.status)}
+                  label={t.finance.statuses[maintenanceExpense.status]}
+                />
+              </div>
+              <dl className="grid gap-x-6 gap-y-4 p-5 sm:grid-cols-2 sm:p-6">
+                <Detail
+                  label={t.finance.expenses.number}
+                  value={canViewExpense ? (
+                    <Link
+                      href={`/finance/expenses/${maintenanceExpense.id}`}
+                      className="font-mono text-navy hover:text-orange-700 hover:underline"
+                    >
+                      {expenseNumber(maintenanceExpense.seq, maintenanceExpense.expenseDate)}
+                    </Link>
+                  ) : expenseNumber(maintenanceExpense.seq, maintenanceExpense.expenseDate)}
+                />
+                <Detail label={t.finance.expenses.payee} value={maintenanceExpense.payee} />
+                <Detail label={t.finance.expenses.amount} value={formatTzs(maintenanceExpense.amount)} />
+              </dl>
+            </section>
+          ) : null}
         </div>
 
-        <aside className="space-y-5">
+        <aside className="print-hidden space-y-5">
           <section className="card">
             <div className="border-b border-line px-5 py-4">
               <div className="flex items-center gap-2">
@@ -228,6 +275,13 @@ export default async function WorkOrderPage({
           </section>
         </aside>
       </div>
+
+      <ClearanceStatusCard
+        t={t}
+        locale={locale}
+        canOpen={canDo(user, "finance.clearance.view")}
+        clearance={clearance}
+      />
     </div>
   );
 }

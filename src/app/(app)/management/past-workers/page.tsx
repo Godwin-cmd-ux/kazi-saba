@@ -2,14 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Archive, Eye, Search } from "lucide-react";
 import type { Prisma } from "@prisma/client";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Input } from "@/components/ui/field";
 import { StatusBadge } from "@/components/ui/badge";
 import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FlashToast } from "@/components/ui/flash-toast";
-import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
@@ -63,15 +62,14 @@ export default async function PastWorkersPage({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <ReportPrintHeader title={t.management.past.title} filters={q ? [`${t.management.fields.search}: ${q}`] : []} />
-      <div className="print-hidden">
-        <PageHeader
-          eyebrow={t.management.eyebrow}
-          title={t.management.past.title}
-          description={t.management.past.body}
-          actions={<PrintReportButton label={t.common.print} />}
-        />
-      </div>
+      <ReportPageHeader
+        eyebrow={t.management.eyebrow}
+        title={t.management.past.title}
+        printTitle={t.management.past.title}
+        printLabel={t.common.print}
+        printFilters={q ? [`${t.management.fields.search}: ${q}`] : []}
+        description={t.management.past.body}
+      />
 
       {params.saved === "archived" ? <div className="print-hidden"><FlashToast>{t.management.employees.archived}</FlashToast></div> : null}
 
@@ -143,7 +141,7 @@ export default async function PastWorkersPage({
                       <Td className="whitespace-nowrap text-muted">
                         {employee.archivedAt ? formatDay(employee.archivedAt, localeKey) : "—"}
                       </Td>
-                      <Td className="max-w-[260px] truncate text-muted">{employee.archiveReason ?? "—"}</Td>
+                      <Td className="max-w-[260px] truncate print:overflow-visible print:whitespace-normal print:break-words print:text-clip text-muted">{employee.archiveReason ?? "—"}</Td>
                       <Td>
                         <StatusBadge status="archived" label={t.management.statuses.ARCHIVED} />
                       </Td>

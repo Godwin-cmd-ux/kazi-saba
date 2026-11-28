@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { ClipboardCheck, Receipt, ShoppingCart, Truck } from "lucide-react";
+import { Receipt, ShoppingCart, Truck } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/badge";
 import { FormAlert } from "@/components/ui/alert";
 import { FlashToast } from "@/components/ui/flash-toast";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
-import { PurchaseOrderDecision } from "@/components/procurement/purchase-order-decision";
+import { ClearanceStatusCard } from "@/components/finance/clearance-status";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
@@ -21,6 +21,8 @@ import {
   supplierInvoiceNumber,
 } from "@/lib/procurement/format";
 import { buttonClasses } from "@/components/ui/button";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
+import { sourceClearance } from "@/lib/finance/clearance";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -75,20 +77,25 @@ export default async function PurchaseOrderDetailPage({
         : query.saved === "rejected"
           ? p.savedRejected
           : null;
-  const isPending = po.status === "SUBMITTED";
-  const isCreator = po.createdById === user.id;
-  const canDecide = isPending && !isCreator && canDo(user, "procurement.purchase_orders.approve");
-  const approved = po.status === "APPROVED";
+  const clearance = await sourceClearance(prisma, "purchase_order", po.id);
+  const approved = po.status === "APPROVED" && clearance?.status === "CLEARED";
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
-      <PageHeader
-        eyebrow={t.procurement.eyebrow}
-        title={po.supplier.name}
-        description={`${purchaseOrderNumber(po.seq, po.orderDate)} · ${formatDay(po.orderDate, localeKey)}`}
-        backHref="/procurement/purchase-orders"
-        backLabel={p.backToList}
+      <ReportPrintHeader
+        title={purchaseOrderNumber(po.seq, po.orderDate)}
+        filters={[po.supplier.name, p.statuses[po.status]]}
       />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.procurement.eyebrow}
+          title={po.supplier.name}
+          description={`${purchaseOrderNumber(po.seq, po.orderDate)} · ${formatDay(po.orderDate, localeKey)}`}
+          backHref="/procurement/purchase-orders"
+          backLabel={p.backToList}
+          actions={<PrintReportButton label={t.common.print} />}
+        />
+      </div>
 
       {savedMessage ? <FlashToast>{savedMessage}</FlashToast> : null}
 
@@ -233,38 +240,20 @@ export default async function PurchaseOrderDetailPage({
         </div>
 
         <aside className="space-y-5">
-          <section className="card">
-            <div className="border-b border-line px-5 py-4">
-              <div className="flex items-center gap-2">
-                <ClipboardCheck className="h-4 w-4 text-orange-600" aria-hidden />
-                <h2 className="section-title">{p.approveTitle}</h2>
-              </div>
-              <p className="mt-1 text-[12px] leading-5 text-muted">{p.approveBody}</p>
-            </div>
-            <div className="space-y-3 p-5">
-              {isPending ? (
-                isCreator ? (
-                  <FormAlert tone="error">{p.selfApprove}</FormAlert>
-                ) : canDecide ? (
-                  <PurchaseOrderDecision t={t} poId={po.id} />
-                ) : (
-                  <p className="text-[12.5px] text-muted">{t.procurement.validation.notAllowed}</p>
-                )
-              ) : (
-                <dl className="grid gap-4">
-                  <Detail
-                    label={p.status}
-                    value={<StatusBadge status={procurementStatusKey(po.status)} label={p.statuses[po.status]} />}
-                  />
-                  <Detail label={p.approvedBy} value={po.approvedBy?.fullName} />
-                  <Detail label={p.approvedOn} value={po.approvedAt ? formatDayTime(po.approvedAt, localeKey) : null} />
-                  <Detail label={p.rejectionNote} value={po.rejectionNote} />
-                </dl>
-              )}
-            </div>
-          </section>
+          {clearance ? (
+            <ClearanceStatusCard
+              clearance={clearance}
+              t={t}
+              locale={locale}
+              canOpen={canDo(user, "finance.clearance.view")}
+            />
+          ) : (
+            <section className="card p-5">
+              <FormAlert tone="error">{t.procurement.validation.notAllowed}</FormAlert>
+            </section>
+          )}
 
-          <section className="card">
+          <section className="card print-hidden">
             <div className="border-b border-line px-5 py-4">
               <div className="flex items-center gap-2">
                 <ShoppingCart className="h-4 w-4 text-navy" aria-hidden />

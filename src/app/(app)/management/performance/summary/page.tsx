@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CalendarDays, CheckCircle2, ClipboardList, Clock3 } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { StatCard } from "@/components/ui/stat-card";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Badge, StatusBadge } from "@/components/ui/badge";
@@ -63,15 +63,19 @@ export default async function PerformanceSummaryPage({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.management.eyebrow}
         title={t.management.performance.summaryTitle}
+        printTitle={t.management.performance.summaryTitle}
+        printLabel={t.common.print}
+        printPeriod={formatDay(selectedDate, localeKey)}
+        printFilters={[`${t.management.performance.summaryDate}: ${dateInput}`]}
         description={t.management.performance.summaryBody}
         backHref="/management/performance"
         backLabel={t.management.performance.back}
       />
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-end sm:p-5">
+      <form method="get" className="print-hidden card flex flex-col gap-3 p-4 sm:flex-row sm:items-end sm:p-5">
         <div className="sm:w-64">
           <label htmlFor="date" className="mb-1.5 block text-[13px] font-medium text-ink">
             {t.management.performance.summaryDate}
@@ -148,7 +152,7 @@ export default async function PerformanceSummaryPage({
                 <Th>{t.management.performance.reportsCount}</Th>
                 <Th>{t.management.performance.submittedBy}</Th>
                 <Th>{t.management.fields.status}</Th>
-                <Th align="right">{t.common.actions}</Th>
+                <Th align="right" className="print-hidden">{t.common.actions}</Th>
               </tr>
             </thead>
             <tbody>
@@ -175,7 +179,7 @@ export default async function PerformanceSummaryPage({
                         ))}
                       </div>
                     </Td>
-                    <Td align="right">
+                    <Td align="right" className="print-hidden">
                       <div className="flex flex-wrap justify-end gap-1">
                         {entry.reports.map((report) => (
                           <Link
@@ -208,7 +212,7 @@ export default async function PerformanceSummaryPage({
                 <Th>{t.management.performance.department}</Th>
                 <Th>{t.management.performance.submittedBy}</Th>
                 <Th>{t.management.fields.status}</Th>
-                <Th align="right">{t.common.actions}</Th>
+                <Th align="right" className="print-hidden">{t.common.actions}</Th>
               </tr>
             </thead>
             <tbody>
@@ -223,7 +227,7 @@ export default async function PerformanceSummaryPage({
                       label={t.management.performance.statuses[report.status]}
                     />
                   </Td>
-                  <Td align="right">
+                  <Td align="right" className="print-hidden">
                     <Link
                       href={`/management/performance/${report.id}`}
                       className={buttonClasses({ variant: "ghost", size: "sm" })}

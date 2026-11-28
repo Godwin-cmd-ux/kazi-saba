@@ -1231,7 +1231,7 @@ model SalePayment {
   method         FinancePaymentMethod
   reference      String?
   notes          String?
-  status         SalePaymentStatus   @default(POSTED)
+  status         SalePaymentStatus    @default(POSTED)
   idempotencyKey String?              @unique
   receivedById   String
   receivedBy     User                 @relation("SalePaymentReceiver", fields: [receivedById], references: [id])
@@ -1493,6 +1493,7 @@ model CompanyTaxCalculation {
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
 
+  @@unique([taxType, periodStart, periodEnd, ruleId])
   @@index([taxType, periodStart])
   @@index([status])
 }

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { ArrowRightLeft, ShieldCheck } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/badge";
 import { FormAlert } from "@/components/ui/alert";
 import { FlashToast } from "@/components/ui/flash-toast";
@@ -36,7 +36,7 @@ export default async function IssueDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ saved?: string }>;
+  searchParams: Promise<{ saved?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, { id }, query] = await Promise.all([
     getDictionary(),
@@ -84,7 +84,11 @@ export default async function IssueDetailPage({
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
+        printTitle={`${t.chemicals.issues.number}: ${issueNumber(issue.seq, issue.issueDate)}`}
+        printLabel={t.common.print}
+        printPeriod={formatDay(issue.issueDate, localeKey)}
+        printFilters={[issue.requestedFor, t.chemicals.issues.statuses[issue.status]]}
         eyebrow={t.chemicals.eyebrow}
         title={issue.requestedFor}
         description={`${issueNumber(issue.seq, issue.issueDate)} · ${formatDay(issue.issueDate, localeKey)}`}
@@ -165,7 +169,7 @@ export default async function IssueDetailPage({
         </div>
 
         <aside className="space-y-5">
-          <section className="card">
+          <section className={`card ${isPending ? "print-hidden" : ""}`}>
             <div className="border-b border-line px-5 py-4">
               <div className="flex items-center gap-2">
                 {isPending ? (

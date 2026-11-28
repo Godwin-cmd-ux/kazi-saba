@@ -2,12 +2,7 @@
 
 import Link from "next/link";
 import { useActionState, useState } from "react";
-import {
-  approveDebtTransactionAction,
-  createDebtorAccountAction,
-  createDebtTransactionAction,
-  rejectDebtTransactionAction,
-} from "@/app/(app)/finance/actions";
+import { createDebtorAccountAction, createDebtTransactionAction } from "@/app/(app)/finance/actions";
 import { initialFinanceState, type FinanceActionState } from "@/lib/finance/form-state";
 import type { Dictionary } from "@/i18n";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
@@ -148,44 +143,5 @@ export function DebtTransactionForm({
         {t.finance.debts.newTransaction}
       </SubmitButton>
     </form>
-  );
-}
-
-export function DebtTransactionDecision({
-  t,
-  transactionId,
-}: {
-  t: Dictionary;
-  transactionId: string;
-}) {
-  const [approveState, approveAction] = useActionState<FinanceActionState, FormData>(
-    approveDebtTransactionAction,
-    initialFinanceState,
-  );
-  const [rejectState, rejectAction] = useActionState<FinanceActionState, FormData>(
-    rejectDebtTransactionAction,
-    initialFinanceState,
-  );
-
-  return (
-    <div className="space-y-3">
-      <form action={approveAction} className="space-y-2">
-        <input type="hidden" name="transactionId" value={transactionId} />
-        <ErrorAlert state={approveState} />
-        <SubmitButton pendingLabel={t.common.loading} variant="success">
-          {t.finance.debts.approve}
-        </SubmitButton>
-      </form>
-      <form action={rejectAction} className="space-y-2 border-t border-line pt-3">
-        <input type="hidden" name="transactionId" value={transactionId} />
-        <ErrorAlert state={rejectState} />
-        <Field label={t.finance.debts.rejectNote} htmlFor={`debt-note-${transactionId}`}>
-          <Textarea id={`debt-note-${transactionId}`} name="decisionNote" rows={2} />
-        </Field>
-        <SubmitButton pendingLabel={t.common.loading} variant="secondary" className="text-danger">
-          {t.finance.debts.reject}
-        </SubmitButton>
-      </form>
-    </div>
   );
 }

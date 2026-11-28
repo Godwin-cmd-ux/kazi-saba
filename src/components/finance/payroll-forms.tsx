@@ -3,11 +3,9 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import {
-  approvePayrollAction,
   generatePayrollAction,
   postPayrollAction,
   recalculatePayrollAction,
-  rejectPayrollAction,
   submitPayrollAction,
 } from "@/app/(app)/finance/actions";
 import { initialFinanceState, type FinanceActionState } from "@/lib/finance/form-state";
@@ -88,14 +86,12 @@ export function PayrollWorkflow({
   runId,
   status,
   canSubmit,
-  canApprove,
   canPost,
 }: {
   t: Dictionary;
   runId: string;
   status: string;
   canSubmit: boolean;
-  canApprove: boolean;
   canPost: boolean;
 }) {
   const [recalcState, recalcAction] = useActionState<FinanceActionState, FormData>(
@@ -104,14 +100,6 @@ export function PayrollWorkflow({
   );
   const [submitState, submitAction] = useActionState<FinanceActionState, FormData>(
     submitPayrollAction,
-    initialFinanceState,
-  );
-  const [approveState, approveAction] = useActionState<FinanceActionState, FormData>(
-    approvePayrollAction,
-    initialFinanceState,
-  );
-  const [rejectState, rejectAction] = useActionState<FinanceActionState, FormData>(
-    rejectPayrollAction,
     initialFinanceState,
   );
   const [postState, postAction] = useActionState<FinanceActionState, FormData>(
@@ -136,28 +124,6 @@ export function PayrollWorkflow({
             <ErrorAlert state={submitState} />
             <SubmitButton pendingLabel={t.common.loading} variant="navy">
               {t.finance.payroll.submit}
-            </SubmitButton>
-          </form>
-        </>
-      ) : null}
-
-      {status === "SUBMITTED" && canApprove ? (
-        <>
-          <form action={approveAction}>
-            <input type="hidden" name="runId" value={runId} />
-            <ErrorAlert state={approveState} />
-            <SubmitButton pendingLabel={t.common.loading} variant="success">
-              {t.finance.payroll.approve}
-            </SubmitButton>
-          </form>
-          <form action={rejectAction} className="space-y-2 border-t border-line pt-3">
-            <input type="hidden" name="runId" value={runId} />
-            <ErrorAlert state={rejectState} />
-            <Field label={t.finance.payroll.rejectNote} htmlFor="payroll-decision-note">
-              <Textarea id="payroll-decision-note" name="decisionNote" rows={2} />
-            </Field>
-            <SubmitButton pendingLabel={t.common.loading} variant="secondary" className="text-danger">
-              {t.finance.payroll.reject}
             </SubmitButton>
           </form>
         </>

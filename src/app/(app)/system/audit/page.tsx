@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import type { Prisma } from "@prisma/client";
 import { ScrollText } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Input, Select } from "@/components/ui/field";
 import { Pagination } from "@/components/ui/pagination";
@@ -24,7 +24,7 @@ const PAGE_SIZE = 20;
 export default async function AuditTrailPage({
   searchParams,
 }: {
-  searchParams: Promise<{ module?: string; q?: string; page?: string }>;
+  searchParams: Promise<{ module?: string; q?: string; page?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([
     getDictionary(),
@@ -36,6 +36,7 @@ export default async function AuditTrailPage({
   const a = t.system.audit;
 
   const page = Math.max(1, Number(params.page) || 1);
+  const print = params.print === "1";
   const q = (params.q ?? "").trim();
   const modules = await prisma.auditLog.findMany({
     distinct: ["module"],
@@ -64,8 +65,8 @@ export default async function AuditTrailPage({
     prisma.auditLog.findMany({
       where,
       orderBy: { createdAt: "desc" },
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      skip: print ? 0 : (page - 1) * PAGE_SIZE,
+      take: print ? undefined : PAGE_SIZE,
     }),
     prisma.auditLog.count({ where }),
   ]);
@@ -76,15 +77,21 @@ export default async function AuditTrailPage({
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.system.eyebrow}
         title={a.title}
+        printTitle={a.title}
+        printLabel={t.common.print}
+        printFilters={[
+          moduleParam ? `${a.module}: ${moduleLabel(moduleParam)}` : "",
+          q ? `${a.search}: ${q}` : "",
+        ].filter(Boolean)}
         description={a.body}
         backHref="/dashboard"
         backLabel={t.system.back}
       />
 
-      <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
+      <form method="get" className="print-hidden card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
         <Select name="module" defaultValue={moduleParam ?? ""} className="sm:w-56" aria-label={a.module}>
           <option value="">{a.allModules}</option>
           {modules.map((entry) => (
@@ -118,7 +125,7 @@ export default async function AuditTrailPage({
           <EmptyState icon={ScrollText} title={a.empty} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table minWidth="min-w-[980px]">
                 <thead>
                   <tr>
@@ -137,11 +144,11 @@ export default async function AuditTrailPage({
                       <Td className="whitespace-nowrap text-muted">
                         {formatDayTime(entry.createdAt, localeKey)}
                       </Td>
-                      <Td className="max-w-[180px] truncate text-muted">{entry.actorEmail}</Td>
+                      <Td className="max-w-[180px] truncate print:overflow-visible print:whitespace-normal print:break-words print:text-clip text-muted">{entry.actorEmail}</Td>
                       <Td className="whitespace-nowrap text-muted">{moduleLabel(entry.module)}</Td>
                       <Td className="font-mono text-[11px] text-navy">{entry.action}</Td>
                       <Td className="max-w-[320px] text-ink">{entry.description}</Td>
-                      <Td className="max-w-[140px] truncate font-mono text-[10.5px] text-muted">
+                      <Td className="max-w-[140px] truncate print:overflow-visible print:whitespace-normal print:break-words print:text-clip font-mono text-[10.5px] text-muted">
                         {entry.entityType ? `${entry.entityType}:${entry.entityId ?? "—"}` : "—"}
                       </Td>
                       <Td className="whitespace-nowrap font-mono text-[10.5px] text-muted">
@@ -153,7 +160,7 @@ export default async function AuditTrailPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {entries.map((entry) => (
                 <li key={entry.id} className="space-y-1 px-5 py-4">
                   <div className="flex items-start justify-between gap-3">
@@ -171,14 +178,16 @@ export default async function AuditTrailPage({
           </>
         )}
 
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          basePath="/system/audit"
-          params={{ module: moduleParam ?? "", q }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        {!print ? (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            basePath="/system/audit"
+            params={{ module: moduleParam ?? "", q }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        ) : null}
       </section>
     </div>
   );

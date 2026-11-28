@@ -14,13 +14,12 @@ import { assertDepartmentAccess } from "@/lib/hr/access";
 import type { ChemActionState } from "@/lib/chemicals/form-state";
 import {
   InsufficientStockError,
-  batchBalance,
   stockSnapshot,
   withSerializable,
 } from "@/lib/chemicals/ledger";
 import { parseDateInput } from "@/lib/hr/format";
-import { postLedgerEntry } from "@/lib/finance/ledger";
 import { roundMoney } from "@/lib/finance/format";
+import { ensureFinanceClearance } from "@/lib/finance/clearance";
 
 const UNITS = ["KG", "G", "L", "ML", "UNIT"] as const;
 const ADJUSTMENT_TYPES = ["POSITIVE", "NEGATIVE"] as const;
@@ -440,33 +439,41 @@ export async function createIssueAction(
     return { status: "error", message: t.chemicals.validation.notFound };
   }
 
-  const { balances, reservations } = await stockSnapshot(
-    prisma,
-    lines.map((line) => line.batchId),
-  );
-  const requested = new Map<string, number>();
-  for (const line of lines) {
-    requested.set(line.batchId, (requested.get(line.batchId) ?? 0) + line.quantity);
-  }
-  for (const [batchId, quantity] of requested) {
-    const available = (balances.get(batchId) ?? 0) - (reservations.get(batchId) ?? 0);
-    if (quantity > available + 1e-9) {
+  let issue;
+  try {
+    issue = await withSerializable(async (tx) => {
+      const { balances, reservations } = await stockSnapshot(
+        tx,
+        lines.map((line) => line.batchId),
+      );
+      const requested = new Map<string, number>();
+      for (const line of lines) {
+        requested.set(line.batchId, (requested.get(line.batchId) ?? 0) + line.quantity);
+      }
+      for (const [batchId, quantity] of requested) {
+        const available = (balances.get(batchId) ?? 0) - (reservations.get(batchId) ?? 0);
+        if (quantity > available + 1e-9) throw new InsufficientStockError();
+      }
+
+      return tx.chemicalIssue.create({
+        data: {
+          issueDate: parsed.data.issueDate,
+          requestedFor: parsed.data.requestedFor,
+          purpose: parsed.data.purpose,
+          notes: parsed.data.notes,
+          requestedById: user.id,
+          lines: {
+            create: lines.map((line) => ({ batchId: line.batchId, quantity: String(line.quantity) })),
+          },
+        },
+      });
+    });
+  } catch (error) {
+    if (error instanceof InsufficientStockError) {
       return { status: "error", message: t.chemicals.validation.insufficientStock };
     }
+    return { status: "error", message: t.chemicals.validation.concurrency };
   }
-
-  const issue = await prisma.chemicalIssue.create({
-    data: {
-      issueDate: parsed.data.issueDate,
-      requestedFor: parsed.data.requestedFor,
-      purpose: parsed.data.purpose,
-      notes: parsed.data.notes,
-      requestedById: user.id,
-      lines: {
-        create: lines.map((line) => ({ batchId: line.batchId, quantity: String(line.quantity) })),
-      },
-    },
-  });
 
   await recordAudit({
     actorId: user.id,
@@ -504,16 +511,34 @@ export async function approveIssueAction(
 
   try {
     await withSerializable(async (tx) => {
-      const balances = new Map<string, number>();
-      for (const line of issue.lines) {
-        if (!balances.has(line.batchId)) {
-          balances.set(line.batchId, await batchBalance(tx, line.batchId));
-        }
+      const current = await tx.chemicalIssue.findUnique({
+        where: { id: issueId },
+        include: { lines: { include: { batch: { include: { chemical: true } } } } },
+      });
+      if (!current || current.status !== "PENDING" || current.requestedById === user.id) {
+        throw new Error("Invalid chemical issue transition");
+      }
+
+      const batchIds = [...new Set(current.lines.map((line) => line.batchId))];
+      const { balances, reservations } = await stockSnapshot(tx, batchIds);
+      const ownReservations = new Map<string, number>();
+      for (const line of current.lines) {
+        ownReservations.set(line.batchId, (ownReservations.get(line.batchId) ?? 0) + Number(line.quantity));
+      }
+
+      const posted = new Map<string, number>();
+      for (const line of current.lines) {
+        const balance = balances.get(line.batchId) ?? 0;
+        const reservedForOthers = Math.max(
+          0,
+          (reservations.get(line.batchId) ?? 0) - (ownReservations.get(line.batchId) ?? 0),
+        );
+        const alreadyPosted = posted.get(line.batchId) ?? 0;
         const quantity = Number(line.quantity);
-        const available = balances.get(line.batchId) ?? 0;
+        const available = balance - reservedForOthers - alreadyPosted;
         if (quantity > available + 1e-9) throw new InsufficientStockError();
-        const balanceAfter = available - quantity;
-        balances.set(line.batchId, balanceAfter);
+        const balanceAfter = balance - alreadyPosted - quantity;
+        posted.set(line.batchId, alreadyPosted + quantity);
         await tx.chemicalMovement.create({
           data: {
             type: "ISSUE",
@@ -522,16 +547,17 @@ export async function approveIssueAction(
             quantity: line.quantity,
             balanceAfter: String(balanceAfter),
             sourceType: "issue",
-            sourceId: issue.id,
-            note: issue.purpose ?? `Issued to ${issue.requestedFor}`,
+            sourceId: current.id,
+            note: current.purpose ?? `Issued to ${current.requestedFor}`,
             createdById: user.id,
           },
         });
       }
-      await tx.chemicalIssue.update({
-        where: { id: issue.id },
+      const updated = await tx.chemicalIssue.updateMany({
+        where: { id: current.id, status: "PENDING" },
         data: { status: "APPROVED", decidedById: user.id, decidedAt: new Date() },
       });
+      if (updated.count === 0) throw new Error("Invalid chemical issue transition");
     });
   } catch (error) {
     if (error instanceof InsufficientStockError) {
@@ -572,15 +598,20 @@ export async function rejectIssueAction(
   if (!issue) return { status: "error", message: t.chemicals.validation.notFound };
   if (issue.status !== "PENDING") return { status: "error", message: t.chemicals.validation.invalidTransition };
 
-  await prisma.chemicalIssue.update({
-    where: { id: issue.id },
-    data: {
-      status: "REJECTED",
-      decidedById: user.id,
-      decidedAt: new Date(),
-      decisionNote,
-    },
-  });
+  try {
+    const updated = await withSerializable((tx) => tx.chemicalIssue.updateMany({
+      where: { id: issue.id, status: "PENDING" },
+      data: {
+        status: "REJECTED",
+        decidedById: user.id,
+        decidedAt: new Date(),
+        decisionNote,
+      },
+    }));
+    if (updated.count === 0) return { status: "error", message: t.chemicals.validation.invalidTransition };
+  } catch {
+    return { status: "error", message: t.chemicals.validation.concurrency };
+  }
 
   await recordAudit({
     actorId: user.id,
@@ -638,8 +669,10 @@ export async function createSaleAction(
   let saleId = "";
   try {
     saleId = await withSerializable(async (tx) => {
-      const balance = await batchBalance(tx, batch.id);
-      if (data.quantity > balance + 1e-9) throw new InsufficientStockError();
+      const { balances, reservations } = await stockSnapshot(tx, [batch.id]);
+      const balance = balances.get(batch.id) ?? 0;
+      const available = balance - (reservations.get(batch.id) ?? 0);
+      if (data.quantity > available + 1e-9) throw new InsufficientStockError();
       const sale = await tx.chemicalSale.create({
         data: {
           saleDate: data.saleDate,
@@ -648,20 +681,8 @@ export async function createSaleAction(
           batchId: batch.id,
           quantity: String(data.quantity),
           unitPriceTzs: String(data.unitPriceTzs),
+          status: "SUBMITTED",
           notes: data.notes,
-          createdById: user.id,
-        },
-      });
-      await tx.chemicalMovement.create({
-        data: {
-          type: "SALE",
-          chemicalId: batch.chemicalId,
-          batchId: batch.id,
-          quantity: String(data.quantity),
-          balanceAfter: String(balance - data.quantity),
-          sourceType: "sale",
-          sourceId: sale.id,
-          note: `Sale to ${data.customerName}`,
           createdById: user.id,
         },
       });
@@ -678,13 +699,13 @@ export async function createSaleAction(
           },
         }));
       const financeTotal = roundMoney(data.quantity * data.unitPriceTzs);
-      const financeSale = await tx.financeSale.create({
+      await tx.financeSale.create({
         data: {
           customerId: customer.id,
           customerName: customer.name,
           customerPhone: data.customerContact,
           saleDate: data.saleDate,
-          status: "POSTED",
+          status: "SUBMITTED",
           taxTreatment: "UNSPECIFIED",
           taxRate: "0",
           subtotal: String(financeTotal),
@@ -695,7 +716,6 @@ export async function createSaleAction(
           sourceId: sale.id,
           notes: data.notes,
           createdById: user.id,
-          approvedAt: new Date(),
           lines: {
             create: [
               {
@@ -709,15 +729,13 @@ export async function createSaleAction(
           },
         },
       });
-      await postLedgerEntry(tx, {
-        entryDate: data.saleDate,
-        direction: "INFLOW",
-        category: "SALES",
-        amount: financeTotal,
+      await ensureFinanceClearance(tx, {
+        sourceType: "chemical_sale",
+        sourceId: sale.id,
+        departmentCode: "CHEM",
         description: `Chemical sale to ${data.customerName}`,
-        sourceType: "finance_sale",
-        sourceId: financeSale.id,
-        createdById: user.id,
+        amount: financeTotal,
+        requestedById: user.id,
       });
       return sale.id;
     });
@@ -826,31 +844,42 @@ export async function approveAdjustmentAction(
     return { status: "error", message: t.chemicals.validation.sameApprover };
   }
 
+  let outcome: "approved" | "invalid" | "self";
   try {
-    await withSerializable(async (tx) => {
-      const balance = await batchBalance(tx, adjustment.batchId);
-      const quantity = Number(adjustment.quantity);
-      if (adjustment.type === "NEGATIVE" && quantity > balance + 1e-9) {
+    outcome = await withSerializable(async (tx) => {
+      const current = await tx.chemicalAdjustment.findUnique({
+        where: { id: adjustmentId },
+        include: { batch: { include: { chemical: true } } },
+      });
+      if (!current || current.status !== "PENDING") return "invalid";
+      if (current.requestedById === user.id) return "self";
+      const { balances, reservations } = await stockSnapshot(tx, [current.batchId]);
+      const balance = balances.get(current.batchId) ?? 0;
+      const reserved = reservations.get(current.batchId) ?? 0;
+      const quantity = Number(current.quantity);
+      if (current.type === "NEGATIVE" && quantity > balance - reserved + 1e-9) {
         throw new InsufficientStockError();
       }
-      const balanceAfter = adjustment.type === "POSITIVE" ? balance + quantity : balance - quantity;
+      const balanceAfter = current.type === "POSITIVE" ? balance + quantity : balance - quantity;
       await tx.chemicalMovement.create({
         data: {
-          type: adjustment.type === "POSITIVE" ? "ADJUSTMENT_POSITIVE" : "ADJUSTMENT_NEGATIVE",
-          chemicalId: adjustment.batch.chemicalId,
-          batchId: adjustment.batchId,
-          quantity: adjustment.quantity,
+          type: current.type === "POSITIVE" ? "ADJUSTMENT_POSITIVE" : "ADJUSTMENT_NEGATIVE",
+          chemicalId: current.batch.chemicalId,
+          batchId: current.batchId,
+          quantity: current.quantity,
           balanceAfter: String(balanceAfter),
           sourceType: "adjustment",
-          sourceId: adjustment.id,
-          note: adjustment.reason,
+          sourceId: current.id,
+          note: current.reason,
           createdById: user.id,
         },
       });
-      await tx.chemicalAdjustment.update({
-        where: { id: adjustment.id },
+      const updated = await tx.chemicalAdjustment.updateMany({
+        where: { id: current.id, status: "PENDING" },
         data: { status: "APPROVED", decidedById: user.id, decidedAt: new Date() },
       });
+      if (updated.count === 0) throw new Error("Invalid chemical adjustment transition");
+      return "approved";
     });
   } catch (error) {
     if (error instanceof InsufficientStockError) {
@@ -858,6 +887,8 @@ export async function approveAdjustmentAction(
     }
     return { status: "error", message: t.chemicals.validation.concurrency };
   }
+  if (outcome === "self") return { status: "error", message: t.chemicals.validation.sameApprover };
+  if (outcome === "invalid") return { status: "error", message: t.chemicals.validation.invalidTransition };
 
   await recordAudit({
     actorId: user.id,
@@ -892,16 +923,26 @@ export async function rejectAdjustmentAction(
   if (adjustment.status !== "PENDING") {
     return { status: "error", message: t.chemicals.validation.invalidTransition };
   }
+  if (adjustment.requestedById === user.id) {
+    return { status: "error", message: t.chemicals.validation.sameApprover };
+  }
 
-  await prisma.chemicalAdjustment.update({
-    where: { id: adjustment.id },
-    data: {
-      status: "REJECTED",
-      decidedById: user.id,
-      decidedAt: new Date(),
-      decisionNote,
-    },
-  });
+  try {
+    const updated = await withSerializable((tx) => tx.chemicalAdjustment.updateMany({
+      where: { id: adjustment.id, status: "PENDING" },
+      data: {
+        status: "REJECTED",
+        decidedById: user.id,
+        decidedAt: new Date(),
+        decisionNote,
+      },
+    }));
+    if (updated.count === 0) {
+      return { status: "error", message: t.chemicals.validation.invalidTransition };
+    }
+  } catch {
+    return { status: "error", message: t.chemicals.validation.concurrency };
+  }
 
   await recordAudit({
     actorId: user.id,

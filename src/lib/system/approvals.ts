@@ -2,25 +2,19 @@ import type { SessionUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { formatTzs } from "@/lib/hr/format";
 import { hasPermission } from "@/lib/rbac";
+import { hasDepartmentAccess } from "@/lib/hr/access";
 import { adjustmentNumber, issueNumber } from "@/lib/chemicals/format";
-import { expenseNumber, payrollNumber, payrollPeriodLabel, salaryAdvanceNumber } from "@/lib/finance/format";
-import { kycNumber, purchaseNumber, saleNumber, transferNumber } from "@/lib/gold/format";
+import { kycNumber, transferNumber } from "@/lib/gold/format";
 import { leaveNumber } from "@/lib/hr/format";
-import { purchaseOrderNumber, requisitionNumber, supplierInvoiceNumber } from "@/lib/procurement/format";
+import { requisitionNumber } from "@/lib/procurement/format";
 
 export type ApprovalSectionKey =
+  | "financeClearance"
   | "requisitions"
-  | "purchaseOrders"
-  | "supplierInvoices"
-  | "expenses"
-  | "salaryAdvances"
-  | "payroll"
   | "leave"
   | "chemicalIssues"
   | "chemicalAdjustments"
   | "kyc"
-  | "goldPurchases"
-  | "goldSales"
   | "goldTransfers";
 
 export type ApprovalItem = {
@@ -44,6 +38,7 @@ const TAKE = 5;
 export async function getApprovalSections(
   user: SessionUser,
   localeKey = "en-GB",
+  itemLimit: number | null = TAKE,
 ): Promise<ApprovalSection[]> {
   const can = (key: string) => hasPermission(user, key);
   const tasks: Promise<ApprovalSection | null>[] = [];
@@ -57,7 +52,7 @@ export async function getApprovalSections(
           prisma.requisition.findMany({
             where,
             orderBy: { createdAt: "asc" },
-            take: TAKE,
+            take: itemLimit ?? undefined,
             include: { createdBy: { select: { fullName: true } } },
           }),
         ]);
@@ -78,167 +73,36 @@ export async function getApprovalSections(
     );
   }
 
-  if (can("procurement.purchase_orders.approve")) {
-    tasks.push(
-      (async () => {
-        const where = { status: "SUBMITTED" as const };
-        const [count, rows] = await Promise.all([
-          prisma.purchaseOrder.count({ where }),
-          prisma.purchaseOrder.findMany({
-            where,
-            orderBy: { createdAt: "asc" },
-            take: TAKE,
-            include: {
-              supplier: { select: { name: true } },
-              createdBy: { select: { fullName: true } },
-            },
-          }),
-        ]);
-        return {
-          key: "purchaseOrders" as const,
-          href: "/procurement/purchase-orders",
-          count,
-          items: rows.map((row) => ({
-            id: row.id,
-            reference: purchaseOrderNumber(row.seq, row.orderDate),
-            detail: `${row.supplier.name} · ${formatTzs(row.total)}`,
-            requestedBy: row.createdBy.fullName,
-            since: row.createdAt,
-            href: `/procurement/purchase-orders/${row.id}`,
-          })),
-        };
-      })(),
-    );
-  }
-
-  if (can("procurement.invoices.approve")) {
-    tasks.push(
-      (async () => {
-        const where = { status: "SUBMITTED" as const };
-        const [count, rows] = await Promise.all([
-          prisma.supplierInvoice.count({ where }),
-          prisma.supplierInvoice.findMany({
-            where,
-            orderBy: { createdAt: "asc" },
-            take: TAKE,
-            include: {
-              supplier: { select: { name: true } },
-              submittedBy: { select: { fullName: true } },
-            },
-          }),
-        ]);
-        return {
-          key: "supplierInvoices" as const,
-          href: "/procurement/invoices",
-          count,
-          items: rows.map((row) => ({
-            id: row.id,
-            reference: supplierInvoiceNumber(row.seq),
-            detail: `${row.supplier.name} · ${formatTzs(row.amount)}`,
-            requestedBy: row.submittedBy.fullName,
-            since: row.createdAt,
-            href: `/procurement/invoices/${row.id}`,
-          })),
-        };
-      })(),
-    );
-  }
-
-  if (can("finance.expenses.approve")) {
-    tasks.push(
-      (async () => {
-        const where = { status: "SUBMITTED" as const };
-        const [count, rows] = await Promise.all([
-          prisma.expense.count({ where }),
-          prisma.expense.findMany({
-            where,
-            orderBy: { createdAt: "asc" },
-            take: TAKE,
-            include: { createdBy: { select: { fullName: true } } },
-          }),
-        ]);
-        return {
-          key: "expenses" as const,
-          href: "/finance/expenses",
-          count,
-          items: rows.map((row) => ({
-            id: row.id,
-            reference: expenseNumber(row.seq, row.expenseDate),
-            detail: `${row.payee} · ${formatTzs(row.amount)}`,
-            requestedBy: row.createdBy.fullName,
-            since: row.createdAt,
-            href: `/finance/expenses/${row.id}`,
-          })),
-        };
-      })(),
-    );
-  }
-
-  if (can("finance.salary_advances.approve")) {
+  if (hasDepartmentAccess(user, "finance") && can("finance.clearance.view")) {
     tasks.push(
       (async () => {
         const where = { status: "PENDING" as const };
         const [count, rows] = await Promise.all([
-          prisma.salaryAdvance.count({ where }),
-          prisma.salaryAdvance.findMany({
+          prisma.financeClearance.count({ where }),
+          prisma.financeClearance.findMany({
             where,
             orderBy: { createdAt: "asc" },
-            take: TAKE,
-            include: {
-              employee: { select: { fullName: true } },
-              createdBy: { select: { fullName: true } },
-            },
+            take: itemLimit ?? undefined,
+            include: { requestedBy: { select: { fullName: true } } },
           }),
         ]);
         return {
-          key: "salaryAdvances" as const,
-          href: "/finance/salary-advances",
+          key: "financeClearance" as const,
+          href: "/finance/clearance",
           count,
           items: rows.map((row) => ({
             id: row.id,
-            reference: salaryAdvanceNumber(row.seq, row.requestDate),
-            detail: `${row.employee.fullName} · ${formatTzs(row.amount)}`,
-            requestedBy: row.createdBy.fullName,
+            reference: `FC-${String(row.seq).padStart(5, "0")}`,
+            detail: `${row.departmentCode} · ${formatTzs(row.amount)}`,
+            requestedBy: row.requestedBy.fullName,
             since: row.createdAt,
-            href: `/finance/salary-advances/${row.id}`,
+            href: `/finance/clearance/${row.id}`,
           })),
         };
       })(),
     );
   }
 
-  if (can("finance.payroll.approve")) {
-    tasks.push(
-      (async () => {
-        const where = { status: "SUBMITTED" as const };
-        const [count, rows] = await Promise.all([
-          prisma.payrollRun.count({ where }),
-          prisma.payrollRun.findMany({
-            where,
-            orderBy: { createdAt: "asc" },
-            take: TAKE,
-            include: {
-              createdBy: { select: { fullName: true } },
-              _count: { select: { items: true } },
-            },
-          }),
-        ]);
-        return {
-          key: "payroll" as const,
-          href: "/finance/payroll",
-          count,
-          items: rows.map((row) => ({
-            id: row.id,
-            reference: payrollNumber(row.seq, row.year, row.month),
-            detail: `${payrollPeriodLabel(row.year, row.month, localeKey)} · ${row._count.items}`,
-            requestedBy: row.createdBy.fullName,
-            since: row.createdAt,
-            href: `/finance/payroll/${row.id}`,
-          })),
-        };
-      })(),
-    );
-  }
 
   if (can("management.leave.approve")) {
     tasks.push(
@@ -249,7 +113,7 @@ export async function getApprovalSections(
           prisma.leaveRequest.findMany({
             where,
             orderBy: { createdAt: "asc" },
-            take: TAKE,
+            take: itemLimit ?? undefined,
             include: {
               employee: { select: { fullName: true } },
               requestedBy: { select: { fullName: true } },
@@ -282,7 +146,7 @@ export async function getApprovalSections(
           prisma.chemicalIssue.findMany({
             where,
             orderBy: { createdAt: "asc" },
-            take: TAKE,
+            take: itemLimit ?? undefined,
             include: { requestedBy: { select: { fullName: true } } },
           }),
         ]);
@@ -312,7 +176,7 @@ export async function getApprovalSections(
           prisma.chemicalAdjustment.findMany({
             where,
             orderBy: { createdAt: "asc" },
-            take: TAKE,
+            take: itemLimit ?? undefined,
             include: {
               requestedBy: { select: { fullName: true } },
               batch: { include: { chemical: { select: { name: true } } } },
@@ -345,7 +209,7 @@ export async function getApprovalSections(
           prisma.sellerKyc.findMany({
             where,
             orderBy: { createdAt: "asc" },
-            take: TAKE,
+            take: itemLimit ?? undefined,
             include: { createdBy: { select: { fullName: true } } },
           }),
         ]);
@@ -366,69 +230,6 @@ export async function getApprovalSections(
     );
   }
 
-  if (can("gold.purchases.approve")) {
-    tasks.push(
-      (async () => {
-        const where = { status: "SUBMITTED" as const };
-        const [count, rows] = await Promise.all([
-          prisma.goldPurchase.count({ where }),
-          prisma.goldPurchase.findMany({
-            where,
-            orderBy: { createdAt: "asc" },
-            take: TAKE,
-            include: {
-              kyc: { select: { legalName: true } },
-              createdBy: { select: { fullName: true } },
-            },
-          }),
-        ]);
-        return {
-          key: "goldPurchases" as const,
-          href: "/gold/purchases",
-          count,
-          items: rows.map((row) => ({
-            id: row.id,
-            reference: purchaseNumber(row.seq, row.purchaseDate),
-            detail: `${row.kyc.legalName} · ${formatTzs(row.netPayable)}`,
-            requestedBy: row.createdBy.fullName,
-            since: row.createdAt,
-            href: `/gold/purchases/${row.id}`,
-          })),
-        };
-      })(),
-    );
-  }
-
-  if (can("gold.sales.approve")) {
-    tasks.push(
-      (async () => {
-        const where = { status: "SUBMITTED" as const };
-        const [count, rows] = await Promise.all([
-          prisma.goldSale.count({ where }),
-          prisma.goldSale.findMany({
-            where,
-            orderBy: { createdAt: "asc" },
-            take: TAKE,
-            include: { createdBy: { select: { fullName: true } } },
-          }),
-        ]);
-        return {
-          key: "goldSales" as const,
-          href: "/gold/sales",
-          count,
-          items: rows.map((row) => ({
-            id: row.id,
-            reference: saleNumber(row.seq, row.saleDate),
-            detail: `${row.buyerName} · ${formatTzs(row.totalTzs)}`,
-            requestedBy: row.createdBy.fullName,
-            since: row.createdAt,
-            href: `/gold/sales/${row.id}`,
-          })),
-        };
-      })(),
-    );
-  }
-
   if (can("gold.transfers.receive")) {
     tasks.push(
       (async () => {
@@ -438,7 +239,7 @@ export async function getApprovalSections(
           prisma.goldTransfer.findMany({
             where,
             orderBy: { createdAt: "asc" },
-            take: TAKE,
+            take: itemLimit ?? undefined,
             include: {
               fromLocation: { select: { code: true } },
               toLocation: { select: { code: true } },

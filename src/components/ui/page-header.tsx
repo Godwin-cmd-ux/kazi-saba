@@ -1,6 +1,16 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
+
+type PageHeaderProps = {
+  eyebrow?: string;
+  title: string;
+  description?: string;
+  actions?: ReactNode;
+  backHref?: string;
+  backLabel?: string;
+};
 
 export function PageHeader({
   eyebrow,
@@ -9,14 +19,7 @@ export function PageHeader({
   actions,
   backHref,
   backLabel,
-}: {
-  eyebrow?: string;
-  title: string;
-  description?: string;
-  actions?: ReactNode;
-  backHref?: string;
-  backLabel?: string;
-}) {
+}: PageHeaderProps) {
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0">
@@ -37,5 +40,37 @@ export function PageHeader({
       </div>
       {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
+  );
+}
+
+/** Screen header plus a dedicated, filter-aware browser report header. */
+export function ReportPageHeader({
+  printTitle,
+  printLabel,
+  printPeriod,
+  printFilters,
+  actions,
+  ...props
+}: PageHeaderProps & {
+  printTitle: string;
+  printLabel: string;
+  printPeriod?: string;
+  printFilters?: string[];
+}) {
+  return (
+    <>
+      <ReportPrintHeader title={printTitle} period={printPeriod} filters={printFilters} />
+      <div className="print-hidden">
+        <PageHeader
+          {...props}
+          actions={
+            <>
+              <PrintReportButton label={printLabel} />
+              {actions}
+            </>
+          }
+        />
+      </div>
+    </>
   );
 }

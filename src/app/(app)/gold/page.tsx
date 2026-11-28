@@ -18,6 +18,7 @@ import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess, canDo } from "@/lib/hr/access";
+import { superAdminOnly } from "@/lib/finance/visibility";
 import { totalCustody } from "@/lib/gold/ledger";
 import { formatGrams } from "@/lib/gold/format";
 import { recentDayBuckets, seriesStart, sumByDay } from "@/lib/charts";
@@ -33,48 +34,54 @@ export default async function GoldOverviewPage() {
   assertPageAccess(user, ["gold.purchases.view"]);
 
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
+  const roleKeys = user.roles.map((role) => role.key);
   const trendBuckets = recentDayBuckets(7, localeKey);
   const trendStart = seriesStart(trendBuckets);
 
-  const [
-    custody,
-    pendingKyc,
-    purchasesToApprove,
-    salesToApprove,
-    inTransit,
-    lots,
-    purchaseTrendRows,
-  ] = await Promise.all([
-    totalCustody(prisma),
-    prisma.sellerKyc.count({ where: { status: "PENDING" } }),
-    prisma.goldPurchase.count({ where: { status: "SUBMITTED" } }),
-    prisma.goldSale.count({ where: { status: "SUBMITTED" } }),
-    prisma.goldTransfer.count({ where: { status: "IN_TRANSIT" } }),
-    prisma.goldLot.count(),
-    prisma.goldPurchase.findMany({
-      where: {
-        purchaseDate: { gte: trendStart },
-        status: { in: ["APPROVED", "RECEIVED"] },
-      },
-      select: { purchaseDate: true, fineWeight: true },
-    }),
-  ]);
+  const [pendingKyc, purchasesToApprove, salesToApprove, inTransit, management] =
+    await Promise.all([
+      prisma.sellerKyc.count({ where: { status: "PENDING" } }),
+      prisma.goldPurchase.count({ where: { status: "SUBMITTED" } }),
+      prisma.goldSale.count({ where: { status: "SUBMITTED" } }),
+      prisma.goldTransfer.count({ where: { status: "IN_TRANSIT" } }),
+      superAdminOnly(roleKeys, async () => {
+        const [custody, lots, purchaseTrendRows] = await Promise.all([
+          totalCustody(prisma),
+          prisma.goldLot.count(),
+          prisma.goldPurchase.findMany({
+            where: {
+              purchaseDate: { gte: trendStart },
+              status: { in: ["APPROVED", "RECEIVED"] },
+            },
+            select: { purchaseDate: true, fineWeight: true },
+          }),
+        ]);
+        const impurities = Math.max(
+          0,
+          Math.round((custody.gross - custody.fine) * 1000) / 1000,
+        );
+        const custodyMix: { label: string; value: number; tone: ChartTone }[] = [
+          { label: t.gold.overview.custodyFine, value: Math.max(0, custody.fine), tone: "orange" },
+          { label: t.gold.overview.custodyImpurities, value: impurities, tone: "steel" },
+        ];
+        const purchaseByDay = sumByDay(
+          purchaseTrendRows,
+          (row) => row.purchaseDate,
+          (row) => Number(row.fineWeight),
+          trendBuckets,
+        );
 
-  const impurities = Math.max(0, Math.round((custody.gross - custody.fine) * 1000) / 1000);
-  const custodyMix: { label: string; value: number; tone: ChartTone }[] = [
-    { label: t.gold.overview.custodyFine, value: Math.max(0, custody.fine), tone: "orange" },
-    { label: t.gold.overview.custodyImpurities, value: impurities, tone: "steel" },
-  ];
-  const purchaseByDay = sumByDay(
-    purchaseTrendRows,
-    (row) => row.purchaseDate,
-    (row) => Number(row.fineWeight),
-    trendBuckets,
-  );
-  const purchaseTrend = trendBuckets.map((bucket, index) => ({
-    label: bucket.label,
-    value: purchaseByDay[index],
-  }));
+        return {
+          custody,
+          lots,
+          custodyMix,
+          purchaseTrend: trendBuckets.map((bucket, index) => ({
+            label: bucket.label,
+            value: purchaseByDay[index],
+          })),
+        };
+      }),
+    ]);
 
   const quickActions = [
     {
@@ -131,23 +138,27 @@ export default async function GoldOverviewPage() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <StatCard
-          icon={Vault}
-          label={t.gold.overview.fineInCustody}
-          value={`${formatGrams(custody.fine, localeKey)} g`}
-          tone="navy"
-          hint={t.gold.inventory.body}
-          href="/gold/inventory"
-        />
-        <StatCard
-          icon={Scale}
-          label={t.gold.overview.grossInCustody}
-          value={`${formatGrams(custody.gross, localeKey)} g`}
-          tone="success"
-          hint={`${lots} ${t.gold.inventory.totalLots}`}
-          href="/gold/inventory"
-        />
+      <div className={`grid gap-4 sm:grid-cols-2 ${management ? "xl:grid-cols-3" : "xl:grid-cols-4"}`}>
+        {management ? (
+          <>
+            <StatCard
+              icon={Vault}
+              label={t.gold.overview.fineInCustody}
+              value={`${formatGrams(management.custody.fine, localeKey)} g`}
+              tone="navy"
+              hint={t.gold.inventory.body}
+              href="/gold/inventory"
+            />
+            <StatCard
+              icon={Scale}
+              label={t.gold.overview.grossInCustody}
+              value={`${formatGrams(management.custody.gross, localeKey)} g`}
+              tone="success"
+              hint={`${management.lots} ${t.gold.inventory.totalLots}`}
+              href="/gold/inventory"
+            />
+          </>
+        ) : null}
         <StatCard
           icon={UserCheck}
           label={t.gold.overview.pendingKyc}
@@ -182,40 +193,42 @@ export default async function GoldOverviewPage() {
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <section className="card">
-          <div className="border-b border-line px-5 py-4 sm:px-6">
-            <h2 className="section-title">{t.gold.overview.custodyMixTitle}</h2>
-            <p className="mt-0.5 text-[12px] leading-5 text-muted">{t.gold.overview.custodyMixBody}</p>
-          </div>
-          <DonutChart
-            items={custodyMix}
-            emptyLabel={t.gold.overview.custodyMixEmpty}
-            valueFormatter={(value) => formatGrams(value, localeKey)}
-          />
-        </section>
-        <section className="card lg:col-span-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4 sm:px-6">
-            <div>
-              <h2 className="section-title">{t.gold.overview.purchasesTrendTitle}</h2>
-              <p className="mt-0.5 text-[12px] leading-5 text-muted">
-                {t.gold.overview.purchasesTrendBody}
-              </p>
+      {management ? (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <section className="card">
+            <div className="border-b border-line px-5 py-4 sm:px-6">
+              <h2 className="section-title">{t.gold.overview.custodyMixTitle}</h2>
+              <p className="mt-0.5 text-[12px] leading-5 text-muted">{t.gold.overview.custodyMixBody}</p>
             </div>
-            <Link
-              href="/gold/purchases"
-              className="text-[12.5px] font-semibold text-orange-700 underline-offset-4 hover:underline"
-            >
-              {t.common.viewAll}
-            </Link>
-          </div>
-          <ColumnChart
-            items={purchaseTrend}
-            emptyLabel={t.gold.overview.purchasesTrendEmpty}
-            valueFormatter={(value) => new Intl.NumberFormat(localeKey, { maximumFractionDigits: 1 }).format(value)}
-          />
-        </section>
-      </div>
+            <DonutChart
+              items={management.custodyMix}
+              emptyLabel={t.gold.overview.custodyMixEmpty}
+              valueFormatter={(value) => formatGrams(value, localeKey)}
+            />
+          </section>
+          <section className="card lg:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4 sm:px-6">
+              <div>
+                <h2 className="section-title">{t.gold.overview.purchasesTrendTitle}</h2>
+                <p className="mt-0.5 text-[12px] leading-5 text-muted">
+                  {t.gold.overview.purchasesTrendBody}
+                </p>
+              </div>
+              <Link
+                href="/gold/purchases"
+                className="text-[12.5px] font-semibold text-orange-700 underline-offset-4 hover:underline"
+              >
+                {t.common.viewAll}
+              </Link>
+            </div>
+            <ColumnChart
+              items={management.purchaseTrend}
+              emptyLabel={t.gold.overview.purchasesTrendEmpty}
+              valueFormatter={(value) => new Intl.NumberFormat(localeKey, { maximumFractionDigits: 1 }).format(value)}
+            />
+          </section>
+        </div>
+      ) : null}
 
       <div className="grid gap-5 xl:grid-cols-3">
         <section className="card xl:col-span-2">

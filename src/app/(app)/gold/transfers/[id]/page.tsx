@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { ArrowRightLeft, PackageCheck } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/badge";
 import { FormAlert } from "@/components/ui/alert";
 import { FlashToast } from "@/components/ui/flash-toast";
@@ -33,7 +33,7 @@ export default async function TransferDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ saved?: string }>;
+  searchParams: Promise<{ saved?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, { id }, query] = await Promise.all([
     getDictionary(),
@@ -64,7 +64,11 @@ export default async function TransferDetailPage({
 
   return (
     <div className="mx-auto max-w-[1000px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
+        printTitle={`${tr.number}: ${transferNumber(transfer.seq, transfer.transferDate)}`}
+        printLabel={t.common.print}
+        printPeriod={formatDay(transfer.transferDate, localeKey)}
+        printFilters={[tr.statuses[transfer.status]]}
         eyebrow={t.gold.eyebrow}
         title={transferNumber(transfer.seq, transfer.transferDate)}
         description={`${transfer.fromLocation.name} → ${transfer.toLocation.name}`}
@@ -98,7 +102,7 @@ export default async function TransferDetailPage({
             </dl>
           </section>
 
-          <section className="card">
+          <section className={`card ${isInTransit ? "print-hidden" : ""}`}>
             <div className="border-b border-line px-5 py-4 sm:px-6">
               <div className="flex items-center gap-2">
                 <ArrowRightLeft className="h-4 w-4 text-navy" aria-hidden />

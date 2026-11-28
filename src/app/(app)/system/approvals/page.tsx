@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, ClipboardCheck } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { requireUser } from "@/lib/auth/session";
@@ -15,22 +15,26 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t.system.approvals.title };
 }
 
-export default async function ApprovalsPage() {
-  const [{ t, locale }, user] = await Promise.all([getDictionary(), requireUser()]);
+export default async function ApprovalsPage({ searchParams }: { searchParams: Promise<{ print?: string }> }) {
+  const [{ t, locale }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
+  const print = params.print === "1";
   assertPageAccess(user, ["approvals.view"]);
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const a = t.system.approvals;
 
-  const sections = (await getApprovalSections(user, localeKey)).filter(
+  const sections = (await getApprovalSections(user, localeKey, print ? null : undefined)).filter(
     (section) => section.count > 0,
   );
   const pending = totalPending(sections);
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.system.eyebrow}
         title={a.title}
+        printTitle={a.title}
+        printLabel={t.common.print}
+        printFilters={[`${a.total}: ${pending}`]}
         description={a.body}
         backHref="/dashboard"
         backLabel={t.system.back}
@@ -56,7 +60,7 @@ export default async function ApprovalsPage() {
                 </div>
                 <Link
                   href={section.href}
-                  className="inline-flex items-center gap-1 text-[12px] font-semibold text-orange-700 hover:underline"
+                  className="print-hidden inline-flex items-center gap-1 text-[12px] font-semibold text-orange-700 hover:underline"
                 >
                   {a.open}
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden />
@@ -73,7 +77,7 @@ export default async function ApprovalsPage() {
                         <p className="font-mono text-[11.5px] font-semibold text-navy">
                           {item.reference}
                         </p>
-                        <p className="mt-0.5 truncate text-[12.5px] text-ink">{item.detail}</p>
+                        <p className="mt-0.5 truncate print:overflow-visible print:whitespace-normal print:break-words print:text-clip text-[12.5px] text-ink">{item.detail}</p>
                       </div>
                       <div className="shrink-0 text-[11px] text-muted sm:text-right">
                         <p>

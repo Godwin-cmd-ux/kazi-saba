@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CalendarDays, Coins, HardHat } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/badge";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -67,9 +67,16 @@ export default async function CasualWorkerDetailPage({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={casualNumber(worker.seq)}
         title={worker.fullName}
+        printTitle={`${t.management.casual.title} · ${worker.fullName}`}
+        printLabel={t.common.print}
+        printPeriod={casualNumber(worker.seq)}
+        printFilters={[
+          `${t.management.fields.department}: ${locale === "sw" ? worker.department.nameSw : worker.department.name}`,
+          `${t.management.fields.status}: ${t.management.statuses[worker.status]}`,
+        ]}
         description={`${locale === "sw" ? worker.department.nameSw : worker.department.name} · ${formatTzs(worker.dailyRate)}`}
         backHref="/management/casual-workers"
         backLabel={t.management.casual.back}
@@ -127,7 +134,7 @@ export default async function CasualWorkerDetailPage({
               <EmptyState icon={HardHat} title={t.management.casual.noAssignments} />
             ) : (
               <>
-                <div className="hidden sm:block">
+                <div className="hidden sm:block print:block">
                   <Table minWidth="min-w-[560px]">
                     <thead>
                       <tr>
@@ -151,7 +158,7 @@ export default async function CasualWorkerDetailPage({
                     </tbody>
                   </Table>
                 </div>
-                <ul className="divide-y divide-line sm:hidden">
+                <ul className="divide-y divide-line sm:hidden print:hidden">
                   {worker.assignments.map((assignment) => (
                     <li key={assignment.id} className="px-5 py-3">
                       <div className="flex items-start justify-between gap-3">
@@ -171,7 +178,7 @@ export default async function CasualWorkerDetailPage({
             )}
 
             {isActive && canDo(user, "management.casual_workers.create") ? (
-              <div className="border-t border-line p-5 sm:p-6">
+              <div className="print-hidden border-t border-line p-5 sm:p-6">
                 <h3 className="mb-3 text-[12.5px] font-semibold text-navy">{t.management.casual.addAssignment}</h3>
                 <CasualAssignmentForm t={t} workerId={worker.id} today={toDateInput(todayUtc())} />
               </div>
@@ -202,7 +209,7 @@ export default async function CasualWorkerDetailPage({
           </section>
 
           {isActive && canDo(user, "management.casual_workers.create") ? (
-            <section className="card card-pad">
+            <section className="print-hidden card card-pad">
               <h2 className="section-title">{t.management.fields.status}</h2>
               <p className="mt-1.5 text-[12px] leading-5 text-muted">{t.management.casual.inactiveHint}</p>
               <div className="mt-3">

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ClipboardCheck, Eye, Pencil, Plus, Search } from "lucide-react";
 import type { Prisma } from "@prisma/client";
-import { PageHeader } from "@/components/ui/page-header";
+import { ReportPageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Input, Select } from "@/components/ui/field";
 import { StatusBadge } from "@/components/ui/badge";
@@ -25,16 +25,19 @@ const PAGE_SIZE = 12;
 export default async function PerformancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; status?: string; department?: string; page?: string }>;
+  searchParams: Promise<{ q?: string; status?: string; department?: string; page?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
   assertDepartmentAccess(user, "management");
   assertPageAccess(user, ["management.performance.view"]);
 
   const q = (params.q ?? "").trim();
-  const statusParam = params.status ?? "";
+  const statusParam = ["DRAFT", "SUBMITTED", "REVIEWED", "APPROVED", "RETURNED"].includes(params.status ?? "")
+    ? params.status!
+    : "";
   const departmentId = params.department ?? "";
   const page = Math.max(1, Number(params.page) || 1);
+  const print = params.print === "1";
 
   const where: Prisma.DailyPerformanceReportWhereInput = {};
   if (["DRAFT", "SUBMITTED", "REVIEWED", "APPROVED", "RETURNED"].includes(statusParam)) {
@@ -58,8 +61,8 @@ export default async function PerformancePage({
         submittedBy: { select: { id: true, fullName: true } },
       },
       orderBy: [{ reportDate: "desc" }, { createdAt: "desc" }],
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      skip: print ? 0 : (page - 1) * PAGE_SIZE,
+      take: print ? undefined : PAGE_SIZE,
     }),
     prisma.dailyPerformanceReport.count({ where }),
     prisma.department.findMany({ orderBy: { sortOrder: "asc" } }),
@@ -67,12 +70,24 @@ export default async function PerformancePage({
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
+  const filterLabels = [
+    q ? `${t.common.search}: ${q}` : "",
+    departmentId
+      ? `${t.management.performance.department}: ${locale === "sw" ? departments.find((item) => item.id === departmentId)?.nameSw : departments.find((item) => item.id === departmentId)?.name}`
+      : "",
+    statusParam
+      ? `${t.management.fields.status}: ${t.management.performance.statuses[statusParam as "DRAFT" | "SUBMITTED" | "REVIEWED" | "APPROVED" | "RETURNED"]}`
+      : "",
+  ].filter((label): label is string => Boolean(label));
 
   return (
     <div className="mx-auto max-w-[1400px] space-y-5">
-      <PageHeader
+      <ReportPageHeader
         eyebrow={t.management.eyebrow}
         title={t.management.performance.title}
+        printTitle={t.management.performance.title}
+        printLabel={t.common.print}
+        printFilters={filterLabels}
         description={t.management.performance.body}
         actions={
           <>
@@ -95,7 +110,7 @@ export default async function PerformancePage({
         }
       />
 
-      <form method="get" className="card flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:p-5">
+      <form method="get" className="print-hidden card flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:p-5">
         <div className="relative flex-1">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted/60"
@@ -146,7 +161,7 @@ export default async function PerformancePage({
           <EmptyState icon={ClipboardCheck} title={t.management.performance.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table>
                 <thead>
                   <tr>
@@ -155,8 +170,9 @@ export default async function PerformancePage({
                     <Th>{t.management.performance.department}</Th>
                     <Th>{t.management.performance.submittedBy}</Th>
                     <Th>{t.management.performance.submittedAt}</Th>
+                    <Th className="hidden print:table-cell">{t.management.performance.workCompleted}</Th>
                     <Th>{t.management.fields.status}</Th>
-                    <Th align="right">{t.common.actions}</Th>
+                    <Th align="right" className="print-hidden">{t.common.actions}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -179,13 +195,14 @@ export default async function PerformancePage({
                       <Td className="whitespace-nowrap text-muted">
                         {report.submittedAt ? formatDay(report.submittedAt, localeKey) : "—"}
                       </Td>
+                      <Td className="hidden max-w-[260px] print:table-cell">{report.workCompleted}</Td>
                       <Td>
                         <StatusBadge
                           status={hrStatusKey(report.status)}
                           label={t.management.performance.statuses[report.status]}
                         />
                       </Td>
-                      <Td align="right">
+                      <Td align="right" className="print-hidden">
                         <div className="flex items-center justify-end gap-1">
                           {(report.status === "DRAFT" || report.status === "RETURNED") &&
                           report.submittedById === user.id &&
@@ -213,7 +230,7 @@ export default async function PerformancePage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {reports.map((report) => (
                 <li key={report.id}>
                   <Link href={`/management/performance/${report.id}`} className="block px-5 py-4 hover:bg-canvas/50">
@@ -240,14 +257,16 @@ export default async function PerformancePage({
           </>
         )}
 
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          basePath="/management/performance"
-          params={{ q, status: statusParam, department: departmentId, page: String(page) }}
-          previousLabel={t.common.previous}
-          nextLabel={t.common.next}
-        />
+        {!print ? (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            basePath="/management/performance"
+            params={{ q, status: statusParam, department: departmentId, page: String(page) }}
+            previousLabel={t.common.previous}
+            nextLabel={t.common.next}
+          />
+        ) : null}
       </section>
     </div>
   );

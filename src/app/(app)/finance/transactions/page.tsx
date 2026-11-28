@@ -13,9 +13,10 @@ import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess } from "@/lib/hr/access";
-import { hasSuperAdminRole } from "@/lib/roles";
+import { superAdminOnly } from "@/lib/finance/visibility";
 import { formatDay, formatTzs } from "@/lib/hr/format";
 import { ledgerNumber, toAmount } from "@/lib/finance/format";
+import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -41,7 +42,7 @@ const CATEGORIES = [
 export default async function TransactionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ direction?: string; category?: string; page?: string }>;
+  searchParams: Promise<{ direction?: string; category?: string; page?: string; print?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([
     getDictionary(),
@@ -57,14 +58,15 @@ export default async function TransactionsPage({
     "finance.salary_advances.view",
   ]);
 
-  const showManagement = hasSuperAdminRole(user.roles.map((role) => role.key));
+  const roleKeys = user.roles.map((role) => role.key);
   const directionParam = DIRECTIONS.includes(params.direction as (typeof DIRECTIONS)[number])
     ? (params.direction as (typeof DIRECTIONS)[number])
     : undefined;
   const categoryParam = CATEGORIES.includes(params.category as (typeof CATEGORIES)[number])
     ? (params.category as (typeof CATEGORIES)[number])
     : undefined;
-  const page = Math.max(1, Number(params.page) || 1);
+  const printing = params.print === "1";
+  const page = printing ? 1 : Math.max(1, Number(params.page) || 1);
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
 
   const where: Prisma.FinanceLedgerEntryWhereInput = {
@@ -77,19 +79,26 @@ export default async function TransactionsPage({
       where,
       include: { createdBy: { select: { fullName: true } } },
       orderBy: [{ entryDate: "desc" }, { seq: "desc" }],
-      skip: (page - 1) * PAGE_SIZE,
-      take: PAGE_SIZE,
+      skip: printing ? 0 : (page - 1) * PAGE_SIZE,
+      take: printing ? undefined : PAGE_SIZE,
     }),
     prisma.financeLedgerEntry.count({ where }),
-    prisma.financeLedgerEntry.groupBy({
-      by: ["direction"],
-      where,
-      _sum: { amount: true },
-    }),
+    superAdminOnly(roleKeys, () =>
+      prisma.financeLedgerEntry.groupBy({
+        // Invoice approvals are non-cash; collections are the actual inflow.
+        by: ["direction"],
+        where: { ...where, sourceType: { notIn: ["finance_sale", "chemical_sale"] } },
+        _sum: { amount: true },
+      }),
+    ),
   ]);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const inflow = toAmount(groups.find((group) => group.direction === "INFLOW")?._sum.amount ?? 0);
-  const outflow = toAmount(groups.find((group) => group.direction === "OUTFLOW")?._sum.amount ?? 0);
+  const movement = groups
+    ? {
+        inflow: toAmount(groups.find((group) => group.direction === "INFLOW")?._sum.amount ?? 0),
+        outflow: toAmount(groups.find((group) => group.direction === "OUTFLOW")?._sum.amount ?? 0),
+      }
+    : null;
 
   const paymentIds = entries.filter((entry) => entry.sourceType === "sale_payment").map((entry) => entry.sourceId);
   const debtIds = entries.filter((entry) => entry.sourceType === "debt_transaction").map((entry) => entry.sourceId);
@@ -122,6 +131,8 @@ export default async function TransactionsPage({
         const saleId = paymentSale.get(entry.sourceId);
         return saleId ? `/finance/sales/${saleId}` : null;
       }
+      case "chemical_sale":
+        return `/chemicals/sales/${entry.sourceId}`;
       case "expense":
         return `/finance/expenses/${entry.sourceId}`;
       case "debt_transaction":
@@ -143,28 +154,38 @@ export default async function TransactionsPage({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
-      <PageHeader
-        eyebrow={t.finance.eyebrow}
+      <ReportPrintHeader
         title={t.finance.ledger.title}
-        description={t.finance.ledger.body}
-        backHref="/finance"
-        backLabel={t.finance.back}
+        filters={[
+          ...(directionParam ? [`${t.finance.ledger.direction}: ${t.finance.ledger.directions[directionParam]}`] : []),
+          ...(categoryParam ? [`${t.finance.ledger.category}: ${t.finance.ledger.categories[categoryParam]}`] : []),
+        ]}
       />
+      <div className="print-hidden">
+        <PageHeader
+          eyebrow={t.finance.eyebrow}
+          title={t.finance.ledger.title}
+          description={t.finance.ledger.body}
+          backHref="/finance"
+          backLabel={t.finance.back}
+          actions={<PrintReportButton label={t.common.print} />}
+        />
+      </div>
 
-      {showManagement ? (
+      {movement ? (
       <div className="grid gap-4 sm:grid-cols-3">
         <section className="card p-4 sm:p-5">
           <p className="text-[12px] font-medium text-muted">{t.finance.ledger.inflows}</p>
-          <p className="mt-1.5 text-[20px] font-bold leading-none text-success">{formatTzs(inflow)}</p>
+          <p className="mt-1.5 text-[20px] font-bold leading-none text-success">{formatTzs(movement.inflow)}</p>
         </section>
         <section className="card p-4 sm:p-5">
           <p className="text-[12px] font-medium text-muted">{t.finance.ledger.outflows}</p>
-          <p className="mt-1.5 text-[20px] font-bold leading-none text-danger">{formatTzs(outflow)}</p>
+          <p className="mt-1.5 text-[20px] font-bold leading-none text-danger">{formatTzs(movement.outflow)}</p>
         </section>
         <section className="card p-4 sm:p-5">
           <p className="text-[12px] font-medium text-muted">{t.finance.ledger.net}</p>
-          <p className={`mt-1.5 text-[20px] font-bold leading-none ${inflow - outflow >= 0 ? "text-navy" : "text-danger"}`}>
-            {formatTzs(inflow - outflow)}
+          <p className={`mt-1.5 text-[20px] font-bold leading-none ${movement.inflow - movement.outflow >= 0 ? "text-navy" : "text-danger"}`}>
+            {formatTzs(movement.inflow - movement.outflow)}
           </p>
         </section>
       </div>
@@ -215,7 +236,7 @@ export default async function TransactionsPage({
           <EmptyState icon={BookOpen} title={t.finance.ledger.noResults} />
         ) : (
           <>
-            <div className="hidden md:block">
+            <div className="hidden md:block print:block">
               <Table minWidth="min-w-[1040px]">
                 <thead>
                   <tr>
@@ -237,7 +258,7 @@ export default async function TransactionsPage({
                         <Td className="whitespace-nowrap text-muted">{formatDay(entry.entryDate, localeKey)}</Td>
                         <Td className="max-w-[280px]">
                           {href ? (
-                            <Link href={href} className="truncate font-medium text-navy hover:text-orange-700 hover:underline">
+                            <Link href={href} className={`${printing ? "whitespace-normal break-words" : "truncate"} font-medium text-navy hover:text-orange-700 hover:underline`}>
                               {entry.description}
                             </Link>
                           ) : (
@@ -267,7 +288,7 @@ export default async function TransactionsPage({
               </Table>
             </div>
 
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line md:hidden print:hidden">
               {entries.map((entry) => {
                 const href = sourceHref(entry);
                 return (
@@ -303,14 +324,16 @@ export default async function TransactionsPage({
               })}
             </ul>
 
-            <Pagination
-              page={page}
-              totalPages={totalPages}
-              basePath="/finance/transactions"
-              params={{ direction: directionParam, category: categoryParam }}
-              previousLabel={t.common.previous}
-              nextLabel={t.common.next}
-            />
+            <div className="print-hidden">
+              <Pagination
+                page={page}
+                totalPages={totalPages}
+                basePath="/finance/transactions"
+                params={{ direction: directionParam, category: categoryParam }}
+                previousLabel={t.common.previous}
+                nextLabel={t.common.next}
+              />
+            </div>
           </>
         )}
       </section>
