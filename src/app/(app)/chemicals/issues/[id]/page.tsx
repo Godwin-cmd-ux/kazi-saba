@@ -12,7 +12,7 @@ import { IssueDecision } from "@/components/chemicals/issue-decision";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
-import { assertPageAccess, canDo } from "@/lib/hr/access";
+import { assertPageAccess, canBypassMakerChecker, canDo } from "@/lib/hr/access";
 import { formatDay, formatDayTime } from "@/lib/hr/format";
 import { stockSnapshot } from "@/lib/chemicals/ledger";
 import { chemicalStatusKey, formatQty, issueNumber } from "@/lib/chemicals/format";
@@ -80,7 +80,7 @@ export default async function IssueDetailPage({
           : null;
   const isPending = issue.status === "PENDING";
   const isRequester = issue.requestedById === user.id;
-  const canDecide = isPending && !isRequester && canDo(user, "chemical.issues.approve");
+  const canDecide = isPending && (!isRequester || canBypassMakerChecker(user)) && canDo(user, "chemical.issues.approve");
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">

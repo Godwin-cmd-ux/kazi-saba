@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { decisionReturnPath } from "@/lib/system/approvals";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import type { Dictionary } from "@/i18n";
@@ -11,7 +12,7 @@ import { clientInfoFromHeaders, requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
 import { hasPermission } from "@/lib/rbac";
-import { assertDepartmentAccess } from "@/lib/hr/access";
+import { assertDepartmentAccess, canBypassMakerChecker } from "@/lib/hr/access";
 import type { ProcActionState } from "@/lib/procurement/form-state";
 import { parseDateInput, todayUtc } from "@/lib/hr/format";
 import { roundMoney, toAmount } from "@/lib/finance/format";
@@ -64,6 +65,7 @@ function revalidateProcurement(path?: string) {
     "/procurement/purchase-orders",
     "/procurement/receipts",
     "/procurement/invoices",
+    "/system/approvals",
     "/dashboard",
     "/finance/transactions",
   ]) {
@@ -234,12 +236,15 @@ export async function approveRequisitionAction(
   if (!hasPermission(user, "procurement.requisitions.approve")) return denied(t);
 
   const requisition = await prisma.requisition.findUnique({ where: { id: text(formData, "requisitionId") } });
+  const returnTo = decisionReturnPath(formData);
   if (!requisition) return failure(t.procurement.validation.notFound);
   if (requisition.status !== "SUBMITTED") return failure(t.procurement.requisitions.validation.alreadyProcessed);
-  if (requisition.createdById === user.id) return failure(t.procurement.requisitions.validation.sameApprover);
+  if (requisition.createdById === user.id && !canBypassMakerChecker(user)) {
+    return failure(t.procurement.requisitions.validation.sameApprover);
+  }
 
-  await prisma.requisition.update({
-    where: { id: requisition.id },
+  const decision = await prisma.requisition.updateMany({
+    where: { id: requisition.id, status: "SUBMITTED" },
     data: {
       status: "APPROVED",
       decidedById: user.id,
@@ -247,6 +252,7 @@ export async function approveRequisitionAction(
       decisionNote: optionalText(formData, "decisionNote"),
     },
   });
+  if (decision.count === 0) return failure(t.procurement.requisitions.validation.alreadyProcessed);
 
   await recordAudit({
     actorId: user.id,
@@ -262,7 +268,7 @@ export async function approveRequisitionAction(
   });
 
   revalidateProcurement(`/procurement/requisitions/${requisition.id}`);
-  redirect(`/procurement/requisitions/${requisition.id}?saved=approved`);
+  redirect(returnTo ?? `/procurement/requisitions/${requisition.id}?saved=approved`);
 }
 
 export async function rejectRequisitionAction(
@@ -275,12 +281,15 @@ export async function rejectRequisitionAction(
   if (!hasPermission(user, "procurement.requisitions.approve")) return denied(t);
 
   const requisition = await prisma.requisition.findUnique({ where: { id: text(formData, "requisitionId") } });
+  const returnTo = decisionReturnPath(formData);
   if (!requisition) return failure(t.procurement.validation.notFound);
   if (requisition.status !== "SUBMITTED") return failure(t.procurement.requisitions.validation.alreadyProcessed);
-  if (requisition.createdById === user.id) return failure(t.procurement.requisitions.validation.sameApprover);
+  if (requisition.createdById === user.id && !canBypassMakerChecker(user)) {
+    return failure(t.procurement.requisitions.validation.sameApprover);
+  }
 
-  await prisma.requisition.update({
-    where: { id: requisition.id },
+  const decision = await prisma.requisition.updateMany({
+    where: { id: requisition.id, status: "SUBMITTED" },
     data: {
       status: "REJECTED",
       decidedById: user.id,
@@ -288,6 +297,7 @@ export async function rejectRequisitionAction(
       decisionNote: optionalText(formData, "decisionNote"),
     },
   });
+  if (decision.count === 0) return failure(t.procurement.requisitions.validation.alreadyProcessed);
 
   await recordAudit({
     actorId: user.id,
@@ -303,7 +313,7 @@ export async function rejectRequisitionAction(
   });
 
   revalidateProcurement(`/procurement/requisitions/${requisition.id}`);
-  redirect(`/procurement/requisitions/${requisition.id}?saved=rejected`);
+  redirect(returnTo ?? `/procurement/requisitions/${requisition.id}?saved=rejected`);
 }
 
 export async function createRfqAction(
@@ -655,7 +665,9 @@ export async function postGoodsReceiptAction(
   const receipt = await prisma.goodsReceipt.findUnique({ where: { id: receiptId } });
   if (!receipt) return failure(t.procurement.validation.notFound);
   if (receipt.status !== "PENDING") return failure(t.procurement.receipts.validation.alreadyPosted);
-  if (receipt.createdById === user.id) return failure(t.procurement.receipts.validation.samePoster);
+  if (receipt.createdById === user.id && !canBypassMakerChecker(user)) {
+    return failure(t.procurement.receipts.validation.samePoster);
+  }
   if (!(await requireSourceClearance(prisma, "purchase_order", receipt.poId))) {
     return failure(t.procurement.receipts.validation.notApproved);
   }
@@ -668,7 +680,7 @@ export async function postGoodsReceiptAction(
         include: { lines: { select: { poLineId: true, quantity: true } } },
       });
       if (!current || current.status !== "PENDING") return "unavailable";
-      if (current.createdById === user.id) return "unavailable";
+      if (current.createdById === user.id && !canBypassMakerChecker(user)) return "unavailable";
       if (!(await requireSourceClearance(tx, "purchase_order", current.poId))) return "unavailable";
 
       await tx.purchaseOrder.update({

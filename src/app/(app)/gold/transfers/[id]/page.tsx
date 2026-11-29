@@ -10,7 +10,7 @@ import { TransferReceiveForm } from "@/components/gold/transfer-receive-form";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
-import { assertPageAccess, canDo } from "@/lib/hr/access";
+import { assertPageAccess, canBypassMakerChecker, canDo } from "@/lib/hr/access";
 import { formatDay, formatDayTime } from "@/lib/hr/format";
 import { formatGrams, formatPurity, goldStatusKey, transferNumber } from "@/lib/gold/format";
 
@@ -60,7 +60,7 @@ export default async function TransferDetailPage({
     query.saved === "created" ? tr.created : query.saved === "received" ? tr.savedReceived : null;
   const isInTransit = transfer.status === "IN_TRANSIT";
   const isCreator = transfer.createdById === user.id;
-  const canReceive = isInTransit && !isCreator && canDo(user, "gold.transfers.receive");
+  const canReceive = isInTransit && (!isCreator || canBypassMakerChecker(user)) && canDo(user, "gold.transfers.receive");
 
   return (
     <div className="mx-auto max-w-[1000px] space-y-5">

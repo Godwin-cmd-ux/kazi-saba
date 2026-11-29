@@ -11,7 +11,7 @@ import { AdjustmentDecision } from "@/components/chemicals/adjustment-decision";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
-import { assertPageAccess, canDo } from "@/lib/hr/access";
+import { assertPageAccess, canBypassMakerChecker, canDo } from "@/lib/hr/access";
 import { formatDay, formatDayTime } from "@/lib/hr/format";
 import { batchBalance } from "@/lib/chemicals/ledger";
 import { adjustmentNumber, chemicalStatusKey, formatQty } from "@/lib/chemicals/format";
@@ -73,7 +73,7 @@ export default async function AdjustmentDetailPage({
           : null;
   const isPending = adjustment.status === "PENDING";
   const isRequester = adjustment.requestedById === user.id;
-  const canDecide = isPending && !isRequester && canDo(user, "chemical.adjustments.approve");
+  const canDecide = isPending && (!isRequester || canBypassMakerChecker(user)) && canDo(user, "chemical.adjustments.approve");
 
   return (
     <div className="mx-auto max-w-[1000px] space-y-5">

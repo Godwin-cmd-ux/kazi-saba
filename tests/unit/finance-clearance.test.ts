@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Prisma } from "@prisma/client";
-import { ensureFinanceClearance } from "@/lib/finance/clearance";
+import type { SessionUser } from "@/lib/auth/session";
+import { canDecideClearance, ensureFinanceClearance } from "@/lib/finance/clearance";
+import { roundMoney } from "@/lib/finance/format";
+import { decisionReturnPath } from "@/lib/system/approvals";
 
 const request = {
   sourceType: "expense",
@@ -146,4 +149,42 @@ test("an unchanged pending request is not duplicated or rewritten", async () => 
 
   assert.equal(await ensureFinanceClearance(db, request), existing);
   assert.equal(writes, 0);
+});
+
+test("debt amounts round to cents before the minimum-value check", () => {
+  assert.equal(roundMoney(0.001), 0);
+  assert.equal(roundMoney(0.004), 0);
+  assert.equal(roundMoney(0.014), 0.01);
+  assert.equal(roundMoney(1234.567), 1234.57);
+});
+
+test("central approval decisions accept only the internal queue return path", () => {
+  const formData = (returnTo: string) => {
+    const form = new FormData();
+    form.set("returnTo", returnTo);
+    return form;
+  };
+
+  assert.equal(decisionReturnPath(formData("/system/approvals")), "/system/approvals?saved=1");
+  assert.equal(decisionReturnPath(formData("https://example.com")), null);
+  assert.equal(decisionReturnPath(formData("/finance/clearance")), null);
+  assert.equal(decisionReturnPath(new FormData()), null);
+});
+
+test("finance clearance allows Super Administrators to decide their own requests", () => {
+  const user = {
+    id: "officer-1",
+    permissions: ["finance.clearance.act"],
+    roles: [{ key: "super_admin" }],
+  } as SessionUser;
+  const regularOfficer = {
+    ...user,
+    roles: [{ key: "finance_officer" }],
+  } as SessionUser;
+
+  assert.equal(canDecideClearance(user, "officer-1"), true);
+  assert.equal(canDecideClearance(user, "officer-2"), true);
+  assert.equal(canDecideClearance(regularOfficer, "officer-1"), false);
+  assert.equal(canDecideClearance(regularOfficer, "officer-2"), true);
+  assert.equal(canDecideClearance({ ...user, permissions: [] }, "officer-2"), false);
 });

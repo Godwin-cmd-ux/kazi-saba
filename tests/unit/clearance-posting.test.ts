@@ -294,3 +294,76 @@ test("supplier invoice clearance approves a matched invoice", async () => {
 
   assert.deepEqual(calls, { invoiceUpdate: 1 });
 });
+
+function debtDatabase(type: "ADVANCE" | "REPAYMENT", amount = 500, approvedOutstanding = 1_000) {
+  const transaction = {
+    id: "debt-1",
+    accountId: "miner-1",
+    account: { id: "miner-1", name: "Test Miner" },
+    type,
+    amount: String(amount),
+    status: "PENDING",
+    transactionDate: new Date("2026-11-28T00:00:00.000Z"),
+  };
+  const calls = { update: 0, accountUpdate: 0, ledger: 0 };
+  const ledgerCreates: Array<{ direction: string; category: string; amount: string; sourceId: string }> = [];
+  const db = {
+    debtTransaction: {
+      findUnique: async () => transaction,
+      groupBy: async ({ where }: { where: { status: string } }) =>
+        where.status === "APPROVED"
+          ? [{ accountId: transaction.accountId, type: "ADVANCE", _sum: { amount: String(approvedOutstanding) } }]
+          : [],
+      updateMany: async ({ data }: { data: { status: string; decidedById: string } }) => {
+        calls.update += 1;
+        transaction.status = data.status;
+        return { count: 1 };
+      },
+    },
+    debtorAccount: { update: async () => { calls.accountUpdate += 1; } },
+    financeLedgerEntry: {
+      upsert: async ({ create }: { create: { direction: string; category: string; amount: string; sourceId: string } }) => {
+        calls.ledger += 1;
+        ledgerCreates.push(create);
+        return create;
+      },
+    },
+  } as unknown as Prisma.TransactionClient;
+  return { db, calls, transaction, ledgerCreates };
+}
+
+test("clearing a miner advance approves it and posts one outflow ledger entry", async () => {
+  const { db, calls, transaction, ledgerCreates } = debtDatabase("ADVANCE", 500);
+
+  await applyClearedSource(db, "debt_transaction", transaction.id, "approver-1");
+
+  assert.equal(transaction.status, "APPROVED");
+  assert.deepEqual(calls, { update: 1, accountUpdate: 0, ledger: 1 });
+  assert.equal(ledgerCreates.length, 1);
+  assert.equal(ledgerCreates[0]?.direction, "OUTFLOW");
+  assert.equal(ledgerCreates[0]?.category, "MINER_ADVANCE");
+  assert.equal(ledgerCreates[0]?.amount, "500");
+  assert.equal(ledgerCreates[0]?.sourceId, "debt-1");
+});
+
+test("clearing a miner repayment validates capacity and posts one inflow ledger entry", async () => {
+  const { db, calls, transaction, ledgerCreates } = debtDatabase("REPAYMENT", 500);
+
+  await applyClearedSource(db, "debt_transaction", transaction.id, "approver-1");
+
+  assert.equal(transaction.status, "APPROVED");
+  assert.deepEqual(calls, { update: 1, accountUpdate: 1, ledger: 1 });
+  assert.equal(ledgerCreates.length, 1);
+  assert.equal(ledgerCreates[0]?.direction, "INFLOW");
+  assert.equal(ledgerCreates[0]?.category, "MINER_REPAYMENT");
+  assert.equal(ledgerCreates[0]?.amount, "500");
+  assert.equal(ledgerCreates[0]?.sourceId, "debt-1");
+});
+
+test("miner repayment clearance fails when it exceeds outstanding without posting", async () => {
+  const { db, calls, transaction } = debtDatabase("REPAYMENT", 1_500, 1_000);
+
+  await assert.rejects(applyClearedSource(db, "debt_transaction", transaction.id, "approver-1"), ClearanceSourceError);
+  assert.equal(transaction.status, "PENDING");
+  assert.deepEqual(calls, { update: 0, accountUpdate: 1, ledger: 0 });
+});

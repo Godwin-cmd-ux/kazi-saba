@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FlashToast } from "@/components/ui/flash-toast";
 import { buttonClasses } from "@/components/ui/button";
 import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 import { requireUser } from "@/lib/auth/session";
@@ -20,8 +21,12 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t.finance.minerAdvances.title };
 }
 
-export default async function MinerAdvancesPage() {
-  const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+export default async function MinerAdvancesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ saved?: string }>;
+}) {
+  const [{ t }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
   assertPageAccess(user, ["finance.miner_advances.view"]);
 
   const accounts = await prisma.debtorAccount.findMany({
@@ -58,6 +63,8 @@ export default async function MinerAdvancesPage() {
           }
         />
       </div>
+
+      {params.saved === "debtorDeleted" ? <FlashToast>{t.finance.saved.debtorDeleted}</FlashToast> : null}
 
       <section className="card">
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">

@@ -5,18 +5,27 @@ import { HandCoins, Users } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { StatusBadge } from "@/components/ui/badge";
+import { buttonClasses } from "@/components/ui/button";
 import { FlashToast } from "@/components/ui/flash-toast";
-import { DebtTransactionForm } from "@/components/finance/debt-forms";
+import {
+  DebtorAccountActions,
+  DebtorAccountForm,
+  DebtTransactionActions,
+  DebtTransactionForm,
+  type EditableDebtorAccount,
+  type EditableDebtTransaction,
+} from "@/components/finance/debt-forms";
 import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess, canDo } from "@/lib/hr/access";
-import { formatDay, formatTzs } from "@/lib/hr/format";
+import { formatDay, formatTzs, toDateInput } from "@/lib/hr/format";
 import { debtorBalance } from "@/lib/finance/ledger";
 import { debtorNumber, financeStatusKey, toAmount } from "@/lib/finance/format";
 import { clearanceStatusKey, sourceClearance } from "@/lib/finance/clearance";
 import { ClearanceStatusCard } from "@/components/finance/clearance-status";
+import { canManageDebtorAccount, canManageUnapprovedDebtTransaction } from "@/lib/finance/visibility";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -28,7 +37,7 @@ export default async function MinerAdvanceDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ saved?: string }>;
+  searchParams: Promise<{ saved?: string; edit?: string; editAccount?: string }>;
 }) {
   const [{ t, locale }, user, { id }, query] = await Promise.all([
     getDictionary(),
@@ -65,13 +74,16 @@ export default async function MinerAdvanceDetailPage({
   });
 
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
-  const savedMessages: Record<string, string | undefined> = {
-    debtor: t.finance.saved.debtor,
-    transaction: t.finance.saved.transaction,
-    transactionApproved: t.finance.saved.transactionApproved,
-    transactionRejected: t.finance.saved.transactionRejected,
-  };
-  const savedMessage = query.saved ? savedMessages[query.saved] : undefined;
+  const savedMessages = new Map<string, string>([
+    ["debtor", t.finance.saved.debtor],
+    ["debtorUpdated", t.finance.saved.debtorUpdated],
+    ["transaction", t.finance.saved.transaction],
+    ["transactionUpdated", t.finance.saved.transactionUpdated],
+    ["transactionDeleted", t.finance.saved.transactionDeleted],
+    ["transactionApproved", t.finance.saved.transactionApproved],
+    ["transactionRejected", t.finance.saved.transactionRejected],
+  ]);
+  const savedMessage = query.saved ? savedMessages.get(query.saved) : undefined;
 
   const outstanding = Math.max(0, await debtorBalance(prisma, account.id));
   const totals = { ADVANCE: 0, CHARGE: 0, REPAYMENT: 0, CREDIT: 0 };
@@ -80,9 +92,33 @@ export default async function MinerAdvanceDetailPage({
     totals[transaction.type] += toAmount(transaction.amount);
   }
 
-  const canCreate = canDo(user, "finance.miner_advances.create");
+  const canCreate = canDo(user, "finance.debts.manage") || canDo(user, "finance.miner_advances.create");
   const canOpenClearance = canDo(user, "finance.clearance.view");
+  const canManageAccount = canManageDebtorAccount(user, account);
+  const editingAccount: EditableDebtorAccount | undefined =
+    query.editAccount === "1" && canManageAccount
+      ? {
+          id: account.id,
+          type: account.type,
+          name: account.name,
+          phone: account.phone ?? "",
+          email: account.email ?? "",
+          notes: account.notes ?? "",
+        }
+      : undefined;
   const pending = account.transactions.filter((transaction) => transaction.status === "PENDING");
+  const requestedEdit = query.edit ? account.transactions.find((transaction) => transaction.id === query.edit) : undefined;
+  const editingTransaction: EditableDebtTransaction | undefined =
+    requestedEdit && canManageUnapprovedDebtTransaction(user, account, requestedEdit)
+      ? {
+          id: requestedEdit.id,
+          type: requestedEdit.type,
+          amount: String(requestedEdit.amount),
+          transactionDate: toDateInput(requestedEdit.transactionDate),
+          reference: requestedEdit.reference ?? "",
+          notes: requestedEdit.notes ?? "",
+        }
+      : undefined;
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
@@ -136,7 +172,7 @@ export default async function MinerAdvanceDetailPage({
                 {t.finance.minerAdvances.noTransactions}
               </p>
             ) : (
-              <Table minWidth="min-w-[860px]">
+              <Table minWidth="min-w-[1040px]">
                 <thead>
                   <tr>
                     <Th>{t.finance.common.date}</Th>
@@ -145,6 +181,7 @@ export default async function MinerAdvanceDetailPage({
                     <Th>{t.finance.common.createdBy}</Th>
                     <Th align="right">{t.finance.common.amount}</Th>
                     <Th>{t.finance.common.status}</Th>
+                    <Th>{t.finance.common.actions}</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -182,6 +219,17 @@ export default async function MinerAdvanceDetailPage({
                               ) : null}
                             </div>
                           ) : null}
+                        </Td>
+                        <Td>
+                          {canManageUnapprovedDebtTransaction(user, account, transaction) ? (
+                            <DebtTransactionActions
+                              t={t}
+                              transactionId={transaction.id}
+                              editHref={`/finance/miner-advances/${account.id}?edit=${transaction.id}`}
+                            />
+                          ) : (
+                            <span className="text-muted">—</span>
+                          )}
                         </Td>
                       </Tr>
                     );
@@ -263,17 +311,44 @@ export default async function MinerAdvanceDetailPage({
         </div>
 
         <aside className="space-y-5">
+          {editingAccount ? (
+            <div className="print-hidden">
+              <DebtorAccountForm
+                t={t}
+                fixedType="MINER"
+                account={editingAccount}
+                cancelHref={`/finance/miner-advances/${account.id}`}
+              />
+            </div>
+          ) : null}
+
           <section className="card print-hidden">
             <div className="border-b border-line px-5 py-4">
               <div className="flex items-center gap-2">
                 <HandCoins className="h-4 w-4 text-orange-600" aria-hidden />
-                <h2 className="section-title">{t.finance.debts.newTransaction}</h2>
+                <h2 className="section-title">{editingTransaction ? t.common.edit : t.finance.debts.newTransaction}</h2>
               </div>
-              <p className="mt-1 text-[12px] leading-5 text-muted">{t.finance.debts.advanceNote}</p>
+              <p className="mt-1 text-[12px] leading-5 text-muted">
+                {editingTransaction
+                  ? `${t.finance.debts.transactionTypes[editingTransaction.type]} · ${formatTzs(Number(editingTransaction.amount))}`
+                  : t.finance.debts.advanceNote}
+              </p>
             </div>
             <div className="p-5">
               {canCreate ? (
-                <DebtTransactionForm t={t} accountId={account.id} defaultType="ADVANCE" />
+                <>
+                  <DebtTransactionForm
+                    t={t}
+                    accountId={account.id}
+                    defaultType="ADVANCE"
+                    transaction={editingTransaction}
+                  />
+                  {editingTransaction ? (
+                    <Link href={`/finance/miner-advances/${account.id}`} className={buttonClasses({ variant: "secondary", className: "mt-3 w-full" })}>
+                      {t.common.cancel}
+                    </Link>
+                  ) : null}
+                </>
               ) : (
                 <p className="text-[12.5px] text-muted">{t.finance.validation.notAllowed}</p>
               )}
@@ -294,6 +369,14 @@ export default async function MinerAdvanceDetailPage({
                 {account.notes ? <p className="mt-2 text-[12px] leading-5 text-muted">{account.notes}</p> : null}
               </div>
             </div>
+            {canManageAccount ? (
+              <DebtorAccountActions
+                t={t}
+                accountId={account.id}
+                editHref={`/finance/miner-advances/${account.id}?editAccount=1`}
+                canDelete={account.transactions.length === 0}
+              />
+            ) : null}
           </section>
 
           <Link

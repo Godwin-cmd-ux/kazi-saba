@@ -10,7 +10,7 @@ import { clientInfoFromHeaders, requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
 import { hasPermission } from "@/lib/rbac";
-import { assertDepartmentAccess } from "@/lib/hr/access";
+import { assertDepartmentAccess, canBypassMakerChecker } from "@/lib/hr/access";
 import type { ChemActionState } from "@/lib/chemicals/form-state";
 import {
   InsufficientStockError,
@@ -20,6 +20,7 @@ import {
 import { parseDateInput } from "@/lib/hr/format";
 import { roundMoney } from "@/lib/finance/format";
 import { ensureFinanceClearance } from "@/lib/finance/clearance";
+import { decisionReturnPath } from "@/lib/system/approvals";
 
 const UNITS = ["KG", "G", "L", "ML", "UNIT"] as const;
 const ADJUSTMENT_TYPES = ["POSITIVE", "NEGATIVE"] as const;
@@ -69,6 +70,7 @@ async function auditContext() {
 }
 
 function revalidateChemicals(path?: string) {
+  revalidatePath("/system/approvals");
   revalidatePath("/chemicals");
   revalidatePath("/chemicals/stock");
   revalidatePath("/chemicals/register");
@@ -327,7 +329,9 @@ export async function postReceiptAction(
   });
   if (!receipt) return { status: "error", message: t.chemicals.validation.notFound };
   if (receipt.status !== "PENDING") return { status: "error", message: t.chemicals.validation.alreadyPosted };
-  if (receipt.createdById === user.id) return { status: "error", message: t.chemicals.validation.sameApprover };
+  if (receipt.createdById === user.id && !canBypassMakerChecker(user)) {
+    return { status: "error", message: t.chemicals.validation.sameApprover };
+  }
 
   try {
     await withSerializable(async (tx) => {
@@ -501,13 +505,16 @@ export async function approveIssueAction(
   if (!hasPermission(user, "chemical.issues.approve")) return denied(t);
 
   const issueId = text(formData, "issueId");
+  const returnTo = decisionReturnPath(formData);
   const issue = await prisma.chemicalIssue.findUnique({
     where: { id: issueId },
     include: { lines: { include: { batch: { include: { chemical: true } } } } },
   });
   if (!issue) return { status: "error", message: t.chemicals.validation.notFound };
   if (issue.status !== "PENDING") return { status: "error", message: t.chemicals.validation.invalidTransition };
-  if (issue.requestedById === user.id) return { status: "error", message: t.chemicals.validation.sameApprover };
+  if (issue.requestedById === user.id && !canBypassMakerChecker(user)) {
+    return { status: "error", message: t.chemicals.validation.sameApprover };
+  }
 
   try {
     await withSerializable(async (tx) => {
@@ -515,7 +522,11 @@ export async function approveIssueAction(
         where: { id: issueId },
         include: { lines: { include: { batch: { include: { chemical: true } } } } },
       });
-      if (!current || current.status !== "PENDING" || current.requestedById === user.id) {
+      if (
+        !current ||
+        current.status !== "PENDING" ||
+        (current.requestedById === user.id && !canBypassMakerChecker(user))
+      ) {
         throw new Error("Invalid chemical issue transition");
       }
 
@@ -580,7 +591,7 @@ export async function approveIssueAction(
   });
 
   revalidateChemicals(`/chemicals/issues/${issue.id}`);
-  redirect(`/chemicals/issues/${issue.id}?saved=approved`);
+  redirect(returnTo ?? `/chemicals/issues/${issue.id}?saved=approved`);
 }
 
 export async function rejectIssueAction(
@@ -593,9 +604,13 @@ export async function rejectIssueAction(
   if (!hasPermission(user, "chemical.issues.approve")) return denied(t);
 
   const issueId = text(formData, "issueId");
+  const returnTo = decisionReturnPath(formData);
   const decisionNote = optionalText(formData, "decisionNote");
   const issue = await prisma.chemicalIssue.findUnique({ where: { id: issueId } });
   if (!issue) return { status: "error", message: t.chemicals.validation.notFound };
+  if (issue.requestedById === user.id && !canBypassMakerChecker(user)) {
+    return { status: "error", message: t.chemicals.validation.sameApprover };
+  }
   if (issue.status !== "PENDING") return { status: "error", message: t.chemicals.validation.invalidTransition };
 
   try {
@@ -627,7 +642,7 @@ export async function rejectIssueAction(
   });
 
   revalidateChemicals(`/chemicals/issues/${issue.id}`);
-  redirect(`/chemicals/issues/${issue.id}?saved=rejected`);
+  redirect(returnTo ?? `/chemicals/issues/${issue.id}?saved=rejected`);
 }
 
 export async function createSaleAction(
@@ -832,6 +847,7 @@ export async function approveAdjustmentAction(
   if (!hasPermission(user, "chemical.adjustments.approve")) return denied(t);
 
   const adjustmentId = text(formData, "adjustmentId");
+  const returnTo = decisionReturnPath(formData);
   const adjustment = await prisma.chemicalAdjustment.findUnique({
     where: { id: adjustmentId },
     include: { batch: { include: { chemical: true } } },
@@ -840,7 +856,7 @@ export async function approveAdjustmentAction(
   if (adjustment.status !== "PENDING") {
     return { status: "error", message: t.chemicals.validation.invalidTransition };
   }
-  if (adjustment.requestedById === user.id) {
+  if (adjustment.requestedById === user.id && !canBypassMakerChecker(user)) {
     return { status: "error", message: t.chemicals.validation.sameApprover };
   }
 
@@ -852,7 +868,7 @@ export async function approveAdjustmentAction(
         include: { batch: { include: { chemical: true } } },
       });
       if (!current || current.status !== "PENDING") return "invalid";
-      if (current.requestedById === user.id) return "self";
+      if (current.requestedById === user.id && !canBypassMakerChecker(user)) return "self";
       const { balances, reservations } = await stockSnapshot(tx, [current.batchId]);
       const balance = balances.get(current.batchId) ?? 0;
       const reserved = reservations.get(current.batchId) ?? 0;
@@ -904,7 +920,7 @@ export async function approveAdjustmentAction(
   });
 
   revalidateChemicals(`/chemicals/adjustments/${adjustment.id}`);
-  redirect(`/chemicals/adjustments/${adjustment.id}?saved=approved`);
+  redirect(returnTo ?? `/chemicals/adjustments/${adjustment.id}?saved=approved`);
 }
 
 export async function rejectAdjustmentAction(
@@ -917,13 +933,14 @@ export async function rejectAdjustmentAction(
   if (!hasPermission(user, "chemical.adjustments.approve")) return denied(t);
 
   const adjustmentId = text(formData, "adjustmentId");
+  const returnTo = decisionReturnPath(formData);
   const decisionNote = optionalText(formData, "decisionNote");
   const adjustment = await prisma.chemicalAdjustment.findUnique({ where: { id: adjustmentId } });
   if (!adjustment) return { status: "error", message: t.chemicals.validation.notFound };
   if (adjustment.status !== "PENDING") {
     return { status: "error", message: t.chemicals.validation.invalidTransition };
   }
-  if (adjustment.requestedById === user.id) {
+  if (adjustment.requestedById === user.id && !canBypassMakerChecker(user)) {
     return { status: "error", message: t.chemicals.validation.sameApprover };
   }
 
@@ -958,5 +975,5 @@ export async function rejectAdjustmentAction(
   });
 
   revalidateChemicals(`/chemicals/adjustments/${adjustment.id}`);
-  redirect(`/chemicals/adjustments/${adjustment.id}?saved=rejected`);
+  redirect(returnTo ?? `/chemicals/adjustments/${adjustment.id}?saved=rejected`);
 }

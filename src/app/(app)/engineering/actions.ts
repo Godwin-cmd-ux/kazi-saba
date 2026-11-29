@@ -10,7 +10,7 @@ import { clientInfoFromHeaders, requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
 import { hasPermission } from "@/lib/rbac";
-import { assertDepartmentAccess } from "@/lib/hr/access";
+import { assertDepartmentAccess, canBypassMakerChecker } from "@/lib/hr/access";
 import type { EngActionState } from "@/lib/engineering/form-state";
 import { parseDateInput, todayUtc } from "@/lib/hr/format";
 import { elutionHours, elutionJobDate, parseElutionDateTime, workOrderNumber } from "@/lib/engineering/format";
@@ -579,7 +579,9 @@ export async function approveWorkOrderAction(
   });
   if (!order) return { status: "error", message: t.engineering.validation.notFound };
   if (order.status !== "REQUESTED") return { status: "error", message: t.engineering.validation.invalidTransition };
-  if (order.requestedById === user.id) return { status: "error", message: t.engineering.validation.sameApprover };
+  if (order.requestedById === user.id && !canBypassMakerChecker(user)) {
+    return { status: "error", message: t.engineering.validation.sameApprover };
+  }
 
   const updated = await prisma.maintenanceWorkOrder.update({
     where: { id: order.id },

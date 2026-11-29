@@ -2,7 +2,7 @@ import type { SessionUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { formatTzs } from "@/lib/hr/format";
 import { hasPermission } from "@/lib/rbac";
-import { hasDepartmentAccess } from "@/lib/hr/access";
+import { canBypassMakerChecker, hasDepartmentAccess } from "@/lib/hr/access";
 import { adjustmentNumber, issueNumber } from "@/lib/chemicals/format";
 import { kycNumber, transferNumber } from "@/lib/gold/format";
 import { leaveNumber } from "@/lib/hr/format";
@@ -22,8 +22,10 @@ export type ApprovalItem = {
   reference: string;
   detail: string;
   requestedBy: string;
+  requestedById: string;
   since: Date;
   href: string;
+  canAct: boolean;
 };
 
 export type ApprovalSection = {
@@ -41,6 +43,12 @@ export async function getApprovalSections(
   itemLimit: number | null = TAKE,
 ): Promise<ApprovalSection[]> {
   const can = (key: string) => hasPermission(user, key);
+  const canAct = (
+    department: "procurement" | "finance" | "management" | "chemicals" | "gold",
+    permission: string,
+    requestedById: string,
+  ) => can("approvals.act") && can(permission) && hasDepartmentAccess(user, department) &&
+    (requestedById !== user.id || canBypassMakerChecker(user));
   const tasks: Promise<ApprovalSection | null>[] = [];
 
   if (can("procurement.requisitions.approve")) {
@@ -65,8 +73,10 @@ export async function getApprovalSections(
             reference: requisitionNumber(row.seq, row.requestDate),
             detail: `${row.purpose} · ${formatTzs(row.estimatedTotal)}`,
             requestedBy: row.createdBy.fullName,
+            requestedById: row.createdById,
             since: row.createdAt,
             href: `/procurement/requisitions/${row.id}`,
+            canAct: canAct("procurement", "procurement.requisitions.approve", row.createdById),
           })),
         };
       })(),
@@ -86,6 +96,16 @@ export async function getApprovalSections(
             include: { requestedBy: { select: { fullName: true } } },
           }),
         ]);
+        const debtSources = rows.some((row) => row.sourceType === "debt_transaction")
+          ? await prisma.debtTransaction.findMany({
+              where: { id: { in: rows.filter((row) => row.sourceType === "debt_transaction").map((row) => row.sourceId) } },
+              select: {
+                id: true,
+                account: { select: { id: true, type: true } },
+              },
+            })
+          : [];
+        const debtAccounts = new Map(debtSources.map((source) => [source.id, source.account]));
         return {
           key: "financeClearance" as const,
           href: "/finance/clearance",
@@ -93,10 +113,16 @@ export async function getApprovalSections(
           items: rows.map((row) => ({
             id: row.id,
             reference: `FC-${String(row.seq).padStart(5, "0")}`,
-            detail: `${row.departmentCode} · ${formatTzs(row.amount)}`,
+            detail: `${row.departmentCode} · ${row.description} · ${formatTzs(row.amount)}`,
             requestedBy: row.requestedBy.fullName,
+            requestedById: row.requestedById,
             since: row.createdAt,
-            href: `/finance/clearance/${row.id}`,
+            href: row.sourceType === "debt_transaction" && debtAccounts.get(row.sourceId)?.type === "MINER" && can("finance.miner_advances.view")
+              ? `/finance/miner-advances/${debtAccounts.get(row.sourceId)!.id}`
+              : row.sourceType === "debt_transaction" && debtAccounts.has(row.sourceId) && can("finance.debts.view")
+                ? `/finance/debts/${debtAccounts.get(row.sourceId)!.id}`
+                : `/finance/clearance/${row.id}`,
+            canAct: canAct("finance", "finance.clearance.act", row.requestedById),
           })),
         };
       })(),
@@ -129,8 +155,10 @@ export async function getApprovalSections(
             reference: leaveNumber(row.seq, row.startDate),
             detail: `${row.employee.fullName} · ${row.type} · ${row.days}`,
             requestedBy: row.requestedBy.fullName,
+            requestedById: row.requestedById,
             since: row.createdAt,
             href: `/management/leave`,
+            canAct: canAct("management", "management.leave.approve", row.requestedById),
           })),
         };
       })(),
@@ -159,8 +187,10 @@ export async function getApprovalSections(
             reference: issueNumber(row.seq, row.issueDate),
             detail: row.requestedFor,
             requestedBy: row.requestedBy.fullName,
+            requestedById: row.requestedById,
             since: row.createdAt,
             href: `/chemicals/issues/${row.id}`,
+            canAct: canAct("chemicals", "chemical.issues.approve", row.requestedById),
           })),
         };
       })(),
@@ -192,8 +222,10 @@ export async function getApprovalSections(
             reference: adjustmentNumber(row.seq, row.adjustmentDate),
             detail: `${row.batch.chemical.name} · ${row.type} · ${Number(row.quantity.toString())}`,
             requestedBy: row.requestedBy.fullName,
+            requestedById: row.requestedById,
             since: row.createdAt,
             href: `/chemicals/adjustments/${row.id}`,
+            canAct: canAct("chemicals", "chemical.adjustments.approve", row.requestedById),
           })),
         };
       })(),
@@ -222,8 +254,10 @@ export async function getApprovalSections(
             reference: kycNumber(row.seq),
             detail: `${row.legalName} · ${row.riskRating}`,
             requestedBy: row.createdBy.fullName,
+            requestedById: row.createdById,
             since: row.createdAt,
             href: `/gold/kyc/${row.id}`,
+            canAct: canAct("gold", "gold.kyc.verify", row.createdById),
           })),
         };
       })(),
@@ -256,8 +290,10 @@ export async function getApprovalSections(
             reference: transferNumber(row.seq, row.transferDate),
             detail: `${row.fromLocation.code} → ${row.toLocation.code} · ${Number(row.fineWeight.toString())} g`,
             requestedBy: row.createdBy.fullName,
+            requestedById: row.createdById,
             since: row.createdAt,
             href: `/gold/transfers/${row.id}`,
+            canAct: canAct("gold", "gold.transfers.receive", row.createdById),
           })),
         };
       })(),
@@ -270,4 +306,8 @@ export async function getApprovalSections(
 
 export function totalPending(sections: ApprovalSection[]): number {
   return sections.reduce((sum, section) => sum + section.count, 0);
+}
+
+export function decisionReturnPath(formData: FormData): string | null {
+  return formData.get("returnTo") === "/system/approvals" ? "/system/approvals?saved=1" : null;
 }

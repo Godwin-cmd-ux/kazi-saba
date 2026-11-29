@@ -13,7 +13,7 @@ import { ReceiptPostForm } from "@/components/procurement/receipt-post-form";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
-import { assertPageAccess, canDo } from "@/lib/hr/access";
+import { assertPageAccess, canBypassMakerChecker, canDo } from "@/lib/hr/access";
 import { formatDay, formatDayTime } from "@/lib/hr/format";
 import {
   goodsReceiptNumber,
@@ -70,7 +70,7 @@ export default async function GoodsReceiptDetailPage({
     query.saved === "created" ? r.created : query.saved === "posted" ? r.posted : null;
   const isPending = receipt.status === "PENDING";
   const isCreator = receipt.createdById === user.id;
-  const canPost = isPending && !isCreator && canDo(user, "procurement.receipts.post");
+  const canPost = isPending && (!isCreator || canBypassMakerChecker(user)) && canDo(user, "procurement.receipts.post");
 
   return (
     <div className="mx-auto max-w-[1050px] space-y-5">

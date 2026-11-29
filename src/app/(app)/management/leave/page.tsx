@@ -13,7 +13,7 @@ import { LeaveDecisionForm } from "@/components/hr/leave-decision";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
-import { assertDepartmentAccess, assertPageAccess, canDo, canUseEmployeeWorkflows } from "@/lib/hr/access";
+import { assertDepartmentAccess, assertPageAccess, canBypassMakerChecker, canDo, canUseEmployeeWorkflows } from "@/lib/hr/access";
 import { formatDay, hrStatusKey, leaveNumber } from "@/lib/hr/format";
 import { buttonClasses } from "@/components/ui/button";
 
@@ -44,7 +44,8 @@ export default async function LeaveRequestsPage({
   const statusParam = ["PENDING", "APPROVED", "REJECTED", "CANCELLED"].includes(params.status ?? "")
     ? params.status!
     : "";
-  const page = Math.max(1, Number(params.page) || 1);
+  const requestedPage = Number(params.page);
+  const page = Number.isSafeInteger(requestedPage) && requestedPage >= 1 ? requestedPage : 1;
   const print = params.print === "1";
   const canApprove = canDo(user, "management.leave.approve");
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
@@ -181,7 +182,13 @@ export default async function LeaveRequestsPage({
                   </p>
                 </div>
                 <div className="mt-4 border-t border-line pt-3">
-                  <LeaveDecisionForm t={t} requestId={request.id} />
+                  {request.requestedById === user.id && !canBypassMakerChecker(user) ? (
+                    <p role="alert" className="text-[12px] font-medium text-danger">
+                      {t.management.validation.sameApprover}
+                    </p>
+                  ) : (
+                    <LeaveDecisionForm t={t} requestId={request.id} />
+                  )}
                 </div>
               </article>
             ))}

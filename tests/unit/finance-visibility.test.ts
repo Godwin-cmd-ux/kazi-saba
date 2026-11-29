@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   actualSalaryAdvanceOutstanding,
+  canManageUnapprovedDebtTransaction,
   superAdminOnly,
 } from "@/lib/finance/visibility";
 
@@ -45,4 +46,30 @@ test("salary outstanding uses paid balances rather than requested amounts", () =
   assert.equal(actualSalaryAdvanceOutstanding("CLOSED", 0), 0);
   assert.equal(actualSalaryAdvanceOutstanding("PAID", -10), 0);
   assert.equal(actualSalaryAdvanceOutstanding("PAID", undefined), 0);
+});
+
+test("miner creators can amend pending or rejected transactions they submitted", () => {
+  const user = { id: "creator-1", permissions: ["finance.miner_advances.create"] };
+  const account = { type: "MINER" as const };
+
+  for (const status of ["PENDING", "REJECTED"] as const) {
+    assert.equal(canManageUnapprovedDebtTransaction(user, account, { createdById: user.id, status }), true);
+  }
+});
+
+test("miner creators cannot amend another officer's transaction or an approved record", () => {
+  const user = { id: "creator-1", permissions: ["finance.miner_advances.create"] };
+  const account = { type: "MINER" as const };
+
+  assert.equal(canManageUnapprovedDebtTransaction(user, account, { createdById: "creator-2", status: "PENDING" }), false);
+  assert.equal(canManageUnapprovedDebtTransaction(user, account, { createdById: user.id, status: "APPROVED" }), false);
+});
+
+test("debt managers can amend unapproved records but never approved records", () => {
+  const user = { id: "manager-1", permissions: ["finance.debts.manage"] };
+  const account = { type: "MINER" as const };
+
+  assert.equal(canManageUnapprovedDebtTransaction(user, account, { createdById: "creator-1", status: "PENDING" }), true);
+  assert.equal(canManageUnapprovedDebtTransaction(user, account, { createdById: "creator-1", status: "REJECTED" }), true);
+  assert.equal(canManageUnapprovedDebtTransaction(user, account, { createdById: "creator-1", status: "APPROVED" }), false);
 });

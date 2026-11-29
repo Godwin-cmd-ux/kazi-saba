@@ -38,7 +38,7 @@ function DecisionButtons({ t }: { t: Dictionary }) {
   );
 }
 
-export function LeaveDecisionForm({ t, requestId }: { t: Dictionary; requestId: string }) {
+export function LeaveDecisionForm({ t, requestId, returnTo }: { t: Dictionary; requestId: string; returnTo?: string }) {
   const [state, formAction] = useActionState<HrActionState, FormData>(
     decideLeaveRequestAction,
     initialHrState,
@@ -48,6 +48,7 @@ export function LeaveDecisionForm({ t, requestId }: { t: Dictionary; requestId: 
   return (
     <form action={formAction} className="space-y-2.5" noValidate>
       <input type="hidden" name="requestId" value={requestId} />
+      <input type="hidden" name="returnTo" value={returnTo ?? ""} />
       {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
       <label htmlFor={`decision-${requestId}`} className="block text-[11.5px] font-medium text-muted">
         {t.management.leave.decideNote}

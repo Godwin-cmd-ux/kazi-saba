@@ -11,7 +11,7 @@ import { KycDecision } from "@/components/gold/kyc-decision";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
-import { assertPageAccess, canDo } from "@/lib/hr/access";
+import { assertPageAccess, canBypassMakerChecker, canDo } from "@/lib/hr/access";
 import { formatDay, formatDayTime, formatTzs } from "@/lib/hr/format";
 import { formatGrams, goldStatusKey, kycNumber, purchaseNumber } from "@/lib/gold/format";
 
@@ -71,7 +71,7 @@ export default async function KycDetailPage({
           : null;
   const isPending = kyc.status === "PENDING";
   const isCreator = kyc.createdById === user.id;
-  const canVerify = isPending && !isCreator && canDo(user, "gold.kyc.verify");
+  const canVerify = isPending && (!isCreator || canBypassMakerChecker(user)) && canDo(user, "gold.kyc.verify");
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">

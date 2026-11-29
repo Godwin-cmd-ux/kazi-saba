@@ -14,7 +14,7 @@ import { RfqCreateForm } from "@/components/procurement/rfq-create-form";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
-import { assertPageAccess, canDo } from "@/lib/hr/access";
+import { assertPageAccess, canBypassMakerChecker, canDo } from "@/lib/hr/access";
 import { formatDay, formatDayTime, formatTzs } from "@/lib/hr/format";
 import {
   procurementStatusKey,
@@ -77,7 +77,7 @@ export default async function RequisitionDetailPage({
           : null;
   const isPending = requisition.status === "SUBMITTED";
   const isCreator = requisition.createdById === user.id;
-  const canDecide = isPending && !isCreator && canDo(user, "procurement.requisitions.approve");
+  const canDecide = isPending && (!isCreator || canBypassMakerChecker(user)) && canDo(user, "procurement.requisitions.approve");
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">

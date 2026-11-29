@@ -14,7 +14,7 @@ import {
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
-import { assertPageAccess, canDo } from "@/lib/hr/access";
+import { assertPageAccess, canBypassMakerChecker, canDo } from "@/lib/hr/access";
 import { formatDayTime, formatTzs } from "@/lib/hr/format";
 import { engineeringStatusKey, workOrderNumber } from "@/lib/engineering/format";
 import { expenseNumber, financeStatusKey } from "@/lib/finance/format";
@@ -86,10 +86,11 @@ export default async function WorkOrderPage({
   };
   const savedMessage = query.saved ? savedMessages[query.saved] : undefined;
 
-  const canApprove = canDo(user, "engineering.maintenance.approve");
+  const isOwnRequest = order.requestedById === user.id;
+  const canApprove = canDo(user, "engineering.maintenance.approve") &&
+    (!isOwnRequest || canBypassMakerChecker(user));
   const canComplete = canDo(user, "engineering.maintenance.complete");
   const canViewExpense = canDo(user, "finance.expenses.view");
-  const isOwnRequest = order.requestedById === user.id;
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
@@ -244,12 +245,7 @@ export default async function WorkOrderPage({
             <div className="space-y-3 p-5">
               {order.status === "REQUESTED" ? (
                 canApprove ? (
-                  <>
-                    <WorkOrderApprovalActions t={t} orderId={order.id} />
-                    {isOwnRequest ? (
-                      <p className="text-[11.5px] text-muted">{t.engineering.validation.sameApprover}</p>
-                    ) : null}
-                  </>
+                  <WorkOrderApprovalActions t={t} orderId={order.id} />
                 ) : (
                   <p className="text-[12.5px] text-muted">{t.engineering.validation.notAllowed}</p>
                 )

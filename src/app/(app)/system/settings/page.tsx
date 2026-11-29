@@ -38,14 +38,12 @@ export default async function SettingsPage({
   assertPageAccess(user, ["settings.manage"]);
   const s = t.system.settings;
 
-  const [settings, lastAutomatic] = await Promise.all([
-    getSystemSettings(),
-    prisma.backupRecord.findFirst({
-      where: { kind: "AUTOMATIC", status: "COMPLETED" },
-      orderBy: { startedAt: "desc" },
-      select: { seq: true, completedAt: true, storage: true },
-    }),
-  ]);
+  const settings = await getSystemSettings();
+  const lastAutomatic = await prisma.backupRecord.findFirst({
+    where: { kind: "AUTOMATIC", status: "COMPLETED" },
+    orderBy: { startedAt: "desc" },
+    select: { seq: true, completedAt: true, storage: true },
+  });
 
   const config = cloudinaryConfig();
   const cloudReady = cloudinaryReady(config);

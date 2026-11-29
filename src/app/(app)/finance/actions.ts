@@ -26,6 +26,7 @@ import {
 } from "@/lib/finance/ledger";
 import { roundMoney } from "@/lib/finance/format";
 import { ensureFinanceClearance, requireSourceClearance } from "@/lib/finance/clearance";
+import { canManageDebtorAccount, canManageUnapprovedDebtTransaction } from "@/lib/finance/visibility";
 import { parseDateInput, todayUtc } from "@/lib/hr/format";
 
 const TAX_TREATMENTS = ["STANDARD", "ZERO_RATED", "EXEMPT", "UNSPECIFIED"] as const;
@@ -132,6 +133,7 @@ function revalidateFinance(path?: string) {
   revalidatePath("/finance/salary-advances");
   revalidatePath("/finance/payroll");
   revalidatePath("/finance/debts");
+  revalidatePath("/finance/clearance");
   revalidatePath("/finance/transactions");
   revalidatePath("/dashboard");
   if (path) revalidatePath(path);
@@ -324,6 +326,7 @@ export async function recordSalePaymentAction(
   if (!parsed.success) return toFieldErrors(parsed.error);
   const data = parsed.data;
   const amount = roundMoney(data.amount);
+  if (amount < 0.01) return failure(t.finance.validation.positive);
   const idempotencyKey = salePaymentIdempotencyKey({
     userId: user.id,
     saleId: data.saleId,
@@ -443,7 +446,8 @@ export async function createExpenseAction(
     notes: optionalText(formData, "notes"),
   });
   if (!parsed.success) return toFieldErrors(parsed.error);
-  const data = parsed.data;
+  const data = { ...parsed.data, amount: roundMoney(parsed.data.amount) };
+  if (data.amount < 0.01) return failure(t.finance.validation.positive);
 
   const expense = await withSerializable(async (tx) => {
     const created = await tx.expense.create({
@@ -452,7 +456,7 @@ export async function createExpenseAction(
         category: data.category,
         payee: data.payee,
         description: data.description,
-        amount: String(roundMoney(data.amount)),
+        amount: String(data.amount),
         supportingRef: data.supportingRef,
         departmentId: data.departmentId,
         createdById: user.id,
@@ -642,6 +646,105 @@ export async function createDebtorAccountAction(
   redirect(`${base}/${account.id}?saved=debtor`);
 }
 
+export async function updateDebtorAccountAction(
+  _prev: FinanceActionState,
+  formData: FormData,
+): Promise<FinanceActionState> {
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
+  const accountId = text(formData, "accountId");
+  if (!accountId) return failure(t.finance.validation.required);
+  const existing = await prisma.debtorAccount.findUnique({ where: { id: accountId } });
+  if (!existing) return failure(t.finance.validation.notFound);
+  if (!canManageDebtorAccount(user, existing)) return denied(t);
+
+  const schema = z.object({
+    name: z.string().trim().min(2, t.finance.validation.required).max(120),
+    phone: z.string().trim().max(40).optional(),
+    email: z.string().trim().max(120).optional(),
+    notes: z.string().trim().max(1000).optional(),
+  });
+  const parsed = schema.safeParse({
+    name: text(formData, "name"),
+    phone: optionalText(formData, "phone"),
+    email: optionalText(formData, "email"),
+    notes: optionalText(formData, "notes"),
+  });
+  if (!parsed.success) return toFieldErrors(parsed.error);
+  const data = parsed.data;
+
+  await prisma.debtorAccount.update({
+    where: { id: existing.id },
+    data: { name: data.name, phone: data.phone, email: data.email, notes: data.notes },
+  });
+  await recordAudit({
+    actorId: user.id,
+    actorEmail: user.email,
+    action: "finance.debtor.update",
+    module: "finance",
+    entityType: "DebtorAccount",
+    entityId: existing.id,
+    description: `Updated ${existing.type.toLowerCase()} debtor account for ${data.name}`,
+    oldValue: { name: existing.name, phone: existing.phone, email: existing.email, notes: existing.notes },
+    newValue: data,
+    ipAddress: await auditContext(),
+  });
+
+  revalidateFinance();
+  const base = existing.type === "MINER" ? "/finance/miner-advances" : "/finance/debts";
+  redirect(`${base}/${existing.id}?saved=debtorUpdated`);
+}
+
+export async function deleteDebtorAccountAction(
+  _prev: FinanceActionState,
+  formData: FormData,
+): Promise<FinanceActionState> {
+  const user = await requireUser();
+  assertDepartmentAccess(user, "finance");
+  const { t } = await getDictionary();
+  const accountId = text(formData, "accountId");
+  if (!accountId) return failure(t.finance.validation.required);
+  const existing = await prisma.debtorAccount.findUnique({
+    where: { id: accountId },
+    include: { _count: { select: { transactions: true } } },
+  });
+  if (!existing) return failure(t.finance.validation.notFound);
+  if (!canManageDebtorAccount(user, existing)) return denied(t);
+  if (existing._count.transactions > 0) return failure(t.finance.validation.notAllowed);
+
+  try {
+    await withSerializable(async (tx) => {
+      const current = await tx.debtorAccount.findUnique({
+        where: { id: existing.id },
+        include: { _count: { select: { transactions: true } } },
+      });
+      if (!current || current._count.transactions > 0) {
+        throw new FinanceWorkflowError(t.finance.validation.notAllowed);
+      }
+      const removed = await tx.debtorAccount.deleteMany({ where: { id: current.id } });
+      if (removed.count === 0) throw new FinanceWorkflowError(t.finance.validation.notAllowed);
+    });
+  } catch (error) {
+    if (error instanceof FinanceWorkflowError) return failure(error.message);
+    return failure(t.chemicals.validation.concurrency);
+  }
+  await recordAudit({
+    actorId: user.id,
+    actorEmail: user.email,
+    action: "finance.debtor.delete",
+    module: "finance",
+    entityType: "DebtorAccount",
+    entityId: existing.id,
+    description: `Deleted empty ${existing.type.toLowerCase()} debtor account for ${existing.name}`,
+    oldValue: { name: existing.name, type: existing.type, phone: existing.phone, email: existing.email },
+    ipAddress: await auditContext(),
+  });
+
+  revalidateFinance();
+  redirect(`${existing.type === "MINER" ? "/finance/miner-advances" : "/finance/debts"}?saved=debtorDeleted`);
+}
+
 export async function createDebtTransactionAction(
   _prev: FinanceActionState,
   formData: FormData,
@@ -667,7 +770,8 @@ export async function createDebtTransactionAction(
     notes: optionalText(formData, "notes"),
   });
   if (!parsed.success) return toFieldErrors(parsed.error);
-  const data = parsed.data;
+  const data = { ...parsed.data, amount: roundMoney(parsed.data.amount) };
+  if (data.amount < 0.01) return failure(t.finance.validation.positive);
 
   const account = await prisma.debtorAccount.findUnique({ where: { id: data.accountId } });
   if (!account) return failure(t.finance.validation.notFound);
@@ -730,27 +834,184 @@ export async function createDebtTransactionAction(
   redirect(`${base}/${account.id}?saved=transaction`);
 }
 
-export async function approveDebtTransactionAction(
+export async function updateDebtTransactionAction(
   _prev: FinanceActionState,
-  _formData: FormData,
+  formData: FormData,
 ): Promise<FinanceActionState> {
   const user = await requireUser();
   assertDepartmentAccess(user, "finance");
   const { t } = await getDictionary();
-  if (!hasPermission(user, "finance.debts.approve")) return denied(t);
-  return failure(t.finance.validation.notAllowed);
+
+  const schema = z.object({
+    accountId: z.string().min(1, t.finance.validation.required),
+    transactionId: z.string().min(1, t.finance.validation.required),
+    type: z.enum(DEBT_TRANSACTION_TYPES),
+    amount: z.number().positive(t.finance.validation.positive).max(1_000_000_000_000),
+    transactionDate: requiredDate(t),
+    reference: z.string().trim().max(80).optional(),
+    notes: z.string().trim().max(1000).optional(),
+  });
+  const parsed = schema.safeParse({
+    accountId: text(formData, "accountId"),
+    transactionId: text(formData, "transactionId"),
+    type: text(formData, "type") || "ADVANCE",
+    amount: numberValue(formData, "amount"),
+    transactionDate: dateInput(formData, "transactionDate"),
+    reference: optionalText(formData, "reference"),
+    notes: optionalText(formData, "notes"),
+  });
+  if (!parsed.success) return toFieldErrors(parsed.error);
+  const data = { ...parsed.data, amount: roundMoney(parsed.data.amount) };
+  if (data.amount < 0.01) return failure(t.finance.validation.positive);
+
+  const account = await prisma.debtorAccount.findUnique({ where: { id: data.accountId } });
+  const existing = await prisma.debtTransaction.findUnique({ where: { id: data.transactionId } });
+  if (!account || !existing || existing.accountId !== account.id) return failure(t.finance.validation.notFound);
+  if (!canManageUnapprovedDebtTransaction(user, account, existing)) return denied(t);
+
+  try {
+    await withSerializable(async (tx) => {
+      const current = await tx.debtTransaction.findUnique({ where: { id: existing.id } });
+      if (!current || !canManageUnapprovedDebtTransaction(user, account, current)) {
+        throw new FinanceWorkflowError(t.finance.validation.notAllowed);
+      }
+      if (data.type === "REPAYMENT" || data.type === "CREDIT") {
+        const available = await debtorRepaymentCapacity(tx, account.id, current.id);
+        if (data.amount > available + 0.005) throw new FinanceWorkflowError(t.finance.validation.overRepayment);
+      }
+      const updated = await tx.debtTransaction.updateMany({
+        where: { id: current.id, accountId: account.id, status: { in: ["PENDING", "REJECTED"] } },
+        data: {
+          type: data.type,
+          amount: String(roundMoney(data.amount)),
+          transactionDate: data.transactionDate,
+          reference: data.reference,
+          notes: data.notes,
+          status: "PENDING",
+          decidedById: null,
+          decidedAt: null,
+          decisionNote: null,
+        },
+      });
+      if (updated.count === 0) throw new FinanceWorkflowError(t.finance.validation.notAllowed);
+      await ensureFinanceClearance(tx, {
+        sourceType: "debt_transaction",
+        sourceId: current.id,
+        departmentCode: "FIN",
+        description: `${data.type} for ${account.name}`,
+        amount: data.amount,
+        requestedById: user.id,
+        forceRefresh: true,
+      });
+    });
+  } catch (error) {
+    if (error instanceof FinanceWorkflowError) return failure(error.message);
+    return failure(t.chemicals.validation.concurrency);
+  }
+
+  await recordAudit({
+    actorId: user.id,
+    actorEmail: user.email,
+    action: "finance.debt.transaction.update",
+    module: "finance",
+    entityType: "DebtTransaction",
+    entityId: existing.id,
+    description: `Updated ${data.type.toLowerCase()} of ${data.amount.toLocaleString("en-TZ")} TZS for ${account.name} and resubmitted it for approval`,
+    oldValue: {
+      type: existing.type,
+      amount: String(existing.amount),
+      transactionDate: existing.transactionDate,
+      reference: existing.reference,
+      notes: existing.notes,
+      status: existing.status,
+    },
+    newValue: { type: data.type, amount: String(data.amount), account: account.name, status: "PENDING" },
+    ipAddress: await auditContext(),
+  });
+
+  revalidateFinance();
+  const base = account.type === "MINER" ? "/finance/miner-advances" : "/finance/debts";
+  redirect(`${base}/${account.id}?saved=transactionUpdated`);
 }
 
-export async function rejectDebtTransactionAction(
+export async function deleteDebtTransactionAction(
   _prev: FinanceActionState,
-  _formData: FormData,
+  formData: FormData,
 ): Promise<FinanceActionState> {
   const user = await requireUser();
   assertDepartmentAccess(user, "finance");
   const { t } = await getDictionary();
-  if (!hasPermission(user, "finance.debts.approve")) return denied(t);
-  return failure(t.finance.validation.notAllowed);
+  const transactionId = text(formData, "transactionId");
+  if (!transactionId) return failure(t.finance.validation.required);
+
+  const existing = await prisma.debtTransaction.findUnique({
+    where: { id: transactionId },
+    include: { account: true },
+  });
+  if (!existing) return failure(t.finance.validation.notFound);
+  if (!canManageUnapprovedDebtTransaction(user, existing.account, existing)) return denied(t);
+
+  try {
+    await withSerializable(async (tx) => {
+      const current = await tx.debtTransaction.findUnique({
+        where: { id: existing.id },
+        include: { account: true },
+      });
+      if (!current || !canManageUnapprovedDebtTransaction(user, current.account, current)) {
+        throw new FinanceWorkflowError(t.finance.validation.notAllowed);
+      }
+      const [clearance, ledgerEntry] = await Promise.all([
+        tx.financeClearance.findUnique({
+          where: { sourceType_sourceId: { sourceType: "debt_transaction", sourceId: current.id } },
+        }),
+        tx.financeLedgerEntry.findFirst({
+          where: { sourceType: "debt_transaction", sourceId: current.id },
+          select: { id: true },
+        }),
+      ]);
+      if (clearance?.status === "CLEARED" || ledgerEntry) {
+        throw new FinanceWorkflowError(t.finance.validation.notAllowed);
+      }
+      if (clearance) {
+        await tx.financeClearanceEvent.deleteMany({ where: { clearanceId: clearance.id } });
+        await tx.financeClearance.deleteMany({ where: { id: clearance.id, status: { in: ["PENDING", "REJECTED"] } } });
+      }
+      const deleted = await tx.debtTransaction.deleteMany({
+        where: { id: current.id, status: { in: ["PENDING", "REJECTED"] } },
+      });
+      if (deleted.count === 0) throw new FinanceWorkflowError(t.finance.validation.notAllowed);
+      await tx.debtorAccount.update({ where: { id: current.accountId }, data: { updatedAt: new Date() } });
+    });
+  } catch (error) {
+    if (error instanceof FinanceWorkflowError) return failure(error.message);
+    return failure(t.chemicals.validation.concurrency);
+  }
+
+  await recordAudit({
+    actorId: user.id,
+    actorEmail: user.email,
+    action: "finance.debt.transaction.delete",
+    module: "finance",
+    entityType: "DebtTransaction",
+    entityId: existing.id,
+    description: `Withdrew unapproved ${existing.type.toLowerCase()} of ${String(existing.amount)} TZS for ${existing.account.name}`,
+    oldValue: {
+      type: existing.type,
+      amount: String(existing.amount),
+      transactionDate: existing.transactionDate,
+      reference: existing.reference,
+      notes: existing.notes,
+      status: existing.status,
+      createdById: existing.createdById,
+    },
+    ipAddress: await auditContext(),
+  });
+
+  revalidateFinance();
+  const base = existing.account.type === "MINER" ? "/finance/miner-advances" : "/finance/debts";
+  redirect(`${base}/${existing.accountId}?saved=transactionDeleted`);
 }
+
 
 // ─── Salary advances ────────────────────────────────────────────────────────
 
@@ -778,7 +1039,8 @@ export async function createSalaryAdvanceAction(
     purpose: optionalText(formData, "purpose"),
   });
   if (!parsed.success) return toFieldErrors(parsed.error);
-  const data = parsed.data;
+  const data = { ...parsed.data, amount: roundMoney(parsed.data.amount) };
+  if (data.amount < 0.01) return failure(t.finance.validation.positive);
 
   const employee = await prisma.employee.findUnique({ where: { id: data.employeeId } });
   if (!employee || employee.status !== "ACTIVE") return failure(t.finance.validation.notFound);
@@ -787,7 +1049,7 @@ export async function createSalaryAdvanceAction(
     const created = await tx.salaryAdvance.create({
       data: {
         employeeId: employee.id,
-        amount: String(roundMoney(data.amount)),
+        amount: String(data.amount),
         recoveryMonths: data.recoveryMonths,
         purpose: data.purpose,
         requestDate: data.requestDate,

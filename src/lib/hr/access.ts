@@ -18,6 +18,10 @@ export function canDo(user: SessionUser, key: string): boolean {
   return hasPermission(user, key);
 }
 
+export function canBypassMakerChecker(user: SessionUser): boolean {
+  return hasSuperAdminRole(user.roles.map((role) => role.key));
+}
+
 const DEPARTMENT_GATE_CODES: Record<
   DepartmentKey,
   "MGMT" | "ENG" | "FIN" | "CHEM" | "PMU" | "GOLD"

@@ -7,6 +7,7 @@ import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Select } from "@/components/ui/field";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FlashToast } from "@/components/ui/flash-toast";
 import { buttonClasses } from "@/components/ui/button";
 import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 import { requireUser } from "@/lib/auth/session";
@@ -27,7 +28,7 @@ const TYPES = ["MINER", "CUSTOMER", "SUPPLIER", "OTHER"] as const;
 export default async function DebtsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ type?: string }>;
+  searchParams: Promise<{ type?: string; saved?: string }>;
 }) {
   const [{ t }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
   assertPageAccess(user, ["finance.debts.view"]);
@@ -74,6 +75,8 @@ export default async function DebtsPage({
           }
         />
       </div>
+
+      {params.saved === "debtorDeleted" ? <FlashToast>{t.finance.saved.debtorDeleted}</FlashToast> : null}
 
       <form method="get" className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5 print-hidden">
         <Select name="type" defaultValue={typeParam ?? ""} className="sm:w-56" aria-label={t.finance.debts.accountType}>

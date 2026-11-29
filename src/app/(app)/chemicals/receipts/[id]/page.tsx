@@ -12,7 +12,7 @@ import { ReceiptPostForm } from "@/components/chemicals/receipt-post-form";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
-import { assertPageAccess, canDo } from "@/lib/hr/access";
+import { assertPageAccess, canBypassMakerChecker, canDo } from "@/lib/hr/access";
 import { formatDay, formatDayTime } from "@/lib/hr/format";
 import { chemicalStatusKey, formatQty, receiptNumber } from "@/lib/chemicals/format";
 
@@ -71,7 +71,7 @@ export default async function ReceiptDetailPage({
         : null;
   const isPending = receipt.status === "PENDING";
   const isCreator = receipt.createdById === user.id;
-  const canPost = isPending && !isCreator && canDo(user, "chemical.receipts.post");
+  const canPost = isPending && (!isCreator || canBypassMakerChecker(user)) && canDo(user, "chemical.receipts.post");
 
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">

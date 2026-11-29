@@ -100,7 +100,11 @@ export async function createExternalContractAction(
 
   const parsed = parse(formData, t);
   if (!parsed.success) return { status: "error", fieldErrors: parsed.error.flatten().fieldErrors };
-  const data = parsed.data;
+  const data = {
+    ...parsed.data,
+    valueTzs: parsed.data.valueTzs === null ? null : roundMoney(parsed.data.valueTzs),
+  };
+  if (data.valueTzs !== null && data.valueTzs < 0.01) return failure(t.finance.validation.positive);
   if (data.endDate && data.endDate < data.startDate) {
     return { status: "error", fieldErrors: { endDate: [t.management.validation.dateOrder] } };
   }
@@ -182,7 +186,11 @@ export async function updateExternalContractAction(
 
   const parsed = parse(formData, t);
   if (!parsed.success) return { status: "error", fieldErrors: parsed.error.flatten().fieldErrors };
-  const data = parsed.data;
+  const data = {
+    ...parsed.data,
+    valueTzs: parsed.data.valueTzs === null ? null : roundMoney(parsed.data.valueTzs),
+  };
+  if (data.valueTzs !== null && data.valueTzs < 0.01) return failure(t.finance.validation.positive);
   if (data.endDate && data.endDate < data.startDate) {
     return { status: "error", fieldErrors: { endDate: [t.management.validation.dateOrder] } };
   }
@@ -320,6 +328,8 @@ export async function createExternalContractExpenseAction(
   });
   if (!parsed.success) return { status: "error", fieldErrors: parsed.error.flatten().fieldErrors };
   if (!expenseDate) return { status: "error", fieldErrors: { expenseDate: [t.management.validation.dateInvalid] } };
+  const amount = roundMoney(parsed.data.amount);
+  if (amount < 0.01) return failure(t.finance.validation.positive);
 
   let outcome: { expenseId: string } | "notFound" | "notActive" | "notClaimable" | "clearance" | "date" | "capacity";
   try {
@@ -342,7 +352,6 @@ export async function createExternalContractExpenseAction(
         _sum: { amount: true },
       });
       const committed = Number(commitments._sum.amount ?? 0);
-      const amount = roundMoney(parsed.data.amount);
       if (amount > value - committed + 0.005) return "capacity";
       const department = await tx.department.findUnique({ where: { code: "MGMT" }, select: { id: true } });
       const expense = await tx.expense.create({
@@ -396,7 +405,7 @@ export async function createExternalContractExpenseAction(
     entityType: "ExternalContract",
     entityId: contractId,
     description: `Submitted contractor payment claim against external contract ${contractId}`,
-    newValue: { expenseId: outcome.expenseId, amount: String(parsed.data.amount) },
+    newValue: { expenseId: outcome.expenseId, amount: String(amount) },
     ipAddress: await auditContext(),
   });
   revalidatePath("/finance/expenses");

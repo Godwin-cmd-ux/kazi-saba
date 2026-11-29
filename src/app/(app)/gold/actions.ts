@@ -11,7 +11,7 @@ import { clientInfoFromHeaders, requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
 import { hasPermission } from "@/lib/rbac";
-import { assertDepartmentAccess } from "@/lib/hr/access";
+import { assertDepartmentAccess, canBypassMakerChecker } from "@/lib/hr/access";
 import type { GoldActionState } from "@/lib/gold/form-state";
 import {
   InsufficientStockError,
@@ -22,6 +22,7 @@ import { purityFraction, roundGrams } from "@/lib/gold/format";
 import { parseDateInput } from "@/lib/hr/format";
 import { ensureFinanceClearance, requireSourceClearance } from "@/lib/finance/clearance";
 import { roundMoney } from "@/lib/finance/format";
+import { decisionReturnPath } from "@/lib/system/approvals";
 
 const SELLER_TYPES = ["INDIVIDUAL", "COMPANY"] as const;
 const ID_TYPES = ["NIDA", "PASSPORT", "DRIVER_LICENCE", "TIN", "LICENCE"] as const;
@@ -67,6 +68,7 @@ async function auditContext() {
 }
 
 function revalidateGold(path?: string) {
+  revalidatePath("/system/approvals");
   revalidatePath("/gold");
   revalidatePath("/gold/kyc");
   revalidatePath("/gold/purchases");
@@ -192,14 +194,17 @@ export async function verifyKycAction(
   if (!hasPermission(user, "gold.kyc.verify")) return denied(t);
 
   const kycId = text(formData, "kycId");
+  const returnTo = decisionReturnPath(formData);
   const kyc = await prisma.sellerKyc.findUnique({ where: { id: kycId } });
   if (!kyc) return { status: "error", message: t.gold.validation.notFound };
   if (kyc.status !== "PENDING") return { status: "error", message: t.gold.validation.alreadyProcessed };
-  if (kyc.createdById === user.id) return { status: "error", message: t.gold.kyc.selfReview };
+  if (kyc.createdById === user.id && !canBypassMakerChecker(user)) {
+    return { status: "error", message: t.gold.kyc.selfReview };
+  }
 
   const reviewNote = optionalText(formData, "reviewNote");
-  await prisma.sellerKyc.update({
-    where: { id: kycId },
+  const updated = await prisma.sellerKyc.updateMany({
+    where: { id: kycId, status: "PENDING" },
     data: {
       status: "VERIFIED",
       reviewedById: user.id,
@@ -207,6 +212,7 @@ export async function verifyKycAction(
       reviewNote: reviewNote ?? null,
     },
   });
+  if (updated.count === 0) return { status: "error", message: t.gold.validation.alreadyProcessed };
 
   await recordAudit({
     actorId: user.id,
@@ -221,7 +227,7 @@ export async function verifyKycAction(
   });
 
   revalidateGold(`/gold/kyc/${kycId}`);
-  redirect(`/gold/kyc/${kycId}?saved=verified`);
+  redirect(returnTo ?? `/gold/kyc/${kycId}?saved=verified`);
 }
 
 export async function rejectKycAction(
@@ -234,6 +240,7 @@ export async function rejectKycAction(
   if (!hasPermission(user, "gold.kyc.verify")) return denied(t);
 
   const kycId = text(formData, "kycId");
+  const returnTo = decisionReturnPath(formData);
   const reviewNote = text(formData, "reviewNote");
   if (reviewNote.length < 3) {
     return { status: "error", fieldErrors: { reviewNote: [t.gold.validation.required] } };
@@ -242,10 +249,12 @@ export async function rejectKycAction(
   const kyc = await prisma.sellerKyc.findUnique({ where: { id: kycId } });
   if (!kyc) return { status: "error", message: t.gold.validation.notFound };
   if (kyc.status !== "PENDING") return { status: "error", message: t.gold.validation.alreadyProcessed };
-  if (kyc.createdById === user.id) return { status: "error", message: t.gold.kyc.selfReview };
+  if (kyc.createdById === user.id && !canBypassMakerChecker(user)) {
+    return { status: "error", message: t.gold.kyc.selfReview };
+  }
 
-  await prisma.sellerKyc.update({
-    where: { id: kycId },
+  const updated = await prisma.sellerKyc.updateMany({
+    where: { id: kycId, status: "PENDING" },
     data: {
       status: "REJECTED",
       reviewedById: user.id,
@@ -253,6 +262,7 @@ export async function rejectKycAction(
       reviewNote,
     },
   });
+  if (updated.count === 0) return { status: "error", message: t.gold.validation.alreadyProcessed };
 
   await recordAudit({
     actorId: user.id,
@@ -267,7 +277,7 @@ export async function rejectKycAction(
   });
 
   revalidateGold(`/gold/kyc/${kycId}`);
-  redirect(`/gold/kyc/${kycId}?saved=rejected`);
+  redirect(returnTo ?? `/gold/kyc/${kycId}?saved=rejected`);
 }
 
 export async function createPurchaseAction(
@@ -595,19 +605,22 @@ export async function receiveTransferAction(
   if (!hasPermission(user, "gold.transfers.receive")) return denied(t);
 
   const transferId = text(formData, "transferId");
+  const returnTo = decisionReturnPath(formData);
   const receiveNote = optionalText(formData, "receiveNote");
 
   const transfer = await prisma.goldTransfer.findUnique({ where: { id: transferId } });
   if (!transfer) return { status: "error", message: t.gold.validation.notFound };
   if (transfer.status !== "IN_TRANSIT") return { status: "error", message: t.gold.validation.alreadyProcessed };
-  if (transfer.createdById === user.id) return { status: "error", message: t.gold.transfers.selfReceive };
+  if (transfer.createdById === user.id && !canBypassMakerChecker(user)) {
+    return { status: "error", message: t.gold.transfers.selfReceive };
+  }
 
   let outcome: "received" | "invalid" | "self";
   try {
     outcome = await withSerializable(async (tx) => {
       const current = await tx.goldTransfer.findUnique({ where: { id: transferId } });
       if (!current || current.status !== "IN_TRANSIT") return "invalid";
-      if (current.createdById === user.id) return "self";
+      if (current.createdById === user.id && !canBypassMakerChecker(user)) return "self";
       const updated = await tx.goldTransfer.updateMany({
         where: { id: current.id, status: "IN_TRANSIT" },
         data: {
@@ -652,7 +665,7 @@ export async function receiveTransferAction(
   });
 
   revalidateGold(`/gold/transfers/${transferId}`);
-  redirect(`/gold/transfers/${transferId}?saved=received`);
+  redirect(returnTo ?? `/gold/transfers/${transferId}?saved=received`);
 }
 
 export async function createSaleAction(

@@ -73,20 +73,18 @@ export default async function UsersPage({
       : {}),
   };
 
-  const [users, total, roles] = await Promise.all([
-    prisma.user.findMany({
-      where,
-      include: {
-        roles: { include: { role: { select: { key: true, name: true, nameSw: true } } } },
-        department: { select: { name: true, nameSw: true } },
-      },
-      orderBy: [{ status: "asc" }, { fullName: "asc" }],
-      skip: print ? 0 : (page - 1) * PAGE_SIZE,
-      take: print ? undefined : PAGE_SIZE,
-    }),
-    prisma.user.count({ where }),
-    assignableRoleOptions(),
-  ]);
+  const roles = await assignableRoleOptions();
+  const users = await prisma.user.findMany({
+    where,
+    include: {
+      roles: { include: { role: { select: { key: true, name: true, nameSw: true } } } },
+      department: { select: { name: true, nameSw: true } },
+    },
+    orderBy: [{ status: "asc" }, { fullName: "asc" }],
+    skip: print ? 0 : (page - 1) * PAGE_SIZE,
+    take: print ? undefined : PAGE_SIZE,
+  });
+  const total = await prisma.user.count({ where });
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const selectedRole = roles.find((role) => role.key === params.role);
   const filterLabels = [

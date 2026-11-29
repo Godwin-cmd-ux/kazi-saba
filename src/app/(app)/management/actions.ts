@@ -14,12 +14,14 @@ import { hasPermission } from "@/lib/rbac";
 import {
   assertDepartmentAccess,
   authorizedEmployeeDepartmentCodes,
+  canBypassMakerChecker,
   canUseEmployeeWorkflows,
   hasDepartmentAccess,
 } from "@/lib/hr/access";
 import { isEmployeeDepartmentCode, OTHER_DEPARTMENT_CODE } from "@/lib/hr/departments";
 import type { HrActionState } from "@/lib/hr/form-state";
 import { fileFromFormData, storeHrFile } from "@/lib/hr/documents";
+import { decisionReturnPath } from "@/lib/system/approvals";
 import {
   inclusiveDays,
   parseDateInput,
@@ -55,6 +57,7 @@ async function auditContext() {
 
 function touchManagement(path?: string) {
   revalidatePath("/management");
+  revalidatePath("/system/approvals");
   revalidatePath("/management/past-workers");
   revalidatePath("/dashboard");
   revalidatePath("/workflows");
@@ -1343,6 +1346,7 @@ export async function decideLeaveRequestAction(
   }
 
   const requestId = text(formData, "requestId");
+  const returnTo = decisionReturnPath(formData);
   const decision = text(formData, "decision");
   const note = text(formData, "decisionNote");
 
@@ -1351,6 +1355,9 @@ export async function decideLeaveRequestAction(
     include: { employee: true },
   });
   if (!request) return fieldError(t.management.errors.notFound);
+  if (request.requestedById === user.id && !canBypassMakerChecker(user)) {
+    return fieldError(t.management.validation.sameApprover);
+  }
   if (decision !== "approve" && decision !== "reject") return fieldError(t.management.errors.generic);
   if (request.status !== "PENDING") return fieldError(t.management.errors.generic);
   if (decision === "reject" && note.length < 3) {
@@ -1358,8 +1365,8 @@ export async function decideLeaveRequestAction(
   }
 
   const status = decision === "approve" ? "APPROVED" : "REJECTED";
-  await prisma.leaveRequest.update({
-    where: { id: request.id },
+  const updated = await prisma.leaveRequest.updateMany({
+    where: { id: request.id, status: "PENDING" },
     data: {
       status,
       decidedById: user.id,
@@ -1367,6 +1374,7 @@ export async function decideLeaveRequestAction(
       decisionNote: note || null,
     },
   });
+  if (updated.count === 0) return fieldError(t.management.errors.generic);
 
   const ipAddress = await auditContext();
   await recordAudit({
@@ -1383,5 +1391,5 @@ export async function decideLeaveRequestAction(
   });
 
   touchManagement();
-  redirect(`/management/leave?updated=1`);
+  redirect(returnTo ?? "/management/leave?updated=1");
 }

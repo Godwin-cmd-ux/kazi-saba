@@ -9,10 +9,11 @@ import { clientInfoFromHeaders, requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
 import { hasPermission } from "@/lib/rbac";
-import { assertDepartmentAccess } from "@/lib/hr/access";
+import { assertDepartmentAccess, canBypassMakerChecker } from "@/lib/hr/access";
 import { withSerializable } from "@/lib/finance/ledger";
 import { applyClearedSource, applyRejectedSource, ClearanceSourceError } from "@/lib/finance/clearance-workflows";
 import type { FinanceActionState } from "@/lib/finance/form-state";
+import { decisionReturnPath } from "@/lib/system/approvals";
 
 class ClearanceWorkflowError extends Error {}
 
@@ -28,10 +29,12 @@ function failure(message: string): FinanceActionState {
 function revalidateClearance(path?: string) {
   revalidatePath("/finance");
   revalidatePath("/finance/clearance");
+  revalidatePath("/system/approvals");
   revalidatePath("/finance/transactions");
   revalidatePath("/finance/sales");
   revalidatePath("/finance/expenses");
   revalidatePath("/finance/debts");
+  revalidatePath("/finance/miner-advances");
   revalidatePath("/finance/salary-advances");
   revalidatePath("/finance/payroll");
   revalidatePath("/procurement");
@@ -73,6 +76,7 @@ export async function decideClearanceAction(
     return { status: "error", fieldErrors: parsed.error.flatten().fieldErrors };
   }
   const data = parsed.data;
+  const returnTo = decisionReturnPath(formData);
   if (data.decision === "REJECTED" && !data.note) {
     return { status: "error", fieldErrors: { note: [t.finance.clearance.noteRequired] } };
   }
@@ -80,13 +84,17 @@ export async function decideClearanceAction(
   const clearance = await prisma.financeClearance.findUnique({ where: { id: data.clearanceId } });
   if (!clearance) return failure(t.finance.validation.notFound);
   if (clearance.status !== "PENDING") return failure(t.finance.clearance.alreadyDecided);
-  if (clearance.requestedById === user.id) return failure(t.finance.clearance.selfDecision);
+  if (clearance.requestedById === user.id && !canBypassMakerChecker(user)) {
+    return failure(t.finance.clearance.selfDecision);
+  }
 
   try {
     await withSerializable(async (tx) => {
       const current = await tx.financeClearance.findUnique({ where: { id: clearance.id } });
       if (!current || current.status !== "PENDING") throw new ClearanceWorkflowError(t.finance.clearance.alreadyDecided);
-      if (current.requestedById === user.id) throw new ClearanceWorkflowError(t.finance.clearance.selfDecision);
+      if (current.requestedById === user.id && !canBypassMakerChecker(user)) {
+        throw new ClearanceWorkflowError(t.finance.clearance.selfDecision);
+      }
       const updated = await tx.financeClearance.updateMany({
         where: { id: current.id, status: "PENDING" },
         data: {
@@ -132,5 +140,5 @@ export async function decideClearanceAction(
   });
 
   revalidateClearance();
-  redirect(`/finance/clearance?saved=${data.decision === "CLEARED" ? "cleared" : "rejected"}`);
+  redirect(returnTo ?? `/finance/clearance?saved=${data.decision === "CLEARED" ? "cleared" : "rejected"}`);
 }

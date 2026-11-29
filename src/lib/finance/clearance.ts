@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type { SessionUser } from "@/lib/auth/session";
-import { hasDepartmentAccess } from "@/lib/hr/access";
+import { canBypassMakerChecker, hasDepartmentAccess } from "@/lib/hr/access";
 import { hasPermission } from "@/lib/rbac";
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -138,7 +138,7 @@ export function canDecideClearance(user: SessionUser, requestedById: string): bo
   return (
     hasDepartmentAccess(user, "finance") &&
     hasPermission(user, "finance.clearance.act") &&
-    user.id !== requestedById
+    (user.id !== requestedById || canBypassMakerChecker(user))
   );
 }
 
