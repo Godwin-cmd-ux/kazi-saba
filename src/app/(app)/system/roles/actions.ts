@@ -93,6 +93,14 @@ export async function createRoleAction(
   });
   if (existing) return failure(r.errors.keyTaken, { key: [r.errors.keyTaken] });
 
+  const duplicateName = await prisma.role.findFirst({
+    where: { name: { equals: parsed.data.name, mode: "insensitive" } },
+    select: { id: true },
+  });
+  if (duplicateName) {
+    return failure(t.common.duplicateEntity, { name: [t.common.duplicateEntity] });
+  }
+
   const created = await prisma.role.create({
     data: {
       key: parsed.data.key,

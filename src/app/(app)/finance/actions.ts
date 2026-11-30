@@ -618,6 +618,18 @@ export async function createDebtorAccountAction(
   if (!parsed.success) return toFieldErrors(parsed.error);
   const data = parsed.data;
 
+  const duplicate = await prisma.debtorAccount.findFirst({
+    where: { type: data.type, name: { equals: data.name, mode: "insensitive" } },
+    select: { id: true },
+  });
+  if (duplicate) {
+    return {
+      status: "error",
+      message: t.common.duplicateEntity,
+      fieldErrors: { name: [t.common.duplicateEntity] },
+    };
+  }
+
   const account = await prisma.debtorAccount.create({
     data: {
       type: data.type,

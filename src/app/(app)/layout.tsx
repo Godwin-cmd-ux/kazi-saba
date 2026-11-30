@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { AppShell } from "@/components/shell/app-shell";
 import type { ShellNotification } from "@/components/shell/types";
+import { AutoFilter } from "@/components/ui/auto-filter";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { isDepartmentalEmployee } from "@/lib/hr/departments";
@@ -35,27 +36,30 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
   }));
 
   return (
-    <AppShell
-      t={t}
-      locale={locale}
-      permissions={user.permissions}
-      roleKeys={user.roles.map((role) => role.key)}
-      employeeWorkflows={employeeWorkflows}
-      notifications={shellNotifications}
-      user={{
-        fullName: user.fullName,
-        email: user.email,
-        initials: initials(user.fullName),
-        department: user.department
-          ? locale === "sw"
-            ? user.department.nameSw
-            : user.department.name
-          : null,
-        roles: user.roles.map((role) => ({ name: role.name, nameSw: role.nameSw })),
-        permissionCount: user.permissions.length,
-      }}
-    >
-      {children}
-    </AppShell>
+    <>
+      <AutoFilter />
+      <AppShell
+        t={t}
+        locale={locale}
+        permissions={user.permissions}
+        roleKeys={user.roles.map((role) => role.key)}
+        employeeWorkflows={employeeWorkflows}
+        notifications={shellNotifications}
+        user={{
+          fullName: user.fullName,
+          email: user.email,
+          initials: initials(user.fullName),
+          department: user.department
+            ? locale === "sw"
+              ? user.department.nameSw
+              : user.department.name
+            : null,
+          roles: user.roles.map((role) => ({ name: role.name, nameSw: role.nameSw })),
+          permissionCount: user.permissions.length,
+        }}
+      >
+        {children}
+      </AppShell>
+    </>
   );
 }

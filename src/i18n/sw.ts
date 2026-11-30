@@ -38,6 +38,7 @@ export const sw: Dictionary = {
     tanzania: "Tanzania",
     internalOnly: "Mfumo wa ndani · Watumiaji walioidhinishwa pekee",
     poweredBy: "Mfumo Shirikishi wa Usimamizi",
+    duplicateEntity: "Samahani, rekodi hii ilikuwa imesajiliwa tayari.",
   },
   nav: {
     mainMenu: "Menyu kuu",

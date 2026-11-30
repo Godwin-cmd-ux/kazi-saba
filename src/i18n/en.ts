@@ -36,6 +36,7 @@ export const en = {
     tanzania: "Tanzania",
     internalOnly: "Internal system · Authorised users only",
     poweredBy: "Integrated Management System",
+    duplicateEntity: "Sorry, this entity was already registered.",
   },
   nav: {
     mainMenu: "Main menu",

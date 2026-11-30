@@ -252,7 +252,11 @@ async function assertUniqueEmployee(
   )) errors.fullName = [t.management.validation.employeeAlreadyExists];
   if (identity.email && duplicate.email?.trim().toLowerCase() === identity.email) errors.email = [t.management.validation.employeeAlreadyExists];
   if (identity.nidaNumber && normalizedNida(duplicate.nidaNumber ?? "") === identity.nidaNumber) errors.nidaNumber = [t.management.validation.employeeAlreadyExists];
-  throw new DuplicateEmployeeError({ status: "error", fieldErrors: errors });
+  throw new DuplicateEmployeeError({
+    status: "error",
+    message: t.common.duplicateEntity,
+    fieldErrors: errors,
+  });
 }
 
 export async function createEmployeeAction(
@@ -563,6 +567,18 @@ export async function createCasualWorkerAction(
   const department = await prisma.department.findUnique({ where: { id: data.departmentId } });
   if (!department) {
     return { status: "error", fieldErrors: { departmentId: [t.management.validation.departmentRequired] } };
+  }
+
+  const duplicateWorker = await prisma.casualWorker.findFirst({
+    where: { fullName: { equals: data.fullName, mode: "insensitive" } },
+    select: { id: true },
+  });
+  if (duplicateWorker) {
+    return {
+      status: "error",
+      message: t.common.duplicateEntity,
+      fieldErrors: { fullName: [t.common.duplicateEntity] },
+    };
   }
 
   const worker = await prisma.casualWorker.create({

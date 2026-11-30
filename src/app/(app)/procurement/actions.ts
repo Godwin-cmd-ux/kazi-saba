@@ -112,6 +112,18 @@ export async function createSupplierAction(
   });
   if (!parsed.success) return toFieldErrors(parsed.error);
 
+  const duplicate = await prisma.supplier.findFirst({
+    where: { name: { equals: parsed.data.name, mode: "insensitive" } },
+    select: { id: true },
+  });
+  if (duplicate) {
+    return {
+      status: "error",
+      message: t.common.duplicateEntity,
+      fieldErrors: { name: [t.common.duplicateEntity] },
+    };
+  }
+
   const supplier = await prisma.supplier.create({
     data: {
       name: parsed.data.name,

@@ -115,6 +115,18 @@ export async function createMachineAction(
     return { status: "error", fieldErrors: { code: [t.engineering.validation.codeTaken] } };
   }
 
+  const duplicateName = await prisma.machine.findFirst({
+    where: { name: { equals: data.name, mode: "insensitive" } },
+    select: { id: true },
+  });
+  if (duplicateName) {
+    return {
+      status: "error",
+      message: t.common.duplicateEntity,
+      fieldErrors: { name: [t.common.duplicateEntity] },
+    };
+  }
+
   const machine = await prisma.machine.create({
     data: {
       ...data,

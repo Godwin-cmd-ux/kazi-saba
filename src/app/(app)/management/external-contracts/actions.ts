@@ -112,6 +112,18 @@ export async function createExternalContractAction(
   const duplicate = await prisma.externalContract.findUnique({ where: { reference: data.reference } });
   if (duplicate) return { status: "error", fieldErrors: { reference: [t.management.externalContracts.referenceExists] } };
 
+  const duplicateTitle = await prisma.externalContract.findFirst({
+    where: { title: { equals: data.title, mode: "insensitive" } },
+    select: { id: true },
+  });
+  if (duplicateTitle) {
+    return {
+      status: "error",
+      message: t.common.duplicateEntity,
+      fieldErrors: { title: [t.common.duplicateEntity] },
+    };
+  }
+
   const file = fileFromFormData(formData, "document");
   const stored = await storeHrFile(file, t);
   if (!stored.ok) return failure(stored.error);
@@ -150,7 +162,11 @@ export async function createExternalContractAction(
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      return { status: "error", fieldErrors: { reference: [t.management.externalContracts.referenceExists] } };
+      return {
+        status: "error",
+        message: t.common.duplicateEntity,
+        fieldErrors: { reference: [t.management.externalContracts.referenceExists] },
+      };
     }
     throw error;
   }

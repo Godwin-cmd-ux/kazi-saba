@@ -130,6 +130,19 @@ export async function createChemicalAction(
   if (existing) {
     return { status: "error", fieldErrors: { code: [t.chemicals.validation.codeTaken] } };
   }
+
+  const duplicateName = await prisma.chemical.findFirst({
+    where: { name: { equals: data.name, mode: "insensitive" } },
+    select: { id: true },
+  });
+  if (duplicateName) {
+    return {
+      status: "error",
+      message: t.common.duplicateEntity,
+      fieldErrors: { name: [t.common.duplicateEntity] },
+    };
+  }
+
   if (data.defaultLocationId) {
     const location = await prisma.location.findUnique({ where: { id: data.defaultLocationId } });
     if (!location) {
