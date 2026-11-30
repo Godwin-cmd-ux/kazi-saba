@@ -21,6 +21,8 @@ import {
 import { isEmployeeDepartmentCode, OTHER_DEPARTMENT_CODE } from "@/lib/hr/departments";
 import type { HrActionState } from "@/lib/hr/form-state";
 import { fileFromFormData, storeHrFile } from "@/lib/hr/documents";
+import { employeeIdentityQuery } from "@/lib/hr/employee-identity-query";
+import { lockEmployeeIdentityKeys } from "@/lib/hr/identity-lock";
 import { decisionReturnPath } from "@/lib/system/approvals";
 import {
   inclusiveDays,
@@ -209,41 +211,15 @@ function identityLockKeys(identity: EmployeeIdentity): string[] {
   return keys;
 }
 
-async function lockEmployeeIdentities(tx: Prisma.TransactionClient, identities: EmployeeIdentity[]) {
-  const keys = [...new Set(identities.flatMap(identityLockKeys))].sort();
-  for (const key of keys) {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
-  }
-}
-
 async function assertUniqueEmployee(
   tx: Prisma.TransactionClient,
   identity: EmployeeIdentity,
   t: Dictionary,
   exceptId?: string,
 ) {
-  const phoneDigits = Prisma.sql`regexp_replace(e."phone", '\D', '', 'g')`;
-  const storedPhone = Prisma.sql`(CASE WHEN length(${phoneDigits}) = 10 AND ${phoneDigits} LIKE '0%' THEN '255' || substr(${phoneDigits}, 2) ELSE ${phoneDigits} END)`;
-  const storedName = Prisma.sql`regexp_replace(lower(btrim(e."fullName")), '\s+', ' ', 'g')`;
-  const conditions: Prisma.Sql[] = [
-    Prisma.sql`(${storedName} = ${identity.fullName} AND ${storedPhone} = ${identity.phone})`,
-  ];
-  if (identity.dateOfBirth) {
-    conditions.push(Prisma.sql`(${storedName} = ${identity.fullName}
-      AND to_char(e."dateOfBirth", 'YYYY-MM-DD') = ${identity.dateOfBirth})`);
-  }
-  if (identity.email) conditions.push(Prisma.sql`lower(btrim(e."email")) = ${identity.email}`);
-  if (identity.nidaNumber) {
-    conditions.push(Prisma.sql`upper(regexp_replace(btrim(e."nidaNumber"), '[^[:alnum:]]', '', 'g')) = ${identity.nidaNumber}`);
-  }
-  const exclusion = exceptId ? Prisma.sql`AND e."id" <> ${exceptId}` : Prisma.sql``;
-  const matches = await tx.$queryRaw<Array<{ id: string; fullName: string; phone: string; email: string | null; nidaNumber: string | null; dateOfBirth: string | null }>>(Prisma.sql`
-    SELECT e."id", e."fullName", e."phone", e."email", e."nidaNumber",
-      to_char(e."dateOfBirth", 'YYYY-MM-DD') AS "dateOfBirth"
-    FROM "Employee" e
-    WHERE (${Prisma.join(conditions, " OR ")}) ${exclusion}
-    LIMIT 5
-  `);
+  const matches = await tx.$queryRaw<Array<{ id: string; fullName: string; phone: string; email: string | null; nidaNumber: string | null; dateOfBirth: string | null }>>(
+    employeeIdentityQuery(identity, exceptId),
+  );
   if (matches.length === 0) return;
 
   const errors: Record<string, string[]> = {};
@@ -286,7 +262,7 @@ export async function createEmployeeAction(
   let employee: Employee;
   try {
     employee = await prisma.$transaction(async (tx) => {
-      await lockEmployeeIdentities(tx, [identity]);
+      await lockEmployeeIdentityKeys(tx, identityLockKeys(identity));
       await assertUniqueEmployee(tx, identity, t);
       const created = await tx.employee.create({
         data: {
@@ -379,7 +355,7 @@ export async function updateEmployeeAction(
   let updated: Employee | null;
   try {
     updated = await prisma.$transaction(async (tx) => {
-      await lockEmployeeIdentities(tx, [previousIdentity, identity]);
+      await lockEmployeeIdentityKeys(tx, [previousIdentity, identity].flatMap(identityLockKeys));
       await assertUniqueEmployee(tx, identity, t, existing.id);
       const result = await tx.employee.updateMany({
         where: { id: existing.id, status: "ACTIVE" },
