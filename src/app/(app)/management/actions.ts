@@ -85,6 +85,18 @@ function employeeSchema(t: Dictionary) {
       .trim()
       .regex(PHONE_PATTERN, t.management.validation.phoneInvalid)
       .optional(),
+    sponsor1Name: z.string().trim().max(120).optional(),
+    sponsor1Phone: z
+      .string()
+      .trim()
+      .regex(PHONE_PATTERN, t.management.validation.phoneInvalid)
+      .optional(),
+    sponsor2Name: z.string().trim().max(120).optional(),
+    sponsor2Phone: z
+      .string()
+      .trim()
+      .regex(PHONE_PATTERN, t.management.validation.phoneInvalid)
+      .optional(),
     departmentId: z.string().min(1, t.management.validation.departmentRequired),
     positionId: z.string().optional(),
     supervisorId: z.string().optional(),
@@ -108,6 +120,10 @@ function parseEmployeeForm(formData: FormData, t: Dictionary) {
     fromField: optionalText(formData, "fromField"),
     relativeName: optionalText(formData, "relativeName"),
     relativePhone: optionalText(formData, "relativePhone"),
+    sponsor1Name: optionalText(formData, "sponsor1Name"),
+    sponsor1Phone: optionalText(formData, "sponsor1Phone"),
+    sponsor2Name: optionalText(formData, "sponsor2Name"),
+    sponsor2Phone: optionalText(formData, "sponsor2Phone"),
     departmentId: text(formData, "departmentId"),
     positionId: optionalText(formData, "positionId"),
     supervisorId: optionalText(formData, "supervisorId"),
@@ -274,6 +290,10 @@ export async function createEmployeeAction(
           fromField: data.fromField ?? null,
           relativeName: data.relativeName ?? null,
           relativePhone: data.relativePhone ?? null,
+          sponsor1Name: data.sponsor1Name ?? null,
+          sponsor1Phone: data.sponsor1Phone ?? null,
+          sponsor2Name: data.sponsor2Name ?? null,
+          sponsor2Phone: data.sponsor2Phone ?? null,
           departmentId: data.departmentId,
           positionId: data.positionId ?? null,
           supervisorId: data.supervisorId ?? null,
@@ -367,6 +387,10 @@ export async function updateEmployeeAction(
           fromField: data.fromField ?? null,
           relativeName: data.relativeName ?? null,
           relativePhone: data.relativePhone ?? null,
+          sponsor1Name: data.sponsor1Name ?? null,
+          sponsor1Phone: data.sponsor1Phone ?? null,
+          sponsor2Name: data.sponsor2Name ?? null,
+          sponsor2Phone: data.sponsor2Phone ?? null,
           departmentId: data.departmentId,
           positionId: data.positionId ?? null,
           supervisorId: data.supervisorId ?? null,

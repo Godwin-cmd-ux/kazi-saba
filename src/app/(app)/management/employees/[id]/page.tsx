@@ -254,6 +254,18 @@ export default async function EmployeeProfilePage({
             </dl>
           </section>
 
+          <section className="card">
+            <div className="border-b border-line px-5 py-4 sm:px-6">
+              <h2 className="section-title">{t.management.employees.sponsorSection}</h2>
+            </div>
+            <dl className="grid gap-x-6 gap-y-4 p-5 sm:grid-cols-2 sm:p-6">
+              <Detail label={`${t.management.fields.sponsor1} · ${t.management.fields.sponsorName}`} value={employee.sponsor1Name} />
+              <Detail label={`${t.management.fields.sponsor1} · ${t.management.fields.sponsorPhone}`} value={employee.sponsor1Phone} />
+              <Detail label={`${t.management.fields.sponsor2} · ${t.management.fields.sponsorName}`} value={employee.sponsor2Name} />
+              <Detail label={`${t.management.fields.sponsor2} · ${t.management.fields.sponsorPhone}`} value={employee.sponsor2Phone} />
+            </dl>
+          </section>
+
           {canSeeSensitive ? (
             <section className="card">
               <div className="border-b border-line px-5 py-4 sm:px-6">

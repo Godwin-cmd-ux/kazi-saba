@@ -676,7 +676,12 @@ export async function updateDebtorAccountAction(
 
   await prisma.debtorAccount.update({
     where: { id: existing.id },
-    data: { name: data.name, phone: data.phone, email: data.email, notes: data.notes },
+    data: {
+      name: data.name,
+      phone: data.phone ?? null,
+      email: data.email ?? null,
+      notes: data.notes ?? null,
+    },
   });
   await recordAudit({
     actorId: user.id,
@@ -885,8 +890,8 @@ export async function updateDebtTransactionAction(
           type: data.type,
           amount: String(roundMoney(data.amount)),
           transactionDate: data.transactionDate,
-          reference: data.reference,
-          notes: data.notes,
+          reference: data.reference ?? null,
+          notes: data.notes ?? null,
           status: "PENDING",
           decidedById: null,
           decidedAt: null,

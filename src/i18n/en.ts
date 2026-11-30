@@ -393,6 +393,10 @@ export const en = {
         "Retained from the legacy employee register. Its exact business meaning is pending company confirmation.",
       relativeName: "Close relative name",
       relativePhone: "Close relative phone",
+      sponsor1: "Sponsor 1",
+      sponsor2: "Sponsor 2",
+      sponsorName: "Name",
+      sponsorPhone: "Phone number",
       department: "Department",
       position: "Position",
       supervisor: "Supervisor",
@@ -424,6 +428,7 @@ export const en = {
       number: "Employee number",
       personalSection: "Personal information",
       contactSection: "Contact information",
+      sponsorSection: "Sponsor Credentials",
       employmentSection: "Employment information",
       sensitiveSection: "Sensitive information",
       sensitiveHint:

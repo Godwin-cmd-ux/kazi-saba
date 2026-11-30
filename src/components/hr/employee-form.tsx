@@ -20,6 +20,10 @@ export type EmployeeFormValues = {
   fromField: string;
   relativeName: string;
   relativePhone: string;
+  sponsor1Name: string;
+  sponsor1Phone: string;
+  sponsor2Name: string;
+  sponsor2Phone: string;
   departmentId: string;
   positionId: string;
   supervisorId: string;
@@ -94,6 +98,32 @@ export function EmployeeForm({
           </Field>
           <Field label={fields.relativePhone} htmlFor="relativePhone" error={errors.relativePhone?.[0]}>
             <Input id="relativePhone" name="relativePhone" type="tel" defaultValue={values.relativePhone} invalid={Boolean(errors.relativePhone)} />
+          </Field>
+        </div>
+      </section>
+
+      <section className="card">
+        <div className="border-b border-line px-5 py-4 sm:px-6">
+          <h2 className="section-title">{t.management.employees.sponsorSection}</h2>
+        </div>
+        <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
+          <h3 className="text-[12px] font-semibold uppercase tracking-wide text-muted sm:col-span-2">
+            {t.management.fields.sponsor1}
+          </h3>
+          <Field label={fields.sponsorName} htmlFor="sponsor1Name" error={errors.sponsor1Name?.[0]}>
+            <Input id="sponsor1Name" name="sponsor1Name" maxLength={120} defaultValue={values.sponsor1Name} invalid={Boolean(errors.sponsor1Name)} />
+          </Field>
+          <Field label={fields.sponsorPhone} htmlFor="sponsor1Phone" error={errors.sponsor1Phone?.[0]}>
+            <Input id="sponsor1Phone" name="sponsor1Phone" type="tel" defaultValue={values.sponsor1Phone} invalid={Boolean(errors.sponsor1Phone)} />
+          </Field>
+          <h3 className="text-[12px] font-semibold uppercase tracking-wide text-muted sm:col-span-2">
+            {t.management.fields.sponsor2}
+          </h3>
+          <Field label={fields.sponsorName} htmlFor="sponsor2Name" error={errors.sponsor2Name?.[0]}>
+            <Input id="sponsor2Name" name="sponsor2Name" maxLength={120} defaultValue={values.sponsor2Name} invalid={Boolean(errors.sponsor2Name)} />
+          </Field>
+          <Field label={fields.sponsorPhone} htmlFor="sponsor2Phone" error={errors.sponsor2Phone?.[0]}>
+            <Input id="sponsor2Phone" name="sponsor2Phone" type="tel" defaultValue={values.sponsor2Phone} invalid={Boolean(errors.sponsor2Phone)} />
           </Field>
         </div>
       </section>

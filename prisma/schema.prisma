@@ -369,6 +369,10 @@ model Employee {
   fromField              String?
   relativeName           String?
   relativePhone          String?
+  sponsor1Name           String?
+  sponsor1Phone          String?
+  sponsor2Name           String?
+  sponsor2Phone          String?
   departmentId           String
   department             Department               @relation(fields: [departmentId], references: [id])
   positionId             String?

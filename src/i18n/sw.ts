@@ -395,6 +395,10 @@ export const sw: Dictionary = {
         "Imehifadhiwa kutoka daftari la zamani la wafanyakazi. Maana kamili ya biashara inasubiri uthibitisho wa kampuni.",
       relativeName: "Jina la ndugu wa karibu",
       relativePhone: "Simu ya ndugu wa karibu",
+      sponsor1: "Mdhamini 1",
+      sponsor2: "Mdhamini 2",
+      sponsorName: "Jina",
+      sponsorPhone: "Namba ya simu",
       department: "Idara",
       position: "Nafasi",
       supervisor: "Msimamizi",
@@ -426,6 +430,7 @@ export const sw: Dictionary = {
       number: "Namba ya mfanyakazi",
       personalSection: "Taarifa binafsi",
       contactSection: "Taarifa za mawasiliano",
+      sponsorSection: "Taarifa za wadhamini",
       employmentSection: "Taarifa za ajira",
       sensitiveSection: "Taarifa nyeti",
       sensitiveHint:
