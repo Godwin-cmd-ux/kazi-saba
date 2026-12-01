@@ -1,0 +1,36 @@
+{
+  "name": "kazisaba-desktop",
+  "productName": "KAZISABA IMS Desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "KAZI SABA COMPANY LIMITED — offline-first desktop client (Phase 1: database foundation and synchronization)",
+  "type": "module",
+  "main": "dist/main.js",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "schema:generate": "node scripts/generate-schema.mjs",
+    "pretypecheck": "npm run schema:generate",
+    "typecheck": "tsc --noEmit",
+    "pretest": "npm run schema:generate",
+    "test": "node --import tsx --test tests/foundation.test.ts tests/sync-engine.test.ts tests/connectivity.test.ts tests/desktop-shell.test.ts tests/auth.test.ts tests/employee-write.test.ts tests/casual-contract-write.test.ts tests/external-contract-write.test.ts tests/leave-performance-write.test.ts",
+    "build:main": "tsc -p tsconfig.build.json",
+    "build:preload": "node scripts/build-preload.mjs",
+    "build": "npm run schema:generate && npm run build:main && npm run build:preload && node scripts/copy-assets.mjs",
+    "start": "electron .",
+    "dev": "npm run build && electron .",
+    "smoke": "npm run build && node scripts/smoke-test.mjs"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^22.19.0",
+    "electron": "^45.5.0",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

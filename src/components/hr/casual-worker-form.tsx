@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { createCasualWorkerAction } from "@/app/(app)/management/actions";
 import { initialHrState, type HrActionState } from "@/lib/hr/form-state";
 import type { Dictionary } from "@/i18n";
+import { desktopBridge } from "@/lib/desktop/bridge";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
@@ -12,7 +14,7 @@ import { buttonClasses } from "@/components/ui/button";
 
 export function CasualWorkerForm({
   t,
-  departments,
+  departments: initialDepartments,
   defaultDepartmentId,
   cancelHref,
 }: {
@@ -21,15 +23,79 @@ export function CasualWorkerForm({
   defaultDepartmentId: string;
   cancelHref: string;
 }) {
-  const [state, formAction] = useActionState<HrActionState, FormData>(
-    createCasualWorkerAction,
-    initialHrState,
-  );
+  const router = useRouter();
+  const [state, setState] = useState<HrActionState>(initialHrState);
+  const [pending, setPending] = useState(false);
+  const [departments, setDepartments] = useState(initialDepartments);
   const errors = state.fieldErrors ?? {};
   const fields = t.management.fields;
 
+  useEffect(() => {
+    const bridge = desktopBridge();
+    if (!bridge) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const rows = await bridge.listRecords({ resource: "Department", limit: 500 });
+        if (cancelled) return;
+        setDepartments(
+          rows
+            .map((row) => ({
+              id: String(row.id ?? ""),
+              label:
+                typeof row.nameSw === "string" && row.nameSw && document.documentElement.lang === "sw"
+                  ? row.nameSw
+                  : String(row.name ?? ""),
+            }))
+            .filter((row) => row.id && row.label)
+            .sort((a, b) => a.label.localeCompare(b.label)),
+        );
+      } catch {
+        // Keep the server-provided departments.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const bridge = desktopBridge();
+    const value = (key: string) => {
+      const entry = formData.get(key);
+      return typeof entry === "string" ? entry.trim() : "";
+    };
+    setPending(true);
+    try {
+      if (bridge) {
+        await bridge.saveCasualWorker({
+          fullName: value("fullName"),
+          phone: value("phone"),
+          fromField: value("fromField") || null,
+          relativeContacts: value("relativeContacts") || null,
+          departmentId: value("departmentId"),
+          dailyRate: Number(value("dailyRate")),
+          startDate: value("startDate"),
+          notes: value("notes") || null,
+        });
+        router.push("/management/casual-workers");
+        return;
+      }
+      const result = await createCasualWorkerAction(initialHrState, formData);
+      if (result.status === "error") setState(result);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const marker = message.lastIndexOf("Error: ");
+      setState({ status: "error", message: marker >= 0 ? message.slice(marker + 7) : message });
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
-    <form action={formAction} className="space-y-5" noValidate>
+    <form onSubmit={onSubmit} className="space-y-5" noValidate>
       {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
 
       <section className="card">
@@ -104,7 +170,9 @@ export function CasualWorkerForm({
           {t.common.cancel}
         </Link>
         <div className="sm:w-64">
-          <SubmitButton pendingLabel={t.common.loading}>{t.management.casual.new}</SubmitButton>
+          <SubmitButton pendingLabel={t.common.loading}>
+            {pending ? t.common.loading : t.management.casual.new}
+          </SubmitButton>
         </div>
       </div>
     </form>

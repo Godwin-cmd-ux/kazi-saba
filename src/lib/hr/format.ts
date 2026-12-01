@@ -5,12 +5,19 @@ const pad = (value: number, width: number) => String(value).padStart(width, "0")
 export const employeeNumber = (seq: number) => `KS-EMP-${pad(seq, 4)}`;
 export const casualNumber = (seq: number) => `KS-CW-${pad(seq, 4)}`;
 export const documentNumber = (seq: number) => `KS-DOC-${pad(seq, 4)}`;
-export const contractNumber = (seq: number, start: Date) =>
-  `KS-CTR-${start.getUTCFullYear()}-${pad(seq, 4)}`;
-export const reportNumber = (seq: number, date: Date) =>
-  `KS-DPR-${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1, 2)}${pad(date.getUTCDate(), 2)}-${pad(seq, 3)}`;
-export const leaveNumber = (seq: number, start: Date) =>
-  `KS-LV-${start.getUTCFullYear()}-${pad(seq, 4)}`;
+const asDate = (value: Date | string): Date => (value instanceof Date ? value : new Date(value));
+export const contractNumber = (seq: number, start: Date | string) => {
+  const date = asDate(start);
+  return `KS-CTR-${date.getUTCFullYear()}-${pad(seq, 4)}`;
+};
+export const reportNumber = (seq: number, date: Date | string) => {
+  const value = asDate(date);
+  return `KS-DPR-${value.getUTCFullYear()}${pad(value.getUTCMonth() + 1, 2)}${pad(value.getUTCDate(), 2)}-${pad(seq, 3)}`;
+};
+export const leaveNumber = (seq: number, start: Date | string) => {
+  const date = asDate(start);
+  return `KS-LV-${date.getUTCFullYear()}-${pad(seq, 4)}`;
+};
 
 export function toDateInput(value: Date | null | undefined): string {
   if (!value) return "";

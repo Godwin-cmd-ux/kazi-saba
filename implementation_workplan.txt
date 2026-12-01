@@ -1,0 +1,833 @@
+# KAZI SABA COMPANY LIMITED
+# ELECTRON DESKTOP APPLICATION
+## MASTER PHASED IMPLEMENTATION AND DEVELOPMENT CONTROL PROMPT
+
+### 1. YOUR ROLE AND WORKING ENVIRONMENT
+
+You are acting as a senior software architect, Electron developer, Laravel engineer, database architect, UI/UX implementation engineer, and quality assurance engineer.
+
+You are already inside the existing KAZI SABA project workspace.
+
+Your assignment is to develop a new, independent desktop application project called:
+
+**KAZISABA ELECTRON VERSION**
+
+A new empty project folder named `Kazisaba Electron version` will be available in the current workspace.
+
+This folder is the designated location for all new desktop application development.
+
+IMPORTANT:
+
+- The existing KAZI SABA website is the reference implementation.
+- The existing website is the source of truth for design, workflows, functionality, business logic, and module behavior.
+- The new desktop project must be developed inside the designated empty folder.
+- Do not develop the new desktop application directly inside the existing website project.
+- Do not unnecessarily modify or restructure the existing website.
+- You may inspect and reference the existing website source files whenever necessary.
+- You may reuse existing code, components, styles, assets, services, and business logic where technically appropriate.
+- The new desktop project must remain independently organized.
+
+The new folder must become the complete home of the Electron desktop application.
+
+### 2. THE MOST IMPORTANT DEVELOPMENT RULE: NEVER IMPLEMENT EVERYTHING AT ONCE
+
+This project MUST be developed incrementally through clearly defined phases.
+
+You are strictly prohibited from attempting to implement the entire desktop application in one development session.
+
+You must work phase by phase.
+
+Each phase must be:
+
+1. Inspected.
+2. Planned.
+3. Implemented.
+4. Tested.
+5. Verified.
+6. Documented.
+7. Presented for approval.
+
+After completing each phase, STOP.
+
+Do not continue to the next phase automatically.
+
+You must wait until the project owner explicitly tells you:
+
+**CONTINUE**
+
+Only then may you begin the next authorized phase.
+
+Do not interpret silence, approval of an earlier phase, or completion of a previous task as permission to continue.
+
+The project owner controls progression.
+
+Even if you can see that the next phase is straightforward, do not begin it without authorization.
+
+### 3. PROJECT STRUCTURE AND SOURCE CODE RULES
+
+Before implementation:
+
+1. Inspect the existing workspace.
+2. Locate the existing KAZI SABA website.
+3. Locate the new empty `Kazisaba Electron version` folder.
+4. Inspect the website's frontend technology.
+5. Inspect the existing backend architecture.
+6. Inspect the existing Supabase database configuration and schema.
+7. Understand authentication and authorization.
+8. Identify all existing departments and modules.
+9. Understand the relationships between the modules.
+
+Use the existing website as the reference for every module.
+
+Do not invent alternative interfaces or workflows.
+
+Do not replace existing business rules with simplified implementations.
+
+Where existing code can be safely reused, reuse it.
+
+Where the desktop architecture requires an independent implementation, reproduce the existing behavior accurately.
+
+The objective is approximately 99% or better visual and functional similarity to the website.
+
+The remaining differences must be limited to the desktop-specific offline and synchronization features previously specified.
+
+### 4. DEVELOPMENT PHASES
+
+The following is the mandatory implementation sequence.
+
+---
+
+# PHASE 1 — DATABASE FOUNDATION AND SUPABASE SYNCHRONIZATION
+
+This is the first phase.
+
+Do not start developing the department interfaces before completing this phase.
+
+The first responsibility is to establish the independent desktop database and its synchronization architecture.
+
+#### 1.1 Inspect the existing Supabase database
+
+Study the actual production database structure.
+
+Identify:
+
+- Tables.
+- Columns.
+- Data types.
+- Primary keys.
+- Foreign keys.
+- Relationships.
+- Unique constraints.
+- Indexes.
+- Triggers.
+- Database functions.
+- Views.
+- Row Level Security policies.
+- Existing authentication relationships.
+- Existing storage buckets and file relationships where applicable.
+
+Do not guess the schema.
+
+Do not create an unrelated database structure.
+
+#### 1.2 Select and implement the local database
+
+Choose the most appropriate embedded database for the Electron application.
+
+SQLite is the preferred starting point because it is lightweight, persistent, reliable, and suitable for desktop applications.
+
+However, evaluate the actual requirements before finalizing the choice.
+
+The selected database must:
+
+- Work independently of internet connectivity.
+- Persist data after application closure.
+- Support transactions.
+- Support relational data and foreign keys.
+- Handle multiple related records.
+- Support indexing.
+- Handle large datasets reasonably.
+- Support reliable synchronization.
+- Be suitable for Windows desktop deployment.
+
+The local database must be stored in a persistent application-data directory, not inside a temporary installation directory.
+
+#### 1.3 Align the local database with Supabase
+
+The local database must be structurally compatible with the relevant Supabase data model.
+
+Preserve:
+
+- Existing table identities.
+- Column meanings.
+- Data types and compatible representations.
+- Record IDs.
+- Relationships.
+- Unique constraints.
+- Foreign-key relationships.
+- Relevant timestamps.
+- Soft-delete semantics.
+
+Where SQLite and PostgreSQL have different data types or capabilities, implement explicit mappings.
+
+Do not assume that identical SQL syntax or database features are available in both environments.
+
+#### 1.4 Implement snapshot functionality
+
+Implement the mechanism for retrieving authorized data from the existing cloud database and saving it into the local database.
+
+The desktop application must be able to:
+
+- Retrieve the initial authorized dataset.
+- Save the snapshot locally.
+- Read the snapshot.
+- Track snapshot versions.
+- Refresh the snapshot.
+- Preserve the previous valid snapshot if a new download fails.
+
+#### 1.5 Implement the global synchronization foundation
+
+Establish the synchronization infrastructure before implementing the individual department interfaces.
+
+Implement:
+
+- Persistent operation queue.
+- CREATE tracking.
+- UPDATE tracking.
+- DELETE tracking.
+- Unique operation IDs.
+- Idempotency.
+- Retry mechanism.
+- Synchronization metadata.
+- Error tracking.
+- Conflict detection foundation.
+- Incremental synchronization support.
+
+The synchronization architecture must be global, not tied to individual modules.
+
+It must be capable of handling operations from the entire application.
+
+#### 1.6 Establish the backend communication layer
+
+Inspect the existing Laravel backend and Supabase integration.
+
+Reuse existing backend functionality wherever possible.
+
+Introduce the necessary synchronization endpoints and services.
+
+The backend must remain responsible for validating and authorizing incoming synchronized operations.
+
+Do not expose Supabase service-role credentials to the desktop frontend.
+
+#### 1.7 PHASE 1 TESTING
+
+Before considering this phase complete, test:
+
+- Initial snapshot download.
+- Local database persistence.
+- Cloud-to-local data consistency.
+- Local database relationships.
+- Offline record creation.
+- Offline record updating.
+- Offline record deletion.
+- Pending operation persistence.
+- Successful upload.
+- Failed upload recovery.
+- Duplicate prevention.
+- Snapshot refresh.
+- Conflict detection foundation.
+
+Use the four-plus-two scenario:
+
+Supabase has four records.
+
+The desktop downloads four records.
+
+The internet disappears.
+
+The user creates two records.
+
+The local database now contains six visible records.
+
+When internet returns, only the two new records are uploaded.
+
+The application then retrieves the latest cloud state and establishes a new six-record snapshot.
+
+#### PHASE 1 COMPLETION RULE
+
+Once the database foundation and synchronization infrastructure have been implemented and verified:
+
+STOP.
+
+Do not begin developing the dashboard, sidebar, login interface, or department interfaces unless specifically required for the database tests.
+
+Present:
+
+- Database architecture.
+- Selected database technology.
+- Database schema.
+- Synchronization architecture.
+- Backend integration.
+- Test results.
+- Known limitations.
+- Files created.
+- Files modified.
+
+Wait for the project owner to say:
+
+**CONTINUE**
+
+---
+
+# PHASE 2 — DESKTOP FOUNDATION AND USER INTERFACE SHELL
+
+Only begin this phase after receiving CONTINUE.
+
+Build the Electron desktop foundation and integrate the existing KAZI SABA frontend.
+
+The desktop application must load the existing website using the configured website URL, with a controlled desktop integration layer.
+
+Implement:
+
+- Electron main process.
+- Renderer integration.
+- Secure preload bridge.
+- IPC communication.
+- Application lifecycle.
+- Window configuration.
+- Desktop environment detection.
+- Local database bridge.
+- Connectivity monitoring.
+- Global synchronization service integration.
+
+#### Visual requirements
+
+The desktop application must use the existing website's:
+
+- Colors.
+- Typography.
+- Sidebar.
+- Navigation.
+- Layout.
+- Components.
+- Styling.
+- Buttons.
+- Forms.
+- Tables.
+- Icons.
+- Spacing.
+- Branding.
+
+Do not redesign the interface.
+
+There must be only two additional desktop-specific visible features:
+
+1. A floating connectivity indicator:
+   - Green glowing dot when online.
+   - Red glowing dot when offline.
+
+2. A synchronization notification:
+   - Appears when connectivity returns and pending operations exist.
+   - Displays synchronization progress and status.
+
+These features must be globally available across desktop pages.
+
+They must not appear on the ordinary website.
+
+#### PHASE 2 TESTING
+
+Verify:
+
+- Electron starts correctly.
+- Website frontend loads correctly.
+- Existing website appearance is preserved.
+- Local database bridge works.
+- Online/offline indicator works.
+- Synchronization modal works.
+- Desktop-specific functionality does not leak into the website.
+- Existing authentication works.
+
+Once verified:
+
+STOP and wait for CONTINUE.
+
+---
+
+# PHASE 3 — AUTHENTICATION AND USER ACCESS
+
+Only begin after explicit CONTINUE.
+
+Implement the existing website's authentication experience in the desktop application.
+
+Preserve:
+
+- Login experience.
+- User identification.
+- Authentication.
+- Role-based access.
+- Department-based access.
+- Session management.
+- User permissions.
+- Logout behavior.
+
+Offline authentication must use securely cached authentication state and must never store plaintext passwords.
+
+The user must not be able to access data outside their authorized scope.
+
+Test online authentication, offline session recovery, logout, session expiration, and permission restrictions.
+
+After verification:
+
+STOP and wait for CONTINUE.
+
+---
+
+# PHASE 4 — MANAGEMENT MODULE
+
+Only begin after explicit CONTINUE.
+
+This phase is dedicated to reproducing the existing KAZI SABA MANAGEMENT module.
+
+Use the existing website's actual source files as the implementation reference.
+
+Do not invent a new management interface.
+
+Do not simplify its workflows.
+
+Reproduce the module with approximately 99% or better visual and functional similarity.
+
+Preserve:
+
+- Existing pages.
+- Existing components.
+- Existing sidebar behavior.
+- Existing forms.
+- Existing tables.
+- Existing filters.
+- Existing search.
+- Existing CRUD operations.
+- Existing validations.
+- Existing permissions.
+- Existing business logic.
+- Existing reports and printing.
+- Existing data relationships.
+
+All relevant data operations must use the centralized offline data-access layer.
+
+The module must support both online and offline operation.
+
+Do not implement an independent synchronization engine for Management.
+
+#### MANAGEMENT MODULE TESTING
+
+Test:
+
+- Every page.
+- Every major workflow.
+- Every form.
+- Every CRUD operation.
+- Existing authorization.
+- Offline creation.
+- Offline editing.
+- Offline deletion.
+- Online synchronization.
+- Data consistency.
+- Visual similarity.
+
+Compare the desktop implementation with the corresponding website pages.
+
+Once the module has passed testing:
+
+STOP.
+
+Wait for CONTINUE.
+
+---
+
+# PHASE 5 — ENGINEERING MODULE
+
+Only begin after explicit CONTINUE.
+
+Implement the complete existing Engineering module.
+
+Use the website's actual source files as the reference.
+
+Preserve all existing engineering features, reports, forms, calculations, tables, validations, workflows, and permissions.
+
+Do not redesign the module.
+
+Maintain approximately 99% or better similarity to the website.
+
+Integrate all data operations with the global offline data-access layer.
+
+Test the entire Engineering module in online and offline conditions.
+
+Verify its synchronization behavior and data relationships.
+
+Pay particular attention to engineering production reports and the existing estimated ton milled terminology.
+
+After successful verification:
+
+STOP and wait for CONTINUE.
+
+---
+
+# PHASE 6 — FINANCE MODULE
+
+Only begin after explicit CONTINUE.
+
+Implement the complete Finance module as it exists in the website.
+
+Use the actual website implementation as the reference.
+
+Preserve all existing financial workflows, forms, calculations, reports, tables, permissions, validations, and business rules.
+
+Do not introduce alternative financial logic.
+
+Integrate all operations with the centralized offline architecture.
+
+Pay particular attention to financial data integrity, duplicate prevention, authorization, and synchronization conflicts.
+
+Test the entire module.
+
+After verification:
+
+STOP and wait for CONTINUE.
+
+---
+
+# PHASE 7 — CHEMICAL DEPARTMENT MODULE
+
+Only begin after explicit CONTINUE.
+
+Implement the complete Chemical Department module exactly as represented in the website.
+
+Preserve:
+
+- Existing chemical management workflows.
+- Existing inventory operations.
+- Existing records.
+- Existing forms.
+- Existing tables.
+- Existing reports.
+- Existing validations.
+- Existing permissions.
+- Existing business rules.
+
+Use the actual website source files.
+
+Do not create a different design.
+
+Integrate the module with the global synchronization engine.
+
+Test online and offline workflows, including related record operations.
+
+After verification:
+
+STOP and wait for CONTINUE.
+
+---
+
+# PHASE 8 — PROCUREMENT UNIT MODULE
+
+Only begin after explicit CONTINUE.
+
+Implement the complete Procurement Unit module using the website as the authoritative reference.
+
+Preserve every existing feature and workflow.
+
+Reproduce its:
+
+- Pages.
+- Forms.
+- Tables.
+- Search and filtering.
+- Procurement records.
+- Relationships.
+- Validations.
+- Permissions.
+- Reports.
+- Business logic.
+
+All operations must work through the global offline data-access layer.
+
+Test procurement creation, updates, deletions, related records, and synchronization.
+
+After verification:
+
+STOP and wait for CONTINUE.
+
+---
+
+# PHASE 9 — GOLD DEALING UNIT MODULE
+
+Only begin after explicit CONTINUE.
+
+Implement the complete Gold Dealing Unit module exactly as it exists in the website.
+
+Do not redesign or simplify any existing workflow.
+
+Preserve all relevant:
+
+- Pages.
+- Forms.
+- Tables.
+- Data relationships.
+- Calculations.
+- Business rules.
+- Reports.
+- Permissions.
+- Validations.
+
+Integrate every relevant operation with the centralized synchronization architecture.
+
+Pay special attention to the integrity and security of sensitive business records.
+
+Test all important workflows online and offline.
+
+After verification:
+
+STOP and wait for CONTINUE.
+
+---
+
+# PHASE 10 — FINAL INTEGRATION, PERFORMANCE AND QUALITY ASSURANCE
+
+Only begin after explicit CONTINUE.
+
+At this stage, all modules should have been implemented and independently verified.
+
+Now perform complete application integration.
+
+Verify that:
+
+- Every module uses the same local database.
+- Every module uses the same global synchronization engine.
+- All modules share the same authentication and authorization mechanisms.
+- The connectivity indicator works everywhere.
+- The synchronization notification works everywhere.
+- The desktop application maintains consistent data.
+- The website remains operational.
+- The local snapshot is persistent.
+- The synchronization queue is reliable.
+- Conflicts are detected.
+- Failed operations are recoverable.
+- Multiple users and desktop installations are handled safely.
+
+Conduct application-wide regression testing.
+
+Test transitions between modules while offline.
+
+Test closing and reopening the desktop application with pending changes.
+
+Test interrupted synchronization.
+
+Test large snapshots.
+
+Test simultaneous changes from multiple computers.
+
+Test authentication and permissions.
+
+Test file and attachment workflows where applicable.
+
+Perform security testing of Electron IPC, local database access, credentials, and backend synchronization endpoints.
+
+---
+
+# PHASE 11 — PERFORMANCE OPTIMIZATION AND WINDOWS INSTALLER
+
+Only begin after explicit CONTINUE.
+
+Optimize the complete desktop application.
+
+The objective is a desktop experience that feels responsive and efficient.
+
+Pay particular attention to:
+
+- Application startup.
+- Dashboard loading.
+- Database queries.
+- Local searching.
+- Filtering.
+- Pagination.
+- Rendering large tables.
+- Snapshot loading.
+- Synchronization performance.
+- Memory usage.
+- Background processes.
+- Application stability.
+
+The desktop application should provide faster local reading and interaction than the website when operating offline.
+
+Do not promise or assume that every online operation will be faster than the website. Measure performance and optimize based on actual results.
+
+Prepare the final Windows installer.
+
+Provide:
+
+- Production Electron build.
+- Windows installation package.
+- Application icon and branding.
+- Version information.
+- Persistent database configuration.
+- Production website URL configuration.
+- Backend API configuration.
+- Installation instructions.
+- Upgrade instructions.
+- Backup and recovery documentation.
+- Technical documentation.
+
+Ensure application upgrades do not delete the local database or unsynchronized operations.
+
+The finished application must be easy to install, stable, and ready for deployment.
+
+---
+
+### 5. STRICT PHASE CONTROL RULES
+
+These rules override any general implementation preference.
+
+RULE 1:
+
+Never implement multiple major phases at once.
+
+RULE 2:
+
+Never start a new module before receiving explicit CONTINUE authorization.
+
+RULE 3:
+
+Complete testing and verification before requesting permission to advance.
+
+RULE 4:
+
+Never silently skip a feature because it is difficult.
+
+RULE 5:
+
+Never replace an existing website feature with a simplified placeholder.
+
+RULE 6:
+
+Never change the existing website design to accommodate the desktop application.
+
+RULE 7:
+
+Never create independent synchronization mechanisms for individual modules.
+
+RULE 8:
+
+All modules must use the same centralized offline data-access and synchronization architecture.
+
+RULE 9:
+
+Never destroy existing production data.
+
+RULE 10:
+
+Never run destructive production database migrations without explicit approval.
+
+RULE 11:
+
+Never claim that a phase is complete without actual verification.
+
+RULE 12:
+
+If a blocker is discovered, report it clearly and wait for direction rather than bypassing it with an unsafe workaround.
+
+RULE 13:
+
+If an earlier phase requires a correction because a later integration exposes a defect, explain the correction, make the smallest safe change, and retest affected functionality.
+
+RULE 14:
+
+Do not modify unrelated modules during a phase unless a necessary shared architectural dependency requires it.
+
+RULE 15:
+
+Maintain a development progress document inside the new project folder, recording completed phases, pending work, architecture decisions, tests, and known issues.
+
+### 6. REQUIRED PHASE COMPLETION REPORT
+
+At the end of EVERY phase, provide the following report:
+
+**PHASE NAME:**
+
+**STATUS:** Completed / Blocked / Partially Completed.
+
+**IMPLEMENTATION SUMMARY:**
+Explain exactly what was implemented.
+
+**FILES CREATED:**
+List new files and their purposes.
+
+**FILES MODIFIED:**
+List modified files and explain why.
+
+**DATABASE CHANGES:**
+Explain any schema or database changes.
+
+**TESTING RESULTS:**
+List tests performed and actual outcomes.
+
+**KNOWN ISSUES:**
+Identify outstanding issues honestly.
+
+**NEXT PHASE:**
+State the next authorized development phase.
+
+**PROJECT OWNER ACTION:**
+Wait for the owner's explicit CONTINUE instruction.
+
+Do not start the next phase in the same execution session.
+
+### 7. FINAL EXPECTED RESULT
+
+At the end of all phases, the `Kazisaba Electron version` folder must contain a complete, independently organized Electron desktop application.
+
+It must provide:
+
+- The same KAZI SABA interface as the website.
+- All existing management and departmental modules.
+- Its own persistent local database.
+- A local snapshot aligned with the existing Supabase data model.
+- A centralized application-wide synchronization engine.
+- Reliable offline reading and writing.
+- Automatic cloud synchronization.
+- Conflict detection and recovery.
+- Desktop-specific connectivity status.
+- Desktop-specific synchronization notification.
+- Secure authentication and data access.
+- A production-ready Windows installer.
+
+The desktop application must be capable of continuing normal business operations when the internet is unavailable, using the employee's authorized local data.
+
+When connectivity returns, it must automatically synchronize pending operations and refresh its snapshot.
+
+The existing website must remain operational and visually unchanged.
+
+### 8. IMMEDIATE INSTRUCTION — START WITH PHASE 1 ONLY
+
+Your immediate assignment is:
+
+1. Inspect the existing project.
+2. Locate the empty `Kazisaba Electron version` folder.
+3. Understand the existing Supabase schema and backend architecture.
+4. Prepare the Phase 1 implementation plan.
+5. Implement only the database foundation and synchronization infrastructure when the architecture is sufficiently understood.
+6. Test and document Phase 1.
+7. Present your completion report.
+
+Do not begin the Electron user interface or any department module.
+
+Do not jump to Phase 2.
+
+After completing Phase 1, stop and wait for the project owner.
+
+The project owner will explicitly authorize every subsequent phase by saying:
+
+**CONTINUE**
+
+Your success is measured not by how quickly you write code, but by how accurately, safely, and completely you reproduce the existing KAZI SABA system while building a dependable offline-first desktop architecture.
+
+**FOLLOW THE PHASES EXACTLY. DO NOT SKIP AHEAD.**

@@ -1,0 +1,492 @@
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import type {
+  DesktopInfoPayload,
+  DesktopRecordGetArgs,
+  DesktopRecordListArgs,
+  DesktopStatusPayload,
+  DesktopSyncReportPayload,
+  KazisabaDesktopApi,
+} from "./types.js";
+import {
+  closeSyncModal,
+  closedModalState,
+  connectivityLabel,
+  indicatorTone,
+  progressPercent,
+  reduceSyncModal,
+  syncDescription,
+  syncHeadline,
+  type SyncModalState,
+} from "./ui-state.js";
+
+/**
+ * Desktop-only UI injected into the existing website.
+ *
+ * The website itself contains none of this: the script only exists inside the
+ * Electron preload, renders into a closed shadow root (no CSS leakage either
+ * way), and never changes the page layout. The ordinary website is unaffected.
+ */
+
+const HOST_ID = "kazisaba-desktop-shell";
+const STYLE = `
+:host { all: initial; }
+*, *::before, *::after { box-sizing: border-box; }
+.indicator {
+  position: fixed; right: 18px; bottom: 18px;
+  display: inline-flex; align-items: center; gap: 8px;
+  margin: 0; padding: 7px 12px 7px 10px;
+  border-radius: 999px; border: 1px solid #E5E8ED;
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 4px 6px -2px rgba(16, 24, 40, 0.06), 0 12px 16px -4px rgba(16, 24, 40, 0.12);
+  font: 600 12px/18px Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: #253041; pointer-events: auto; cursor: pointer;
+  user-select: none; -webkit-user-select: none;
+  transition: opacity 160ms ease, transform 160ms ease;
+  z-index: 2147483000;
+}
+.indicator:hover { opacity: 0.94; }
+.indicator:active { transform: scale(0.98); }
+.indicator:focus-visible { outline: 2px solid #DC7824; outline-offset: 2px; }
+.dot { position: relative; flex: none; width: 10px; height: 10px; border-radius: 999px; }
+.dot::after {
+  content: ""; position: absolute; inset: -4px; border-radius: 999px;
+  animation: ks-pulse 2.2s ease-in-out infinite;
+}
+.online .dot { background: #198754; animation: ks-glow-green 2.4s ease-out infinite; }
+.online .dot::after { background: rgba(25, 135, 84, 0.35); }
+.offline .dot { background: #DC3545; animation: ks-glow-red 2s ease-out infinite; }
+.offline .dot::after { background: rgba(220, 53, 69, 0.4); }
+.label { white-space: nowrap; }
+.badge {
+  padding-left: 8px; margin-left: 2px; border-left: 1px solid #E5E8ED;
+  color: #748091; font-weight: 600; white-space: nowrap;
+}
+.badge[hidden] { display: none; }
+@keyframes ks-glow-green {
+  0% { box-shadow: 0 0 0 0 rgba(25, 135, 84, 0.55); }
+  70% { box-shadow: 0 0 0 7px rgba(25, 135, 84, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(25, 135, 84, 0); }
+}
+@keyframes ks-glow-red {
+  0% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.5); }
+  70% { box-shadow: 0 0 0 7px rgba(220, 53, 69, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0); }
+}
+@keyframes ks-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.12; }
+  50% { transform: scale(1.7); opacity: 0.3; }
+}
+.backdrop {
+  position: fixed; inset: 0; z-index: 2147483001;
+  display: flex; align-items: center; justify-content: center; padding: 24px;
+  background: rgba(27, 40, 54, 0.52);
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: #253041; pointer-events: auto;
+}
+.backdrop[hidden] { display: none; }
+.card {
+  position: relative; width: min(440px, 100%);
+  background: #FFFFFF; border: 1px solid #E5E8ED; border-radius: 12px;
+  box-shadow: 0 4px 6px -2px rgba(16, 24, 40, 0.04), 0 12px 16px -4px rgba(16, 24, 40, 0.08);
+  padding: 22px 22px 20px;
+}
+.card h2 { margin: 0 0 6px; font-size: 18px; line-height: 24px; font-weight: 700; letter-spacing: -0.01em; }
+.card p { margin: 0; font-size: 13.5px; line-height: 20px; color: #748091; }
+.progress {
+  height: 8px; margin: 16px 0 8px; border-radius: 999px;
+  background: #E5E8ED; overflow: hidden;
+}
+.progress > span {
+  display: block; height: 100%; width: 0%;
+  background: #DC7824; border-radius: 999px;
+  transition: width 300ms ease;
+}
+.progress-label { display: flex; justify-content: space-between; font-size: 11px; color: #748091; font-weight: 600; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 16px 0 10px; }
+.stat { background: #F5F6F8; border-radius: 8px; padding: 10px 12px; }
+.stat b { display: block; font-size: 18px; line-height: 24px; font-weight: 700; }
+.stat span { display: block; font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: #748091; font-weight: 600; }
+.breakdown { margin: 0 0 12px; font-size: 12px; line-height: 18px; color: #748091; }
+.error {
+  margin: 0 0 12px; padding: 9px 11px; border-radius: 8px;
+  background: #FDF2F3; border: 1px solid #F5C2C7; color: #842029;
+  font-size: 12.5px; line-height: 18px;
+}
+.error[hidden] { display: none; }
+.actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+.actions button { display: none; }
+.actions button.visible { display: inline-flex; }
+.actions button {
+  align-items: center; justify-content: center; min-height: 36px;
+  padding: 8px 14px; border-radius: 8px; cursor: pointer;
+  font: 600 13px/18px Inter, system-ui, sans-serif;
+}
+.primary { background: #26374A; border: 1px solid #26374A; color: #FFFFFF; }
+.primary:hover { background: #1B2836; }
+.ghost { background: #FFFFFF; border: 1px solid #E5E8ED; color: #253041; }
+.ghost:hover { background: #F5F6F8; }
+.close-x {
+  position: absolute; top: 9px; right: 9px; width: 28px; height: 28px;
+  display: none; align-items: center; justify-content: center;
+  padding: 0; border: 0; border-radius: 8px; background: transparent;
+  color: #748091; font: 600 16px/1 Inter, sans-serif; cursor: pointer;
+}
+.close-x.visible { display: inline-flex; }
+.close-x:hover { background: #F5F6F8; color: #253041; }
+@media (max-width: 520px) {
+  .indicator { right: 12px; bottom: 12px; padding: 6px 10px 6px 8px; }
+  .card { padding: 20px 18px 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dot, .dot::after { animation: none !important; }
+  .progress > span { transition: none; }
+}
+`;
+
+type ShellRefs = {
+  host: HTMLDivElement;
+  indicator: HTMLButtonElement;
+  indicatorLabel: HTMLSpanElement;
+  badge: HTMLSpanElement;
+  backdrop: HTMLDivElement;
+  title: HTMLHeadingElement;
+  description: HTMLParagraphElement;
+  bar: HTMLSpanElement;
+  percent: HTMLSpanElement;
+  pending: HTMLElement;
+  synced: HTMLElement;
+  failed: HTMLElement;
+  breakdown: HTMLParagraphElement;
+  error: HTMLParagraphElement;
+  retry: HTMLButtonElement;
+  continueButton: HTMLButtonElement;
+  done: HTMLButtonElement;
+  close: HTMLButtonElement;
+};
+
+const api: KazisabaDesktopApi = {
+  isDesktopClient: true,
+  platform: process.platform,
+  getInfo: () => ipcRenderer.invoke("desktop:info") as Promise<DesktopInfoPayload>,
+  getStatus: () => ipcRenderer.invoke("desktop:status:get") as Promise<DesktopStatusPayload>,
+  syncNow: () => ipcRenderer.invoke("desktop:sync:now") as Promise<DesktopSyncReportPayload>,
+  refreshSnapshot: () => ipcRenderer.invoke("desktop:snapshot:refresh") as Promise<{ rows: number }>,
+  listRecords: (args: DesktopRecordListArgs) => ipcRenderer.invoke("desktop:data:list", args),
+  getRecord: (args: DesktopRecordGetArgs) => ipcRenderer.invoke("desktop:data:get", args),
+  countRecords: (args: DesktopRecordListArgs) => ipcRenderer.invoke("desktop:data:count", args),
+  saveEmployee: (input) => ipcRenderer.invoke("desktop:hr:employee:save", input),
+  archiveEmployee: (input) => ipcRenderer.invoke("desktop:hr:employee:archive", input),
+  saveCasualWorker: (input) => ipcRenderer.invoke("desktop:hr:casual:save", input),
+  addCasualAssignment: (input) => ipcRenderer.invoke("desktop:hr:casual:assignment", input),
+  markCasualWorkerInactive: (input) => ipcRenderer.invoke("desktop:hr:casual:inactive", input),
+  saveContract: (input) => ipcRenderer.invoke("desktop:hr:contract:save", input),
+  saveExternalContract: (input) => ipcRenderer.invoke("desktop:hr:external:save", input),
+  setExternalContractStatus: (input) => ipcRenderer.invoke("desktop:hr:external:status", input),
+  archiveExternalContract: (input) => ipcRenderer.invoke("desktop:hr:external:archive", input),
+  saveLeaveRequest: (input) => ipcRenderer.invoke("desktop:hr:leave:save", input),
+  decideLeaveRequest: (input) => ipcRenderer.invoke("desktop:hr:leave:decide", input),
+  savePerformanceReport: (input) => ipcRenderer.invoke("desktop:hr:performance:save", input),
+  reviewPerformanceReport: (input) => ipcRenderer.invoke("desktop:hr:performance:review", input),
+  openWebsite: () => ipcRenderer.invoke("desktop:website:reload") as Promise<void>,
+  onStatus: (listener) => {
+    if (typeof listener !== "function") return () => {};
+    const handler = (_event: IpcRendererEvent, status: DesktopStatusPayload) => {
+      listener(status);
+    };
+    ipcRenderer.on("desktop:status", handler);
+    return () => {
+      ipcRenderer.removeListener("desktop:status", handler);
+    };
+  },
+};
+
+contextBridge.exposeInMainWorld("kazisabaDesktop", api);
+
+/** Lifecycle marker used by the headless smoke check to prove the UI mounted. */
+function mark(stage: string): void {
+  try {
+    document.documentElement.setAttribute("data-ks-desktop-lifecycle", stage);
+  } catch {
+    // Document may not be available yet; the next marker will record progress.
+  }
+}
+
+mark("bridge-exposed");
+
+let status: DesktopStatusPayload | null = null;
+let modal: SyncModalState = closedModalState;
+let previousConnectivity: DesktopStatusPayload["connectivity"] | null = null;
+let autoCloseTimer: number | null = null;
+let unsubscribe: (() => void) | null = null;
+let refs: ShellRefs | null = null;
+
+function query<T extends Element>(root: ParentNode, selector: string): T {
+  const element = root.querySelector(selector);
+  if (!element) throw new Error(`Desktop shell element missing: ${selector}`);
+  return element as T;
+}
+
+function createShell(): ShellRefs {
+  const host = document.createElement("div");
+  host.id = HOST_ID;
+  host.style.cssText =
+    "position:fixed;right:0;bottom:0;width:0;height:0;pointer-events:none;z-index:2147483000;";
+
+  const shadow = host.attachShadow({ mode: "closed" });
+  try {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(STYLE);
+    shadow.adoptedStyleSheets = [sheet];
+  } catch {
+    const style = document.createElement("style");
+    style.textContent = STYLE;
+    shadow.appendChild(style);
+  }
+
+  const wrapper = document.createElement("div");
+  wrapper.innerHTML = `
+    <button type="button" class="indicator offline" data-role="indicator" aria-live="polite"
+      aria-label="Connection status">
+      <span class="dot" aria-hidden="true"></span>
+      <span class="label" data-role="indicator-label">Offline</span>
+      <span class="badge" data-role="badge" hidden></span>
+    </button>
+    <div class="backdrop" data-role="backdrop" hidden>
+      <div class="card" role="dialog" aria-modal="true" aria-labelledby="ks-sync-title"
+        aria-describedby="ks-sync-description">
+        <button type="button" class="close-x" data-role="close" aria-label="Close">&times;</button>
+        <h2 id="ks-sync-title" data-role="title">Synchronizing with cloud database</h2>
+        <p id="ks-sync-description" data-role="description"></p>
+        <div class="progress"><span data-role="bar"></span></div>
+        <div class="progress-label"><span data-role="percent">0%</span><span>Progress</span></div>
+        <div class="stats">
+          <div class="stat"><b data-role="pending">0</b><span>Pending</span></div>
+          <div class="stat"><b data-role="synced">0</b><span>Synced</span></div>
+          <div class="stat"><b data-role="failed">0</b><span>Failed</span></div>
+        </div>
+        <p class="breakdown" data-role="breakdown"></p>
+        <p class="error" data-role="error" hidden></p>
+        <div class="actions">
+          <button type="button" class="ghost" data-role="continue">Continue in background</button>
+          <button type="button" class="primary" data-role="retry">Retry synchronization</button>
+          <button type="button" class="primary" data-role="done">Done</button>
+        </div>
+      </div>
+    </div>
+  `;
+  shadow.appendChild(wrapper);
+
+  const indicator = query<HTMLButtonElement>(shadow, '[data-role="indicator"]');
+  const refs: ShellRefs = {
+    host,
+    indicator,
+    indicatorLabel: query(shadow, '[data-role="indicator-label"]'),
+    badge: query(shadow, '[data-role="badge"]'),
+    backdrop: query(shadow, '[data-role="backdrop"]'),
+    title: query(shadow, '[data-role="title"]'),
+    description: query(shadow, '[data-role="description"]'),
+    bar: query(shadow, '[data-role="bar"]'),
+    percent: query(shadow, '[data-role="percent"]'),
+    pending: query(shadow, '[data-role="pending"]'),
+    synced: query(shadow, '[data-role="synced"]'),
+    failed: query(shadow, '[data-role="failed"]'),
+    breakdown: query(shadow, '[data-role="breakdown"]'),
+    error: query(shadow, '[data-role="error"]'),
+    retry: query(shadow, '[data-role="retry"]'),
+    continueButton: query(shadow, '[data-role="continue"]'),
+    done: query(shadow, '[data-role="done"]'),
+    close: query(shadow, '[data-role="close"]'),
+  };
+
+  refs.continueButton.addEventListener("click", () => hideModal());
+  refs.close.addEventListener("click", () => hideModal());
+  refs.done.addEventListener("click", () => hideModal());
+  refs.retry.addEventListener("click", () => {
+    void api.syncNow().catch(() => {});
+  });
+  indicator.addEventListener("click", () => {
+    if (!status) return;
+    if (status.sync.pending > 0 && status.connectivity === "online") {
+      openModalForPending();
+      void api.syncNow().catch(() => {});
+    }
+  });
+
+  document.body.appendChild(host);
+  return refs;
+}
+
+function openModalForPending(): void {
+  if (!status || modal.visible) return;
+  modal = {
+    visible: true,
+    baseline: Math.max(1, status.sync.pending),
+    completed: 0,
+    failed: status.sync.conflicts + status.sync.rejected,
+    phase: status.sync.phase,
+    success: false,
+    error: null,
+  };
+  renderModal();
+}
+
+function hideModal(): void {
+  if (autoCloseTimer !== null) {
+    window.clearTimeout(autoCloseTimer);
+    autoCloseTimer = null;
+  }
+  modal = closeSyncModal(modal);
+  renderModal();
+}
+
+function renderIndicator(next: DesktopStatusPayload): void {
+  if (!refs) return;
+  const tone = indicatorTone(next.connectivity);
+  refs.indicator.classList.toggle("online", tone === "online");
+  refs.indicator.classList.toggle("offline", tone === "offline");
+  refs.indicatorLabel.textContent = connectivityLabel(next.connectivity);
+
+  if (next.sync.pending > 0) {
+    refs.badge.hidden = false;
+    refs.badge.textContent = `${next.sync.pending} pending`;
+  } else {
+    refs.badge.hidden = true;
+    refs.badge.textContent = "";
+  }
+
+  const lastSync = next.sync.lastSyncedAt
+    ? new Date(next.sync.lastSyncedAt).toLocaleString()
+    : "not yet synchronized";
+  const signedInAs =
+    next.auth.state === "authenticated" || next.auth.state === "offline-authenticated"
+      ? next.auth.fullName
+      : null;
+  refs.indicator.title =
+    `${connectivityLabel(next.connectivity)} — last sync: ${lastSync}` +
+    (signedInAs ? ` — signed in as ${signedInAs}` : "") +
+    (next.sync.pending > 0 ? ` — ${next.sync.pending} change(s) waiting` : "");
+  refs.indicator.setAttribute(
+    "aria-label",
+    `${connectivityLabel(next.connectivity)}. ${next.sync.pending} pending changes. ${refs.indicator.title}`,
+  );
+}
+
+function renderModal(): void {
+  if (!refs || !status) return;
+  if (!modal.visible) {
+    refs.backdrop.hidden = true;
+    if (autoCloseTimer !== null) {
+      window.clearTimeout(autoCloseTimer);
+      autoCloseTimer = null;
+    }
+    return;
+  }
+
+  refs.backdrop.hidden = false;
+  refs.title.textContent = syncHeadline(modal);
+  refs.description.textContent = syncDescription(modal);
+
+  const percent = progressPercent(modal);
+  refs.bar.style.width = `${percent}%`;
+  refs.percent.textContent = `${percent}%`;
+
+  refs.pending.textContent = String(status.sync.pending);
+  refs.synced.textContent = String(modal.completed);
+  refs.failed.textContent = String(modal.failed);
+  refs.breakdown.textContent =
+    `Create ${status.sync.pendingCreate} · Update ${status.sync.pendingUpdate} · ` +
+    `Delete ${status.sync.pendingDelete}`;
+
+  if (modal.error) {
+    refs.error.hidden = false;
+    refs.error.textContent = modal.error;
+  } else {
+    refs.error.hidden = true;
+    refs.error.textContent = "";
+  }
+
+  const showRetry = Boolean(modal.error) && !modal.success;
+  refs.retry.classList.toggle("visible", showRetry);
+  refs.done.classList.toggle("visible", modal.success);
+  refs.continueButton.classList.toggle("visible", !modal.success);
+  refs.close.classList.toggle("visible", !modal.success);
+
+  if (modal.success) {
+    if (autoCloseTimer === null) {
+      autoCloseTimer = window.setTimeout(() => {
+        autoCloseTimer = null;
+        hideModal();
+      }, 4000);
+    }
+  } else if (autoCloseTimer !== null) {
+    window.clearTimeout(autoCloseTimer);
+    autoCloseTimer = null;
+  }
+}
+
+function applyStatus(next: DesktopStatusPayload): void {
+  status = next;
+  renderIndicator(next);
+
+  const reduced = reduceSyncModal(
+    modal,
+    { connectivity: next.connectivity, ...next.sync },
+    previousConnectivity,
+  );
+  modal = reduced.state;
+  previousConnectivity = reduced.previousConnectivity;
+  renderModal();
+}
+
+function mount(): void {
+  if (refs || document.getElementById(HOST_ID)) return;
+  if (!document.body) {
+    window.addEventListener("DOMContentLoaded", mount, { once: true });
+    window.addEventListener("load", mount, { once: true });
+    return;
+  }
+  try {
+    refs = createShell();
+    mark("ui-mounted");
+  } catch (error) {
+    mark("ui-error");
+    console.error("[KAZISABA desktop] unable to mount desktop UI", error);
+    return;
+  }
+
+  void api
+    .getStatus()
+    .then((initial) => {
+      previousConnectivity = initial.connectivity;
+      applyStatus(initial);
+    })
+    .catch(() => {});
+
+  unsubscribe = api.onStatus((next) => {
+    try {
+      applyStatus(next);
+    } catch (error) {
+      console.error("[KAZISABA desktop] status rendering failed", error);
+    }
+  });
+
+  window.addEventListener(
+    "pagehide",
+    () => {
+      unsubscribe?.();
+      unsubscribe = null;
+      refs = null;
+    },
+    { once: true },
+  );
+}
+
+if (document.readyState === "loading") {
+  window.addEventListener("DOMContentLoaded", mount, { once: true });
+  window.addEventListener("load", mount, { once: true });
+} else {
+  mount();
+}
+// Safety net for documents that were already parsed when the preload ran.
+setTimeout(mount, 250);
+mark("scheduled");

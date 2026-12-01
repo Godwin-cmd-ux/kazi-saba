@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { createLeaveRequestAction } from "@/app/(app)/management/actions";
 import { initialHrState, type HrActionState } from "@/lib/hr/form-state";
@@ -9,6 +10,13 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
+import { desktopBridge } from "@/lib/desktop/bridge";
+
+function messageOf(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const marker = message.lastIndexOf("Error: ");
+  return marker >= 0 ? message.slice(marker + 7) : message;
+}
 
 const LEAVE_TYPES = ["ANNUAL", "SICK", "MATERNITY", "PATERNITY", "COMPASSIONATE", "UNPAID"] as const;
 
@@ -141,16 +149,55 @@ export function LeaveRequestForm({
   defaultEmployeeId?: string;
   cancelHref: string;
 }) {
+  const router = useRouter();
   const [state, formAction] = useActionState<HrActionState, FormData>(
     createLeaveRequestAction,
     initialHrState,
   );
-  const errors = state.fieldErrors ?? {};
+  const [localState, setLocalState] = useState<HrActionState>(initialHrState);
+  const [saving, setSaving] = useState(false);
+  const errors = state.fieldErrors ?? localState.fieldErrors ?? {};
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    const bridge = desktopBridge();
+    // Department representatives search the server's employee directory, so
+    // that flow stays online-only.
+    if (!bridge || mode === "department") return;
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const value = (key: string) => {
+      const entry = formData.get(key);
+      return typeof entry === "string" ? entry.trim() : "";
+    };
+    setSaving(true);
+    setLocalState(initialHrState);
+    try {
+      await bridge.saveLeaveRequest({
+        mode: mode === "self" ? "self" : "management",
+        employeeId: value("employeeId"),
+        type: value("type"),
+        startDate: value("startDate"),
+        endDate: value("endDate"),
+        reason: value("reason") || null,
+      });
+      const base = window.location.pathname.startsWith("/workflows")
+        ? "/workflows/leave"
+        : "/management/leave";
+      router.push(`${base}?saved=requested`);
+    } catch (error) {
+      setLocalState({ status: "error", message: messageOf(error) });
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
-    <form action={formAction} className="space-y-5" noValidate>
+    <form action={formAction} onSubmit={onSubmit} className="space-y-5" noValidate>
       <input type="hidden" name="mode" value={mode} />
       {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
+      {localState.status === "error" && localState.message ? (
+        <ActionErrorToast message={localState.message} />
+      ) : null}
 
       <section className="card">
         <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
@@ -217,7 +264,9 @@ export function LeaveRequestForm({
           {t.common.cancel}
         </Link>
         <div className="sm:w-56">
-          <SubmitButton pendingLabel={t.common.loading}>{t.management.leave.requestTitle}</SubmitButton>
+          <SubmitButton pendingLabel={t.common.loading}>
+            {saving ? t.common.loading : t.management.leave.requestTitle}
+          </SubmitButton>
         </div>
       </div>
     </form>

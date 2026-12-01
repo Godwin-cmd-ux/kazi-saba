@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useRouter } from "next/navigation";
+import { useActionState, useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Loader2 } from "lucide-react";
 import { savePerformanceReportAction } from "@/app/(app)/management/actions";
@@ -10,6 +11,13 @@ import type { Dictionary } from "@/i18n";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { buttonClasses } from "@/components/ui/button";
+import { desktopBridge } from "@/lib/desktop/bridge";
+
+function messageOf(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const marker = message.lastIndexOf("Error: ");
+  return marker >= 0 ? message.slice(marker + 7) : message;
+}
 
 function PerformanceButtons({
   t,
@@ -79,17 +87,64 @@ export function PerformanceForm({
     challenges: string;
   };
 }) {
+  const router = useRouter();
   const [state, formAction] = useActionState<HrActionState, FormData>(
     savePerformanceReportAction,
     initialHrState,
   );
-  const errors = state.fieldErrors ?? {};
+  const [localState, setLocalState] = useState<HrActionState>(initialHrState);
+  const [saving, setSaving] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(false);
+  const errors = state.fieldErrors ?? localState.fieldErrors ?? {};
   const resubmit = mode === "edit" && isReturned;
 
+  useEffect(() => {
+    setIsDesktop(desktopBridge() !== null);
+  }, []);
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    const bridge = desktopBridge();
+    if (!bridge) return;
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const value = (key: string) => {
+      const entry = formData.get(key);
+      return typeof entry === "string" ? entry.trim() : "";
+    };
+    const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    const intent = submitter?.value === "submit" ? "submit" : "draft";
+    setSaving(true);
+    setLocalState(initialHrState);
+    try {
+      const saved = await bridge.savePerformanceReport({
+        ...(mode === "edit" && reportId ? { reportId } : {}),
+        employeeId: value("employeeId") || defaultValues.employeeId || "",
+        departmentId: value("departmentId") || defaultValues.departmentId,
+        reportDate: value("reportDate"),
+        workCompleted: value("workCompleted"),
+        activities: value("activities") || null,
+        achievements: value("achievements") || null,
+        challenges: value("challenges") || null,
+        intent,
+      });
+      const base = window.location.pathname.startsWith("/workflows")
+        ? "/workflows/performance"
+        : "/management/performance";
+      router.push(`${base}/${saved.id}?saved=${intent}`);
+    } catch (error) {
+      setLocalState({ status: "error", message: messageOf(error) });
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
-    <form action={formAction} className="space-y-5" noValidate>
+    <form action={formAction} onSubmit={onSubmit} className="space-y-5" noValidate>
       {reportId ? <input type="hidden" name="reportId" value={reportId} /> : null}
       {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
+      {localState.status === "error" && localState.message ? (
+        <ActionErrorToast message={localState.message} />
+      ) : null}
 
       <section className="card">
         <div className="border-b border-line px-5 py-4 sm:px-6">
@@ -181,7 +236,7 @@ export function PerformanceForm({
         </div>
       </section>
 
-      {mode === "create" || resubmit ? (
+      {(mode === "create" || resubmit) && !isDesktop ? (
         <section className="card">
           <div className="border-b border-line px-5 py-4 sm:px-6">
             <h2 className="section-title">{t.management.performance.attachment}</h2>
@@ -205,6 +260,11 @@ export function PerformanceForm({
       ) : null}
 
       <PerformanceButtons t={t} cancelHref={cancelHref} resubmit={resubmit} />
+      {saving ? (
+        <p role="status" className="text-right text-[12px] font-medium text-muted">
+          {t.common.loading}
+        </p>
+      ) : null}
     </form>
   );
 }

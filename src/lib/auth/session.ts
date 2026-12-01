@@ -86,11 +86,20 @@ export async function revokeCurrentSession(): Promise<void> {
   store.delete(SESSION_COOKIE);
 }
 
-async function loadSessionUser(): Promise<SessionUser | null> {
-  const store = await cookies();
-  const token = store.get(SESSION_COOKIE)?.value;
-  if (!token) return null;
+export type SessionWithExpiry = {
+  user: SessionUser;
+  sessionId: string;
+  expiresAt: Date;
+  createdAt: Date;
+};
 
+/**
+ * Resolves a session, including its server-side expiry, from an explicit
+ * token. Used by the desktop synchronization/authentication API, which
+ * receives the same JWT in an Authorization header (the Electron main process
+ * reads the HttpOnly cookie from its own session).
+ */
+async function loadSessionWithExpiryFromToken(token: string): Promise<SessionWithExpiry | null> {
   let payload;
   try {
     const result = await jwtVerify(token, getAuthSecret());
@@ -144,31 +153,50 @@ async function loadSessionUser(): Promise<SessionUser | null> {
   ).sort();
 
   return {
-    id: session.user.id,
-    email: session.user.email,
-    fullName: session.user.fullName,
-    status: session.user.status,
-    locale: session.user.locale,
-    department: session.user.department
-      ? {
-          id: session.user.department.id,
-          code: session.user.department.code,
-          name: session.user.department.name,
-          nameSw: session.user.department.nameSw,
-        }
-      : null,
-    position: session.user.position
-      ? {
-          id: session.user.position.id,
-          title: session.user.position.title,
-          titleSw: session.user.position.titleSw,
-        }
-      : null,
-    employee: session.user.employee,
-    roles,
-    permissions,
+    user: {
+      id: session.user.id,
+      email: session.user.email,
+      fullName: session.user.fullName,
+      status: session.user.status,
+      locale: session.user.locale,
+      department: session.user.department
+        ? {
+            id: session.user.department.id,
+            code: session.user.department.code,
+            name: session.user.department.name,
+            nameSw: session.user.department.nameSw,
+          }
+        : null,
+      position: session.user.position
+        ? {
+            id: session.user.position.id,
+            title: session.user.position.title,
+            titleSw: session.user.position.titleSw,
+          }
+        : null,
+      employee: session.user.employee,
+      roles,
+      permissions,
+    },
+    sessionId: session.id,
+    expiresAt: session.expiresAt,
+    createdAt: session.createdAt,
   };
 }
+
+async function loadSessionUserFromToken(token: string): Promise<SessionUser | null> {
+  const session = await loadSessionWithExpiryFromToken(token);
+  return session?.user ?? null;
+}
+
+async function loadSessionUser(): Promise<SessionUser | null> {
+  const store = await cookies();
+  const token = store.get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+  return loadSessionUserFromToken(token);
+}
+
+export { loadSessionUserFromToken, loadSessionWithExpiryFromToken };
 
 export const getSessionUser = cache(loadSessionUser);
 

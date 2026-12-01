@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useRouter } from "next/navigation";
+import { useActionState, useEffect, useState } from "react";
 import {
   createExternalContractAction,
   updateExternalContractAction,
@@ -13,6 +14,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
+import { desktopBridge } from "@/lib/desktop/bridge";
 
 export type ExternalContractFormValues = {
   id?: string;
@@ -31,6 +33,12 @@ export type ExternalContractFormValues = {
   terms?: string;
 };
 
+function messageOf(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const marker = message.lastIndexOf("Error: ");
+  return marker >= 0 ? message.slice(marker + 7) : message;
+}
+
 export function ExternalContractForm({
   t,
   mode,
@@ -42,15 +50,63 @@ export function ExternalContractForm({
   values?: ExternalContractFormValues;
   cancelHref: string;
 }) {
+  const router = useRouter();
   const action = mode === "create" ? createExternalContractAction : updateExternalContractAction;
   const [state, formAction] = useActionState<HrActionState, FormData>(action, initialHrState);
-  const errors = state.fieldErrors ?? {};
+  const [localState, setLocalState] = useState<HrActionState>(initialHrState);
+  const [pending, setPending] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(false);
+  const errors = state.fieldErrors ?? localState.fieldErrors ?? {};
   const x = t.management.externalContracts;
 
+  useEffect(() => {
+    setIsDesktop(desktopBridge() !== null);
+  }, []);
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    const bridge = desktopBridge();
+    if (!bridge) return;
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const value = (key: string) => {
+      const entry = formData.get(key);
+      return typeof entry === "string" ? entry.trim() : "";
+    };
+    setPending(true);
+    setLocalState(initialHrState);
+    try {
+      const valueTzs = value("valueTzs");
+      await bridge.saveExternalContract({
+        ...(mode === "edit" && values?.id ? { id: values.id } : {}),
+        title: value("title"),
+        reference: value("reference"),
+        externalParty: value("externalParty"),
+        contactName: value("contactName") || null,
+        contactPhone: value("contactPhone") || null,
+        contactEmail: value("contactEmail") || null,
+        category: value("category"),
+        contractType: value("contractType") || null,
+        description: value("description") || null,
+        startDate: value("startDate"),
+        endDate: value("endDate") || null,
+        valueTzs: valueTzs ? Number(valueTzs) : null,
+        terms: value("terms") || null,
+      });
+      router.push(cancelHref);
+    } catch (error) {
+      setLocalState({ status: "error", message: messageOf(error) });
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
-    <form action={formAction} className="space-y-5" noValidate>
+    <form action={formAction} onSubmit={onSubmit} className="space-y-5" noValidate>
       {values?.id ? <input type="hidden" name="id" value={values.id} /> : null}
       {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
+      {localState.status === "error" && localState.message ? (
+        <ActionErrorToast message={localState.message} />
+      ) : null}
       <section className="card p-5 sm:p-6">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={x.title} htmlFor="title" required error={errors.title?.[0]}>
@@ -94,14 +150,16 @@ export function ExternalContractForm({
           <Field label={x.terms} htmlFor="terms" error={errors.terms?.[0]} className="sm:col-span-2">
             <Textarea id="terms" name="terms" rows={5} defaultValue={values?.terms} />
           </Field>
-          <Field label={x.document} htmlFor="document" hint={t.management.documents.fileHint} error={errors.document?.[0]} className="sm:col-span-2">
-            <input id="document" name="document" type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" className="block w-full rounded-lg border border-line bg-white px-3 py-2 text-[12.5px] text-muted file:mr-3 file:rounded-md file:border-0 file:bg-navy file:px-3 file:py-1.5 file:text-[12px] file:font-semibold file:text-white" />
-          </Field>
+          {isDesktop ? null : (
+            <Field label={x.document} htmlFor="document" hint={t.management.documents.fileHint} error={errors.document?.[0]} className="sm:col-span-2">
+              <input id="document" name="document" type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" className="block w-full rounded-lg border border-line bg-white px-3 py-2 text-[12.5px] text-muted file:mr-3 file:rounded-md file:border-0 file:bg-navy file:px-3 file:py-1.5 file:text-[12px] file:font-semibold file:text-white" />
+            </Field>
+          )}
         </div>
       </section>
       <div className="flex flex-col-reverse justify-end gap-2 sm:flex-row">
         <Link href={cancelHref} className={buttonClasses({ variant: "secondary" })}>{t.common.cancel}</Link>
-        <div className="sm:w-56"><SubmitButton pendingLabel={t.common.loading} variant="navy">{mode === "create" ? x.create : t.common.save}</SubmitButton></div>
+        <div className="sm:w-56"><SubmitButton pendingLabel={t.common.loading} variant="navy">{pending ? t.common.loading : mode === "create" ? x.create : t.common.save}</SubmitButton></div>
       </div>
     </form>
   );

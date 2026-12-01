@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { AppShell } from "@/components/shell/app-shell";
 import type { ShellNotification } from "@/components/shell/types";
 import { AutoFilter } from "@/components/ui/auto-filter";
+import { OfflineRegistration } from "@/components/desktop/offline-registration";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { isDepartmentalEmployee } from "@/lib/hr/departments";
@@ -38,6 +39,7 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
   return (
     <>
       <AutoFilter />
+      <OfflineRegistration />
       <AppShell
         t={t}
         locale={locale}

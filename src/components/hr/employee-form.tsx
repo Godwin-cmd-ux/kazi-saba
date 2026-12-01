@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { createEmployeeAction, updateEmployeeAction } from "@/app/(app)/management/actions";
 import { initialHrState, type HrActionState } from "@/lib/hr/form-state";
+import { desktopBridge } from "@/lib/desktop/bridge";
 import type { Dictionary } from "@/i18n";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
@@ -55,14 +57,84 @@ export function EmployeeForm({
   defaultValues: EmployeeFormValues;
   cancelHref: string;
 }) {
-  const action = mode === "create" ? createEmployeeAction : updateEmployeeAction;
-  const [state, formAction] = useActionState<HrActionState, FormData>(action, initialHrState);
+  const router = useRouter();
+  const [state, setState] = useState<HrActionState>(initialHrState);
+  const [pending, setPending] = useState(false);
   const errors = state.fieldErrors ?? {};
   const values = defaultValues;
   const fields = t.management.fields;
 
+  function formInput(form: FormData): Record<string, unknown> {
+    function value(key: string): string {
+      const entry = form.get(key);
+      return typeof entry === "string" ? entry.trim() : "";
+    }
+    const optional = (key: string) => (value(key) ? value(key) : null);
+    const salary = value("basicSalaryTzs");
+    return {
+      id: value("employeeId") || undefined,
+      fullName: value("fullName"),
+      phone: value("phone"),
+      email: optional("email"),
+      dateOfBirth: optional("dateOfBirth"),
+      nidaNumber: optional("nidaNumber"),
+      fromField: optional("fromField"),
+      relativeName: optional("relativeName"),
+      relativePhone: optional("relativePhone"),
+      sponsor1Name: optional("sponsor1Name"),
+      sponsor1Phone: optional("sponsor1Phone"),
+      sponsor2Name: optional("sponsor2Name"),
+      sponsor2Phone: optional("sponsor2Phone"),
+      departmentId: value("departmentId"),
+      positionId: optional("positionId"),
+      supervisorId: optional("supervisorId"),
+      category: value("category"),
+      salaryGrade: optional("salaryGrade"),
+      basicSalaryTzs: salary ? Number(salary) : null,
+      bankName: optional("bankName"),
+      bankAccount: optional("bankAccount"),
+      hiredAt: value("hiredAt"),
+      notes: optional("notes"),
+    };
+  }
+
+  function errorMessage(error: unknown): string {
+    const message = error instanceof Error ? error.message : String(error);
+    const marker = message.lastIndexOf("Error: ");
+    return marker >= 0 ? message.slice(marker + 7) : message;
+  }
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const bridge = desktopBridge();
+    if (bridge) {
+      setPending(true);
+      try {
+        await bridge.saveEmployee(formInput(formData));
+        // The list is always cached by the desktop shell, so this works even
+        // when the profile page itself has not been opened on this computer.
+        router.push("/management/employees");
+      } catch (error) {
+        setState({ status: "error", message: errorMessage(error) });
+      } finally {
+        setPending(false);
+      }
+      return;
+    }
+    setPending(true);
+    try {
+      const action = mode === "create" ? createEmployeeAction : updateEmployeeAction;
+      const result = await action(initialHrState, formData);
+      if (result.status === "error") setState(result);
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
-    <form action={formAction} className="space-y-5" noValidate>
+    <form onSubmit={onSubmit} className="space-y-5" noValidate>
+      <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
       {values.id ? <input type="hidden" name="employeeId" value={values.id} /> : null}
 
       {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}

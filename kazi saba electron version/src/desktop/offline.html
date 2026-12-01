@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KAZISABA — Working offline</title>
+    <style>
+      :root {
+        --navy: #26374a;
+        --navy-deep: #1b2836;
+        --orange: #dc7824;
+        --canvas: #f5f6f8;
+        --ink: #253041;
+        --muted: #748091;
+        --line: #e5e8ed;
+        --success: #198754;
+        --danger: #dc3545;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background:
+          radial-gradient(900px 420px at 15% -10%, rgba(220, 120, 36, 0.12), transparent 60%),
+          var(--canvas);
+        color: var(--ink);
+        font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .card {
+        width: min(520px, 100%);
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        box-shadow: 0 4px 6px -2px rgba(16, 24, 40, 0.04), 0 12px 16px -4px rgba(16, 24, 40, 0.08);
+        padding: 32px;
+      }
+      .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
+      .mark {
+        width: 42px; height: 42px; border-radius: 12px;
+        display: grid; place-items: center;
+        background: var(--navy); color: #fff;
+        font-weight: 800; letter-spacing: 0.02em; font-size: 15px;
+      }
+      .brand strong { display: block; font-size: 14px; letter-spacing: 0.02em; }
+      .brand span { display: block; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+      h1 { margin: 0 0 8px; font-size: 24px; line-height: 30px; letter-spacing: -0.02em; }
+      p { margin: 0 0 14px; font-size: 14px; line-height: 21px; color: var(--muted); }
+      .status {
+        display: flex; align-items: center; gap: 10px;
+        margin: 18px 0 8px; padding: 12px 14px;
+        background: #fdf6ef; border: 1px solid #f6d3b0; border-radius: 10px;
+        font-size: 13px; color: #9c5315;
+      }
+      .dot {
+        width: 10px; height: 10px; border-radius: 999px; background: var(--danger);
+        box-shadow: 0 0 0 4px rgba(220, 53, 69, 0.15); flex: none;
+      }
+      .meta { margin: 4px 0 20px; font-size: 12.5px; color: var(--muted); }
+      .actions { display: flex; gap: 10px; align-items: center; }
+      button {
+        font: 600 13.5px/20px Inter, system-ui, sans-serif;
+        padding: 10px 16px; border-radius: 8px; cursor: pointer;
+        background: var(--navy); color: #fff; border: 1px solid var(--navy);
+      }
+      button:hover { background: var(--navy-deep); }
+      .hint { font-size: 12px; color: var(--muted); }
+      .error { color: #842029; font-size: 12.5px; margin-top: 12px; display: none; }
+    </style>
+  </head>
+  <body>
+    <main class="card" role="main">
+      <div class="brand">
+        <div class="mark" aria-hidden="true">KS</div>
+        <div>
+          <strong>KAZI SABA COMPANY LIMITED</strong>
+          <span>Integrated Management System</span>
+        </div>
+      </div>
+
+      <h1>Working offline</h1>
+      <p id="message">
+        The KAZISABA cloud is not reachable right now. The application keeps working from the
+        local snapshot on this computer, and every change you make is stored safely.
+      </p>
+
+      <div class="status">
+        <span class="dot" aria-hidden="true"></span>
+        <span id="connectivity">Waiting for the connection to return…</span>
+      </div>
+      <div class="meta" id="pending">Checking local changes…</div>
+      <div class="meta" id="session">Checking your session…</div>
+
+      <div class="actions">
+        <button type="button" id="retry">Try again</button>
+        <button type="button" id="signin" hidden>Open sign-in</button>
+        <span class="hint">Retrying automatically when the connection returns.</span>
+      </div>
+      <div class="error" id="error" role="alert"></div>
+    </main>
+
+    <script>
+      (function () {
+        var bridge = window.kazisabaDesktop;
+        var pendingEl = document.getElementById("pending");
+        var connectivityEl = document.getElementById("connectivity");
+        var errorEl = document.getElementById("error");
+        var retry = document.getElementById("retry");
+        var signIn = document.getElementById("signin");
+        var sessionEl = document.getElementById("session");
+        var opened = false;
+
+        function openWebsite() {
+          if (opened) return;
+          opened = true;
+          if (bridge && typeof bridge.openWebsite === "function") {
+            bridge.openWebsite().catch(function () { opened = false; });
+          } else {
+            location.reload();
+          }
+        }
+
+        retry.addEventListener("click", openWebsite);
+        signIn.addEventListener("click", openWebsite);
+
+        if (!bridge || typeof bridge.getStatus !== "function") {
+          pendingEl.textContent = "Local desktop services are unavailable.";
+          errorEl.style.display = "block";
+          errorEl.textContent = "This page must be opened from the KAZISABA desktop application.";
+          return;
+        }
+
+        function renderSession(status) {
+          var auth = status && status.auth;
+          if (!auth) {
+            sessionEl.textContent = "Sign in to KAZISABA when a connection is available.";
+            signIn.hidden = false;
+            return;
+          }
+          if (auth.state === "authenticated" || auth.state === "offline-authenticated") {
+            var expiry = auth.expiresAt ? new Date(auth.expiresAt).toLocaleString() : null;
+            sessionEl.textContent = auth.fullName
+              ? "Signed in as " + auth.fullName + (expiry ? " · offline access until " + expiry : "")
+              : "Signed in.";
+            signIn.hidden = true;
+          } else if (auth.state === "expired") {
+            sessionEl.textContent =
+              auth.error || "Your offline session expired. Connect and sign in again.";
+            signIn.hidden = false;
+          } else {
+            sessionEl.textContent = auth.error || "Not signed in. Sign in to open KAZISABA.";
+            signIn.hidden = false;
+          }
+        }
+
+        function render(status) {
+          renderSession(status);
+          var pending = status.sync.pending;
+          var parts = [];
+          if (pending > 0) parts.push(pending + " change" + (pending === 1 ? "" : "s") + " waiting to sync");
+          if (status.sync.lastSyncedAt) {
+            parts.push("Last sync: " + new Date(status.sync.lastSyncedAt).toLocaleString());
+          }
+          pendingEl.textContent = parts.length ? parts.join(" · ") : "No unsynchronized changes.";
+
+          connectivityEl.textContent =
+            status.connectivity === "online"
+              ? "Cloud connection restored — reopening the application…"
+              : "Working from the local snapshot. Reconnecting automatically.";
+          if (status.sync.lastError) {
+            errorEl.style.display = "block";
+            errorEl.textContent = status.sync.lastError;
+          }
+          if (status.connectivity === "online") {
+            setTimeout(openWebsite, 700);
+          }
+        }
+
+        bridge
+          .getStatus()
+          .then(render)
+          .catch(function () {});
+
+        if (typeof bridge.onStatus === "function") {
+          bridge.onStatus(function (status) {
+            render(status);
+          });
+        }
+      })();
+    </script>
+  </body>
+</html>

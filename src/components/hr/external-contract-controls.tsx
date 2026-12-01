@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import {
   archiveExternalContractAction,
   createExternalContractExpenseAction,
@@ -12,6 +12,13 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { toDateInput, todayUtc } from "@/lib/hr/format";
+import { desktopBridge } from "@/lib/desktop/bridge";
+
+function messageOf(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const marker = message.lastIndexOf("Error: ");
+  return marker >= 0 ? message.slice(marker + 7) : message;
+}
 
 export function ExternalContractClaimForm({
   t,
@@ -86,10 +93,12 @@ export function ExternalContractControls({
   t,
   id,
   status,
+  onSaved,
 }: {
   t: Dictionary;
   id: string;
   status: "DRAFT" | "ACTIVE" | "COMPLETED" | "TERMINATED";
+  onSaved?: (message: string) => void;
 }) {
   const x = t.management.externalContracts;
   const [statusState, statusAction] = useActionState<HrActionState, FormData>(
@@ -100,15 +109,62 @@ export function ExternalContractControls({
     archiveExternalContractAction,
     initialHrState,
   );
-  const archiveErrors = archiveState.fieldErrors ?? {};
+  const [statusSaving, setStatusSaving] = useState(false);
+  const [archiveSaving, setArchiveSaving] = useState(false);
+  const [localStatusState, setLocalStatusState] = useState<HrActionState>(initialHrState);
+  const [localArchiveState, setLocalArchiveState] = useState<HrActionState>(initialHrState);
+  const archiveErrors = archiveState.fieldErrors ?? localArchiveState.fieldErrors ?? {};
+
+  async function submitStatus(event: React.FormEvent<HTMLFormElement>) {
+    const bridge = desktopBridge();
+    if (!bridge) return;
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    setStatusSaving(true);
+    setLocalStatusState(initialHrState);
+    try {
+      const next = String(formData.get("status") ?? "");
+      await bridge.setExternalContractStatus({ id, status: next });
+      onSaved?.(x.statusSaved);
+    } catch (error) {
+      setLocalStatusState({ status: "error", message: messageOf(error) });
+    } finally {
+      setStatusSaving(false);
+    }
+  }
+
+  async function submitArchive(event: React.FormEvent<HTMLFormElement>) {
+    const bridge = desktopBridge();
+    if (!bridge) return;
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const reason = String(formData.get("archiveReason") ?? "").trim();
+    if (reason.length < 3) {
+      setLocalArchiveState({
+        status: "error",
+        fieldErrors: { archiveReason: [x.archiveReason] },
+      });
+      return;
+    }
+    setArchiveSaving(true);
+    setLocalArchiveState(initialHrState);
+    try {
+      await bridge.archiveExternalContract({ id, reason });
+      onSaved?.(x.archived);
+    } catch (error) {
+      setLocalArchiveState({ status: "error", message: messageOf(error) });
+    } finally {
+      setArchiveSaving(false);
+    }
+  }
 
   return (
     <div className="space-y-5">
-      <form action={statusAction} className="card p-5" noValidate>
+      <form action={statusAction} onSubmit={submitStatus} className="card p-5" noValidate>
         <input type="hidden" name="id" value={id} />
         <h2 className="section-title">{x.statusTitle}</h2>
         <p className="mt-1 text-[12px] leading-5 text-muted">{x.statusHint}</p>
-        <ActionErrorToast message={statusState.message} />
+        <ActionErrorToast message={localStatusState.message ?? statusState.message} />
         <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
           <Field label={x.status} htmlFor={`status-${id}`} className="flex-1">
             <Select id={`status-${id}`} name="status" defaultValue={status}>
@@ -118,22 +174,26 @@ export function ExternalContractControls({
             </Select>
           </Field>
           <div className="sm:w-48">
-            <SubmitButton pendingLabel={t.common.loading} variant="navy">{t.common.save}</SubmitButton>
+            <SubmitButton pendingLabel={t.common.loading} variant="navy">
+              {statusSaving ? t.common.loading : t.common.save}
+            </SubmitButton>
           </div>
         </div>
       </form>
 
-      <form action={archiveAction} className="card border-danger/20 p-5" noValidate>
+      <form action={archiveAction} onSubmit={submitArchive} className="card border-danger/20 p-5" noValidate>
         <input type="hidden" name="id" value={id} />
         <h2 className="section-title text-danger">{x.archiveTitle}</h2>
         <p className="mt-1 text-[12px] leading-5 text-muted">{x.archiveHint}</p>
-        <ActionErrorToast message={archiveState.message} />
+        <ActionErrorToast message={localArchiveState.message ?? archiveState.message} />
         <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
           <Field label={x.archiveReason} htmlFor={`archive-reason-${id}`} required error={archiveErrors.archiveReason?.[0]} className="flex-1">
             <Input id={`archive-reason-${id}`} name="archiveReason" required invalid={Boolean(archiveErrors.archiveReason)} />
           </Field>
           <div className="sm:w-48">
-            <SubmitButton pendingLabel={t.common.loading} variant="danger">{x.archive}</SubmitButton>
+            <SubmitButton pendingLabel={t.common.loading} variant="danger">
+              {archiveSaving ? t.common.loading : x.archive}
+            </SubmitButton>
           </div>
         </div>
       </form>

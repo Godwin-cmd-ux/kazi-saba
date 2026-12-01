@@ -1,0 +1,937 @@
+# MASTER ENGINEERING INSTRUCTION
+## KAZI SABA COMPANY LIMITED — OFFLINE-FIRST DESKTOP APPLICATION WITH ELECTRON AND AUTOMATIC SUPABASE SYNCHRONIZATION
+
+You are an expert senior software architect, Electron engineer, Laravel/backend engineer, database engineer, and offline-first systems specialist.
+
+You are already inside the existing KAZI SABA COMPANY LIMITED Management System project directory.
+
+Your assignment is to transform the existing web-based KAZI SABA Management System into an offline-capable Windows desktop application while preserving the existing web application and introducing a robust, secure, application-wide offline data architecture.
+
+This is not a request to build a new management system.
+
+This is not a request to redesign the existing application.
+
+This is not a request to create a separate frontend.
+
+This is an architectural enhancement of the existing, functioning KAZI SABA system.
+
+You must carefully inspect the existing codebase, understand its architecture, and implement the desktop and offline capabilities in a way that integrates with the existing application.
+
+# PART 1 — THE PRIMARY OBJECTIVE
+
+Build an Electron-based desktop application that uses the existing KAZI SABA web frontend.
+
+The desktop application must look and behave exactly like the existing website.
+
+The desktop application must support:
+
+1. Normal online operation.
+2. Automatic transition into offline mode when connectivity is lost.
+3. Reading previously synchronized data while offline.
+4. Creating new records while offline.
+5. Updating existing records while offline.
+6. Deleting existing records while offline, subject to existing authorization and business rules.
+7. Maintaining a local snapshot of the authorized cloud data.
+8. Recording every offline modification in a persistent synchronization queue.
+9. Automatically uploading pending changes when connectivity returns.
+10. Automatically downloading the latest cloud data after synchronization.
+11. Establishing a fresh local snapshot after successful synchronization.
+
+The user must experience almost exactly the same application regardless of whether the desktop application is online or offline.
+
+The offline functionality must cover the entire application, not just selected pages or modules.
+
+# PART 2 — NON-NEGOTIABLE FRONTEND PRESERVATION
+
+The existing KAZI SABA website is the source of truth for the frontend design.
+
+Reuse the existing frontend.
+
+Do not create a second frontend.
+
+Do not rebuild the dashboard.
+
+Do not redesign the sidebar.
+
+Do not introduce alternative page layouts.
+
+Do not change the application's colors, typography, spacing, navigation, components, tables, forms, icons, buttons, or existing visual hierarchy.
+
+Preserve the following:
+
+- Existing login and authentication experience.
+- Dashboard.
+- Sidebar and navigation.
+- All existing departments.
+- Employee management.
+- Leave management.
+- Daily performance.
+- Reports and printing.
+- Procurement management.
+- Engineering management.
+- Chemical Store management.
+- Gold Dealing Unit.
+- Administration and HR.
+- Existing permissions and roles.
+- Existing business logic.
+- Existing validation rules.
+- Existing relationships and workflows.
+
+The desktop application must load the existing website using the configured production website URL.
+
+The website and desktop application must share the same frontend implementation.
+
+The website must continue working normally.
+
+Desktop-specific functionality must be introduced through a carefully isolated desktop integration layer.
+
+Do not make the website dependent on Electron APIs.
+
+# PART 3 — ELECTRON DESKTOP ENVIRONMENT
+
+Use Electron as the desktop framework unless the existing architecture reveals a compelling technical incompatibility.
+
+Create a proper Electron application with:
+
+- Main process.
+- Renderer process.
+- Secure preload script.
+- IPC communication.
+- Local database service.
+- Connectivity monitoring service.
+- Global synchronization service.
+- Application lifecycle management.
+- Desktop configuration management.
+- Windows packaging and installation support.
+
+The renderer must not have unrestricted access to the operating system or local database.
+
+Use:
+
+- contextIsolation: true
+- nodeIntegration: false
+- A secure, minimal preload bridge.
+- Explicitly defined IPC channels.
+- Input validation on IPC messages.
+
+Never expose unrestricted Node.js functionality to the frontend.
+
+The desktop application must be installable on Windows computers.
+
+The Electron application must load the existing KAZI SABA website through a configurable URL.
+
+For example:
+
+WEBSITE_URL=https://your-production-domain.com
+
+The URL must be configurable rather than hardcoded throughout the codebase.
+
+Separate the website URL from the backend API URL.
+
+The desktop application must communicate with the existing backend through properly defined endpoints.
+
+Do not assume that loading a website URL automatically provides offline functionality. Implement the local data and synchronization architecture explicitly.
+
+# PART 4 — TWO OPERATING MODES
+
+The application must support two operating modes.
+
+## A. ONLINE MODE
+
+When the application has a working connection to the required backend services:
+
+- Authenticate the user through the existing authentication mechanism.
+- Use the existing backend and business logic.
+- Retrieve authorized data.
+- Maintain and update the local snapshot.
+- Record local changes reliably.
+- Synchronize changes with the central database.
+- Maintain the existing user experience.
+
+The cloud database is the central source of truth.
+
+## B. OFFLINE MODE
+
+When the application loses connectivity to the backend:
+
+- Automatically detect the failure.
+- Switch into offline mode.
+- Continue using the existing frontend.
+- Retrieve information from the local database.
+- Allow employees to continue working.
+- Store new records locally.
+- Store updates locally.
+- Store deletion operations locally.
+- Track every pending operation.
+- Preserve all pending changes across application restarts.
+
+The employee must not need to manually activate offline mode.
+
+The transition must happen automatically.
+
+Do not confuse an internet connection with actual backend availability. The application should check whether its required services are reachable.
+
+If Supabase or the backend is unavailable even though the computer has internet access, the application must correctly recognize that cloud operations are unavailable.
+
+# PART 5 — SNAPSHOT-BASED LOCAL DATABASE ARCHITECTURE
+
+Use SQLite as the local desktop database.
+
+The local database must contain a snapshot of the cloud data that the authenticated employee is authorized to access.
+
+The snapshot must support all necessary application modules and their data relationships.
+
+Do not download arbitrary sensitive data belonging to other employees, departments, or unauthorized users.
+
+Respect existing role-based access control.
+
+The snapshot should contain:
+
+- Records.
+- Relationships.
+- Required lookup/reference data.
+- Necessary configuration.
+- User-specific authorized information.
+- Synchronization metadata.
+
+Implement a reliable local storage architecture.
+
+At minimum, consider separate logical storage for:
+
+1. Snapshot data.
+2. Pending operations.
+3. Synchronization history.
+4. Local application metadata.
+5. Record synchronization status.
+
+Every cloud-originated record must be distinguishable from a locally created record.
+
+Use stable identifiers and preserve existing database IDs and foreign-key relationships wherever possible.
+
+Where necessary, use UUIDs for locally generated records so that the same record can be safely identified after synchronization.
+
+# PART 6 — THE CRITICAL FOUR-RECORDS-PLUS-TWO-RECORDS SCENARIO
+
+This example defines the expected behavior and must be implemented correctly.
+
+Suppose Supabase contains four records in a particular dataset.
+
+When the desktop application is online, it downloads these four records into SQLite.
+
+The local database now contains:
+
+- Record 1.
+- Record 2.
+- Record 3.
+- Record 4.
+
+These four records are the original cloud snapshot.
+
+Now the internet connection disappears.
+
+The employee continues using the desktop application and creates two additional records.
+
+The local database must now contain six records.
+
+The user interface must display all six records together.
+
+The employee must experience exactly the same interface they would experience on the website.
+
+However, the synchronization engine must internally distinguish:
+
+- Four records originating from the previous Supabase snapshot.
+- Two records created locally during offline operation.
+
+When internet connectivity returns, the synchronization engine must upload only the two new records.
+
+It must not blindly upload all six records.
+
+After successfully uploading the two new records:
+
+1. Confirm that both records have been accepted by the backend.
+2. Retrieve the latest authoritative cloud dataset.
+3. Refresh the local snapshot.
+4. Establish a new snapshot containing all six records.
+5. Clear the successfully synchronized pending operations.
+6. Return the application to normal online operation.
+
+The same principles must apply to updates and deletions.
+
+For example:
+
+- If an existing snapshot record is modified offline, record an UPDATE operation.
+- If an existing snapshot record is deleted offline, record a DELETE operation.
+- If a new offline record is subsequently modified, update its pending CREATE payload rather than unnecessarily creating duplicate operations.
+- If a new offline record is created and then deleted before synchronization, handle that operation locally without uploading a record that no longer exists.
+
+Never lose track of the original snapshot.
+
+Never treat every local record as a new cloud record.
+
+# PART 7 — ONE GLOBAL SYNCHRONIZATION ENGINE FOR THE ENTIRE APPLICATION
+
+THIS IS ONE OF THE MOST IMPORTANT REQUIREMENTS.
+
+Do not implement separate synchronization engines for separate pages.
+
+Do not attach synchronization functionality exclusively to the Procurement page, HR page, Engineering page, or any other individual module.
+
+Implement ONE CENTRALIZED, APPLICATION-WIDE SYNCHRONIZATION ENGINE.
+
+It must recognize data modifications originating from ANY page, form, module, component, or workflow in the entire KAZI SABA application.
+
+The engine must be independent of the currently open page.
+
+It must work across all existing modules, including:
+
+- Administration.
+- Human Resources.
+- Engineering.
+- Chemical Store.
+- Procurement Management System.
+- Gold Dealing Unit.
+- Employee management.
+- Leave requests.
+- Daily performance.
+- Reports and other existing data-management features.
+
+Any database operation originating from the application must use the appropriate centralized data-access and synchronization mechanism.
+
+The architecture must not depend on manually adding synchronization code to every individual page.
+
+Implement a centralized data-access abstraction that the existing frontend can use to communicate with either:
+
+- The online backend.
+- The local SQLite database through the Electron bridge.
+
+The synchronization engine must monitor the global operation queue.
+
+It must recognize:
+
+CREATE
+UPDATE
+DELETE
+
+Every operation must be identifiable by:
+
+- Unique operation ID.
+- Table or resource name.
+- Record ID.
+- Operation type.
+- Payload.
+- User ID.
+- Timestamp.
+- Transaction or dependency information where necessary.
+- Synchronization status.
+- Retry information.
+
+The engine must be capable of processing operations originating from every module.
+
+It must not require the user to remain on the page where an operation was created.
+
+It must continue operating independently of page navigation.
+
+It must also preserve pending operations after the application closes or the computer restarts.
+
+# PART 8 — TRANSACTIONAL OUTBOX AND RELIABLE SYNCHRONIZATION
+
+Implement a persistent synchronization queue using the Transactional Outbox Pattern.
+
+Every offline operation must be stored durably.
+
+A record must not be considered synchronized merely because an HTTP request was sent.
+
+Only mark an operation as synchronized after receiving and validating a successful backend acknowledgement.
+
+Use idempotency keys to prevent duplicate records when:
+
+- Internet connectivity disappears during synchronization.
+- A request reaches the server but the response is lost.
+- The application restarts during synchronization.
+- A retry occurs.
+- A user accidentally triggers synchronization more than once.
+
+Implement:
+
+- Safe retries.
+- Exponential backoff.
+- Persistent pending operations.
+- Operation status tracking.
+- Failure logging.
+- Synchronization recovery.
+- Dependency-aware operation ordering.
+- Atomic local transactions.
+
+If an operation fails, do not silently discard it.
+
+If some operations succeed and others fail, preserve the failed operations and retry them later.
+
+Do not clear the entire queue after partial success.
+
+The system must be able to resume from the last confirmed successful operation.
+
+# PART 9 — BIDIRECTIONAL SYNCHRONIZATION
+
+Synchronization must operate in both directions.
+
+## UPLOAD
+
+The desktop application uploads pending local changes to the backend.
+
+Only unsynchronized operations should be uploaded.
+
+The backend must validate:
+
+- User authentication.
+- User authorization.
+- Department access.
+- Existing business rules.
+- Required fields.
+- Foreign-key relationships.
+- Data integrity.
+- Duplicate prevention.
+
+Do not allow the offline application to bypass existing security restrictions.
+
+## DOWNLOAD
+
+After successful uploads, retrieve the latest authorized cloud data.
+
+The downloaded data must account for:
+
+- Records created by other users.
+- Records updated by other users.
+- Records deleted by other users.
+- Changes made through the normal website.
+- Updated reference data.
+- Changes in the authenticated user's permissions.
+
+The local snapshot must be refreshed using a safe, atomic process.
+
+Never destroy the previous valid snapshot before the new snapshot has been successfully downloaded and validated.
+
+# PART 10 — CONFLICT RESOLUTION
+
+The application may have multiple desktop computers working offline simultaneously.
+
+For example:
+
+Employee A and Employee B may both download the same employee record.
+
+Both employees may update it while offline.
+
+When they reconnect, the system must recognize that the same record has been modified independently.
+
+Implement explicit conflict detection and resolution.
+
+Do not blindly overwrite newer cloud data.
+
+Use record versions, timestamps, revision numbers, or another reliable concurrency mechanism.
+
+For sensitive business records, use an appropriate conflict policy rather than automatically applying last-write-wins.
+
+Where necessary:
+
+- Reject the conflicting operation.
+- Preserve the local changes.
+- Retrieve the latest cloud record.
+- Record the conflict.
+- Provide a controlled resolution mechanism.
+
+Financial, employee, procurement, inventory, and other sensitive records require special care.
+
+# PART 11 — AUTOMATIC CONNECTIVITY DETECTION
+
+Implement a global connectivity monitoring service.
+
+The service must continuously determine whether the backend is reachable.
+
+It must detect:
+
+- Internet disconnection.
+- Backend unavailability.
+- Authentication expiration.
+- API failures.
+- Temporary server errors.
+- Successful reconnection.
+
+Do not rely exclusively on browser navigator.onLine.
+
+A computer may have internet connectivity while the KAZI SABA backend is unavailable.
+
+Connectivity status must reflect actual application service availability.
+
+The application must transition automatically between online and offline modes.
+
+# PART 12 — DESKTOP-ONLY USER INTERFACE ELEMENTS
+
+The existing website must not receive these desktop-specific elements.
+
+Only the Electron desktop application should display them.
+
+There are TWO additional visual features.
+
+## A. FLOATING CONNECTIVITY INDICATOR
+
+Introduce a small floating indicator, preferably in the bottom-right corner.
+
+ONLINE:
+
+- Green dot.
+- Subtle green glowing or pulsing animation.
+- Indicates that the application is connected to the backend.
+
+OFFLINE:
+
+- Red dot.
+- Subtle red glowing or pulsing animation.
+- Indicates that the application is operating using local data.
+
+The indicator must update automatically.
+
+It must not obstruct buttons, tables, forms, navigation, or other existing interface elements.
+
+It must not alter the existing layout.
+
+The indicator must remain visible across all application pages.
+
+It should be implemented globally rather than separately inside each page.
+
+## B. SYNCHRONIZATION NOTIFICATION
+
+When connectivity returns and pending operations exist, display a synchronization modal.
+
+Suggested title:
+
+"Synchronizing with cloud database"
+
+Suggested description:
+
+"Please wait while your offline changes are synchronized with the central database."
+
+The modal must display meaningful synchronization information, such as:
+
+- Number of pending operations.
+- Number of successfully synchronized operations.
+- Number of failed operations.
+- Current synchronization status.
+- Progress information where measurable.
+
+The synchronization count must reflect pending operations, including CREATE, UPDATE and DELETE operations.
+
+The synchronization modal must not be displayed unnecessarily when there are no pending operations.
+
+After successful synchronization, display a success state and return the application to normal operation.
+
+If synchronization fails, explain the failure without discarding pending data.
+
+The desktop-specific indicator and synchronization modal must never appear on the ordinary website.
+
+# PART 13 — AUTHENTICATION AND SECURITY
+
+Preserve the existing KAZI SABA authentication architecture wherever possible.
+
+The desktop application must authenticate using the existing backend.
+
+Offline authentication must be designed securely.
+
+Consider:
+
+- Previously authenticated user identity.
+- Securely cached authentication information.
+- Session expiration.
+- Device-specific credentials.
+- Encrypted local sensitive data.
+- Secure credential storage.
+- Role and department restrictions.
+- User logout.
+- Revocation of access.
+
+Do not store plaintext passwords in SQLite.
+
+Do not expose Supabase service-role keys in Electron renderer code.
+
+Do not expose backend secrets in frontend JavaScript.
+
+Never trust the local database as proof of authorization.
+
+The backend must revalidate permissions whenever cloud synchronization occurs.
+
+If a user's account is disabled or permissions are revoked, handle this securely.
+
+When the user logs out, apply an appropriate policy for protecting and retaining pending operations. Never silently transfer one employee's pending operations to another employee's account.
+
+# PART 14 — BACKEND AND SUPABASE INTEGRATION
+
+Inspect the existing backend before making architectural changes.
+
+Reuse the existing Laravel services, controllers, models, validation, middleware, authentication, policies, and business rules.
+
+Do not create a second business logic layer unnecessarily.
+
+Introduce dedicated synchronization endpoints only where necessary.
+
+Potential responsibilities include:
+
+- Initial snapshot download.
+- Incremental data retrieval.
+- Pending operation submission.
+- Batch operation acknowledgement.
+- Conflict reporting.
+- Synchronization metadata.
+- Record version checking.
+- Permission verification.
+
+The backend should process synchronization requests safely and transactionally.
+
+Use proper database transactions.
+
+Use stable IDs and idempotency keys.
+
+Do not assume that every operation can be directly inserted into Supabase without passing through existing Laravel business logic.
+
+The backend must remain the authority for validating and accepting synchronized changes.
+
+# PART 15 — INITIAL SNAPSHOT AND INCREMENTAL REFRESH
+
+When a user first logs into the desktop application:
+
+1. Authenticate the user.
+2. Retrieve their authorized dataset.
+3. Download the initial snapshot.
+4. Store it locally.
+5. Save synchronization metadata.
+6. Make the application available for normal operation.
+
+Subsequent synchronization should avoid downloading unnecessarily large datasets.
+
+Where the existing database supports it, use:
+
+- Updated timestamps.
+- Revision numbers.
+- Incremental synchronization cursors.
+- Soft-delete tracking.
+- Change versions.
+
+However, periodically perform a complete consistency check when necessary.
+
+Use pagination for large datasets.
+
+Maintain relationships and referential integrity during snapshot replacement.
+
+The local snapshot must not become inconsistent if a download is interrupted.
+
+# PART 16 — DATA CONSISTENCY AND DATABASE INTEGRITY
+
+The implementation must account for:
+
+- Foreign keys.
+- Parent-child relationships.
+- Unique constraints.
+- Required fields.
+- Database-generated values.
+- Timestamps.
+- Soft deletes.
+- Cascading relationships.
+- Transaction dependencies.
+- Sequential workflows.
+- Files and attachments.
+- Record ownership.
+- Department restrictions.
+
+For example, if an employee creates a parent record and several child records offline, the synchronization engine must preserve their relationships.
+
+Use temporary local identifiers and ID mapping where required.
+
+If a record depends on another unsynchronized record, upload them in a safe dependency order.
+
+Do not allow an incomplete parent-child relationship to be committed to the cloud.
+
+# PART 17 — FILES AND ATTACHMENTS
+
+Inspect whether the existing system allows uploading:
+
+- Documents.
+- Images.
+- Reports.
+- Supporting evidence.
+- Other attachments.
+
+If such functionality exists, offline support must account for those files.
+
+Store pending attachments locally.
+
+Associate each attachment with its corresponding pending database operation.
+
+Upload files before or in the appropriate order relative to their database records.
+
+Do not claim an attachment has been synchronized until the file has been successfully uploaded and its cloud reference has been saved.
+
+Preserve file integrity and avoid duplicate uploads.
+
+# PART 18 — APPLICATION-WIDE DATA ACCESS INTEGRATION
+
+This requirement must be treated as a central architectural task.
+
+Inspect the entire existing project and identify all places where frontend operations communicate with the backend.
+
+Determine how data is currently:
+
+- Retrieved.
+- Created.
+- Updated.
+- Deleted.
+- Uploaded.
+- Downloaded.
+- Filtered.
+- Paginated.
+
+Introduce a centralized data-access mechanism that supports online and offline operation.
+
+Do not implement a superficial offline mode that only caches a few GET requests.
+
+A functioning offline application must be able to perform the actual business operations using local data.
+
+All relevant existing workflows must be integrated with the centralized offline architecture.
+
+If the current application contains direct database calls, direct API calls, Supabase queries, or multiple service layers, audit them carefully.
+
+Migrate them systematically to the centralized data-access architecture without breaking existing behavior.
+
+Do not overlook less frequently used pages or administrative modules.
+
+Maintain the existing application interface and workflows.
+
+# PART 19 — DESKTOP CONFIGURATION AND ENVIRONMENT
+
+Provide clearly documented configuration values for:
+
+- Production website URL.
+- Backend API URL.
+- Environment.
+- Local database location.
+- Synchronization configuration.
+- Application version.
+
+Do not hardcode production URLs throughout the source code.
+
+Support development and production environments.
+
+Do not commit credentials or secrets.
+
+Provide a clear mechanism for configuring the production endpoint that will be supplied by the project owner.
+
+# PART 20 — WINDOWS BUILD AND DISTRIBUTION
+
+Prepare the desktop application for Windows distribution.
+
+Implement:
+
+- Electron packaging.
+- Application name and metadata.
+- Application icon using the existing KAZI SABA branding.
+- Windows installer.
+- Appropriate application versioning.
+- Secure production build.
+- Local database persistence.
+- Application startup and shutdown handling.
+
+The application must not lose its local database when the application is updated.
+
+Do not store the SQLite database inside a temporary installation directory that gets deleted during application upgrades.
+
+Use an appropriate persistent application-data directory.
+
+# PART 21 — TESTING REQUIREMENTS
+
+Do not consider the task complete merely because the Electron window opens.
+
+Implement and execute meaningful tests.
+
+At minimum, verify the following scenarios.
+
+TEST 1 — Initial snapshot
+
+- Supabase contains four records.
+- Desktop downloads four records.
+- Local database contains four records.
+- User sees four records.
+
+TEST 2 — Offline creation
+
+- Internet disappears.
+- User creates two records.
+- User sees six records.
+- Four records remain identified as snapshot records.
+- Two records are identified as pending CREATE operations.
+
+TEST 3 — Offline update
+
+- User modifies an existing snapshot record.
+- The modification is immediately visible locally.
+- An UPDATE operation is recorded.
+- The original record is not duplicated.
+
+TEST 4 — Offline deletion
+
+- User deletes an existing snapshot record.
+- The record disappears from the normal application view.
+- A DELETE operation is retained for synchronization.
+
+TEST 5 — Reconnection
+
+- Internet returns.
+- The connectivity indicator becomes green.
+- Synchronization begins automatically.
+- Only pending operations are submitted.
+- The backend acknowledges successful operations.
+- Latest cloud data is downloaded.
+- A fresh local snapshot is established.
+
+TEST 6 — Multiple modules
+
+- Create an offline record in Procurement.
+- Create another in Engineering.
+- Update an employee in HR.
+- Submit a leave request.
+- Confirm that the same global synchronization engine detects every operation.
+
+TEST 7 — Application restart
+
+- Create offline records.
+- Close the desktop application.
+- Restart it.
+- Confirm that the snapshot and pending operations remain available.
+- Reconnect.
+- Confirm that synchronization resumes.
+
+TEST 8 — Partial synchronization failure
+
+- Submit multiple pending operations.
+- Simulate a failure halfway through.
+- Confirm that successfully acknowledged operations are not duplicated.
+- Confirm that failed operations remain pending.
+- Confirm that synchronization resumes correctly.
+
+TEST 9 — Multiple desktop computers
+
+- Simulate two users modifying the same cloud record offline.
+- Reconnect both.
+- Confirm that conflicts are detected and handled safely.
+
+TEST 10 — Website compatibility
+
+- Confirm that the existing website still works normally.
+- Confirm that desktop-only visual elements do not appear on the website.
+- Confirm that the existing frontend styling is preserved.
+
+TEST 11 — Security
+
+- Verify that users cannot synchronize records outside their authorization.
+- Verify that credentials are not exposed to renderer JavaScript.
+- Verify that pending operations remain associated with their originating user.
+
+# PART 22 — IMPLEMENTATION RULES
+
+Follow these rules throughout development.
+
+1. Inspect the project before writing code.
+2. Identify the existing frontend, backend, database schema and authentication mechanism.
+3. Identify all existing modules and their data operations.
+4. Prepare an implementation plan based on the actual codebase.
+5. Preserve existing working functionality.
+6. Avoid unnecessary rewrites.
+7. Reuse existing components and services.
+8. Do not introduce duplicate business logic.
+9. Use secure Electron architecture.
+10. Use persistent SQLite storage.
+11. Implement one global synchronization engine.
+12. Use a transactional outbox.
+13. Ensure reliable synchronization and recovery.
+14. Implement conflict detection.
+15. Preserve all existing permissions.
+16. Test every critical workflow.
+17. Document new architecture and configuration.
+18. Keep the existing website operational throughout development.
+
+Do not invent database tables, columns, relationships, endpoints, or business rules without inspecting the existing project.
+
+If an essential architectural detail is unclear, investigate the codebase first.
+
+If a decision genuinely requires information from the project owner, explain exactly what is missing rather than guessing.
+
+Do not delete existing files or perform destructive database operations without justification and explicit approval.
+
+Do not replace existing production configuration with development configuration.
+
+Do not make destructive schema changes.
+
+# PART 23 — REQUIRED DELIVERABLES
+
+At completion, provide:
+
+1. Working Electron desktop application.
+2. Existing web frontend successfully reused.
+3. Persistent SQLite local database.
+4. Global offline data-access layer.
+5. Application-wide synchronization engine.
+6. Persistent transactional outbox.
+7. Automatic online/offline detection.
+8. Snapshot management.
+9. Bidirectional synchronization.
+10. Conflict detection and resolution.
+11. Desktop-only connectivity indicator.
+12. Desktop-only synchronization notification.
+13. Necessary Laravel/backend synchronization functionality.
+14. Required database migrations, if necessary.
+15. Windows installer/build configuration.
+16. Automated tests for critical synchronization scenarios.
+17. Technical documentation.
+18. Configuration instructions.
+19. Deployment and installation instructions.
+
+# PART 24 — DEFINITION OF DONE
+
+The project is not complete until the following statement is true:
+
+An employee can open the KAZI SABA desktop application, authenticate, and work with the same interface they already know from the website.
+
+The application downloads the employee's authorized cloud data into a local snapshot.
+
+When internet connectivity disappears, the employee can continue reading, creating, updating and deleting records across the entire application.
+
+Every offline operation is recorded centrally and safely.
+
+The employee sees all available records together, without needing to understand which records came from Supabase and which were created offline.
+
+The desktop application visually indicates its connectivity status.
+
+When connectivity returns, one global synchronization engine automatically identifies all pending operations across all modules, submits only those operations to the backend, handles failures and conflicts safely, retrieves the latest cloud data, and establishes a fresh snapshot.
+
+The employee does not need to manually synchronize data.
+
+The employee does not need to change pages or workflows.
+
+The existing website continues working normally.
+
+The result must be a production-oriented offline-first desktop version of KAZI SABA, not a demonstration, prototype, or superficial Electron wrapper.
+
+# FINAL EXECUTION INSTRUCTION
+
+Begin by performing a comprehensive inspection of the existing project.
+
+Do not immediately start creating an Electron application before understanding the current architecture.
+
+Produce an implementation plan based on the real codebase, identifying the frontend entry point, backend architecture, database schema, authentication flow, existing API calls, and every major module.
+
+Then implement the architecture systematically.
+
+Work in small, verifiable stages.
+
+After each stage, run the relevant tests and verify that existing functionality remains intact.
+
+Do not stop after writing a proposal or creating an Electron window.
+
+Your responsibility is to implement the working solution, integrate it with the existing KAZI SABA project, test it, and document it.
+
+Prioritize data integrity, security, recoverability, compatibility, and preservation of the existing user experience above implementation speed.
