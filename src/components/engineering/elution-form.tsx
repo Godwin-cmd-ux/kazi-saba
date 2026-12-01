@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { createElutionJobAction } from "@/app/(app)/engineering/actions";
-import { initialEngState, type EngActionState } from "@/lib/engineering/form-state";
 import type { Dictionary } from "@/i18n";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
+import { desktopBridge } from "@/lib/desktop/bridge";
+import { useEngineeringAction } from "./use-engineering-action";
 
 export function ElutionForm({
   t,
@@ -27,10 +29,8 @@ export function ElutionForm({
   defaultEndedAt: string;
   cancelHref: string;
 }) {
-  const [state, formAction] = useActionState<EngActionState, FormData>(
-    createElutionJobAction,
-    initialEngState,
-  );
+  const router = useRouter();
+  const { state, pending, submit } = useEngineeringAction(createElutionJobAction);
   const errors = state.fieldErrors ?? {};
   const [startedAt, setStartedAt] = useState(defaultStartedAt);
   const [endedAt, setEndedAt] = useState(defaultEndedAt);
@@ -40,7 +40,30 @@ export function ElutionForm({
   const totalHours = elapsed > 0 ? elapsed.toFixed(2) : "—";
 
   return (
-    <form action={formAction} className="space-y-5" noValidate>
+    <form
+      onSubmit={(event) =>
+        void submit(event, async (form) => {
+          function value(key: string): string {
+            const entry = form.get(key);
+            return typeof entry === "string" ? entry.trim() : "";
+          }
+          await desktopBridge()!.saveElutionJob({
+            startedAt: value("startedAt"),
+            endedAt: value("endedAt"),
+            machineId: value("machineId"),
+            responsibleEmployeeId: value("responsibleEmployeeId"),
+            customerName: value("customerName"),
+            customerContact: value("customerContact") || null,
+            estimatedProduct: Number(value("estimatedProduct")),
+            notes: value("notes") || null,
+          });
+          router.push("/engineering/elution");
+        })
+      }
+      className="space-y-5"
+      noValidate
+    >
+      <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
       {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
 
       <section className="card">

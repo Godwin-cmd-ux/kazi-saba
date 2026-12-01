@@ -241,10 +241,12 @@ export function DebtTransactionActions({
   t,
   transactionId,
   editHref,
+  deleteConfirm,
 }: {
   t: Dictionary;
   transactionId: string;
   editHref: string;
+  deleteConfirm?: string;
 }) {
   const [state, formAction] = useActionState<FinanceActionState, FormData>(
     deleteDebtTransactionAction,
@@ -260,7 +262,7 @@ export function DebtTransactionActions({
       <form
         action={formAction}
         onSubmit={(event) => {
-          if (!window.confirm(t.finance.debts.deleteConfirm)) event.preventDefault();
+          if (!window.confirm(deleteConfirm ?? t.finance.debts.deleteConfirm)) event.preventDefault();
         }}
       >
         <input type="hidden" name="transactionId" value={transactionId} />

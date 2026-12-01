@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useRouter } from "next/navigation";
 import { createProductionReportAction } from "@/app/(app)/engineering/actions";
-import { initialEngState, type EngActionState } from "@/lib/engineering/form-state";
 import { toDateInput, todayUtc } from "@/lib/hr/format";
 import type { Dictionary } from "@/i18n";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
+import { desktopBridge } from "@/lib/desktop/bridge";
+import { useEngineeringAction } from "@/components/engineering/use-engineering-action";
 
 const SHIFTS = ["DAY", "NIGHT"] as const;
 
@@ -22,14 +23,33 @@ export function ProductionForm({
   machines: { id: string; label: string }[];
   cancelHref: string;
 }) {
-  const [state, formAction] = useActionState<EngActionState, FormData>(
-    createProductionReportAction,
-    initialEngState,
-  );
+  const router = useRouter();
+  const { state, pending, submit } = useEngineeringAction(createProductionReportAction);
   const errors = state.fieldErrors ?? {};
 
   return (
-    <form action={formAction} className="space-y-5" noValidate>
+    <form
+      onSubmit={(event) =>
+        void submit(event, async (form) => {
+          function value(key: string): string {
+            const entry = form.get(key);
+            return typeof entry === "string" ? entry.trim() : "";
+          }
+          await desktopBridge()!.saveProductionReport({
+            reportDate: value("reportDate"),
+            shift: value("shift") || "DAY",
+            machineId: value("machineId") || null,
+            tonsMilled: Number(value("tonsMilled")),
+            goldProduced: Number(value("goldProduced")),
+            notes: value("notes") || null,
+          });
+          router.push("/engineering/production?saved=created");
+        })
+      }
+      className="space-y-5"
+      noValidate
+    >
+      <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
       {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
 
       <section className="card">

@@ -69,6 +69,85 @@ export type DesktopRecordGetArgs = {
   id: string;
 };
 
+/** Daily production report fields accepted from the Engineering form. */
+export type DesktopProductionInput = {
+  reportDate: string;
+  shift: "DAY" | "NIGHT";
+  machineId?: string | null;
+  tonsMilled: number;
+  goldProduced: number;
+  headGrade?: number | null;
+  recoveryPct?: number | null;
+  tailingsGrade?: number | null;
+  notes?: string | null;
+};
+
+/** Safety inspection fields accepted from the Engineering form. */
+export type DesktopSafetyInput = {
+  inspectionDate: string;
+  area: string;
+  inspectionType: "ROUTINE" | "HAZARD" | "INCIDENT";
+  riskLevel: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  findings: string;
+  correctiveAction?: string | null;
+  machineId?: string | null;
+};
+
+export type DesktopSafetyCloseInput = {
+  id: string;
+  closeNote?: string | null;
+};
+
+/** Maintenance request fields accepted from the Engineering form. */
+export type DesktopWorkOrderInput = {
+  machineId: string;
+  title: string;
+  description: string;
+  priority: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+};
+
+export type DesktopWorkOrderActionInput = {
+  id: string;
+  action: "approve" | "cancel" | "start" | "complete";
+  resolution?: string;
+  costTzs?: number | null;
+  payee?: string | null;
+};
+
+/** Elution fields accepted from the Engineering form (offline-safe subset). */
+export type DesktopElutionInput = {
+  startedAt: string;
+  endedAt: string;
+  machineId: string;
+  responsibleEmployeeId: string;
+  customerName: string;
+  customerContact?: string | null;
+  estimatedProduct: number;
+  notes?: string | null;
+};
+
+export type DesktopElutionVerifyInput = {
+  id: string;
+  actualVerifiedOutput: number;
+  verificationNote?: string | null;
+};
+
+/** Machine fields accepted from the Engineering register (offline-safe subset). */
+export type DesktopMachineInput = {
+  code: string;
+  name: string;
+  category: "ELUTION_PLANT" | "CRUSHER" | "MILL" | "CONCENTRATOR" | "GENERATOR" | "VEHICLE" | "OTHER";
+  status: "OPERATIONAL" | "UNDER_MAINTENANCE" | "OUT_OF_SERVICE" | "RETIRED";
+  location?: string | null;
+  commissionedAt?: string | null;
+  notes?: string | null;
+};
+
+export type DesktopMachineStatusInput = {
+  id: string;
+  status: DesktopMachineInput["status"];
+};
+
 /** Employee fields accepted from the Management form (offline-safe subset). */
 export type DesktopEmployeeInput = {
   id?: string;
@@ -227,6 +306,15 @@ export type KazisabaDesktopApi = {
   decideLeaveRequest(input: DesktopLeaveDecisionInput): Promise<{ id: string }>;
   savePerformanceReport(input: DesktopPerformanceReportInput): Promise<{ id: string }>;
   reviewPerformanceReport(input: DesktopPerformanceReviewInput): Promise<{ id: string }>;
+  saveMachine(input: DesktopMachineInput): Promise<{ id: string }>;
+  setMachineStatus(input: DesktopMachineStatusInput): Promise<{ id: string }>;
+  saveWorkOrder(input: DesktopWorkOrderInput): Promise<{ id: string }>;
+  actOnWorkOrder(input: DesktopWorkOrderActionInput): Promise<{ id: string }>;
+  saveElutionJob(input: DesktopElutionInput): Promise<{ id: string }>;
+  verifyElutionJob(input: DesktopElutionVerifyInput): Promise<{ id: string }>;
+  saveProductionReport(input: DesktopProductionInput): Promise<{ id: string }>;
+  saveSafetyInspection(input: DesktopSafetyInput): Promise<{ id: string }>;
+  closeSafetyInspection(input: DesktopSafetyCloseInput): Promise<{ id: string }>;
   openWebsite(): Promise<void>;
   onStatus(listener: (status: DesktopStatusPayload) => void): () => void;
 };

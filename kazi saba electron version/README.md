@@ -3,11 +3,15 @@
 Offline-first Windows desktop client for the KAZI SABA COMPANY LIMITED Integrated
 Management System.
 
-**Current phase: Phase 4E complete — dashboard and reports.**
-Phases 1–3 and 4A–4D are complete. 4E adds offline Management dashboard KPIs and
-charts, the past workers report and the daily performance summary, all computed
-from the local snapshot. The Management module is complete pending owner review;
-Phase 5 (Engineering) has not started (see `PROGRESS.md`).
+**Current phase: Phase 5C complete — production reports and safety.**
+Phases 1–4 and 5A–5C are complete, so the whole Engineering module now works
+offline. Phase 5A brought the machinery register online; Phase 5B added the
+maintenance work order list and its raise/approve/cancel/start/complete
+workflow, plus the elution job list with job recording and output verification;
+Phase 5C adds the daily production report list with its tonnage and gold totals
+and the safety inspection list with logging and closing. Every list is rebuilt
+from the local snapshot, every write is queued in the outbox with the website's
+rules, and the server re-applies them on synchronization (see `PROGRESS.md`).
 
 The desktop application reuses the existing website as its frontend. Nothing in
 this folder is a second frontend, and the website does not depend on Electron.
@@ -435,6 +439,8 @@ batch schema limits.
 
 ## 11. Next phase
 
-Phase 5 — Engineering module. Phase 4E is complete and awaiting acceptance;
-later modules have not started. Per the workplan, work stops after each accepted
-increment and waits for the owner's explicit **CONTINUE**.
+Phase 5 (Engineering) is complete: machinery, maintenance, production,
+safety and elution all read and write through the offline layer. The next
+increment covers the following module in the workplan. Phase 5C is awaiting
+acceptance; per the workplan, work stops after each increment and waits for the
+owner's explicit **CONTINUE**.

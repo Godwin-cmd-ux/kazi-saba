@@ -1,23 +1,36 @@
 "use client";
 
-import { useActionState } from "react";
+import { useRouter } from "next/navigation";
 import { closeSafetyInspectionAction } from "@/app/(app)/engineering/actions";
-import { initialEngState, type EngActionState } from "@/lib/engineering/form-state";
 import type { Dictionary } from "@/i18n";
 import { Field, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
+import { desktopBridge } from "@/lib/desktop/bridge";
+import { useEngineeringAction } from "@/components/engineering/use-engineering-action";
 
 export function SafetyCloseForm({ t, inspectionId }: { t: Dictionary; inspectionId: string }) {
-  const [state, formAction] = useActionState<EngActionState, FormData>(
-    closeSafetyInspectionAction,
-    initialEngState,
-  );
+  const router = useRouter();
+  const { state, pending, submit } = useEngineeringAction(closeSafetyInspectionAction);
   const errors = state.fieldErrors ?? {};
 
   return (
-    <form action={formAction} className="space-y-3" noValidate>
+    <form
+      onSubmit={(event) =>
+        void submit(event, async (form) => {
+          const closeNote = form.get("closeNote");
+          await desktopBridge()!.closeSafetyInspection({
+            id: inspectionId,
+            closeNote: typeof closeNote === "string" && closeNote.trim() ? closeNote.trim() : null,
+          });
+          router.push(`/engineering/safety/${inspectionId}?saved=closed`);
+        })
+      }
+      className="space-y-3"
+      noValidate
+    >
       <input type="hidden" name="inspectionId" value={inspectionId} />
+      <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
       {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
       <Field label={t.engineering.safety.closeNote} htmlFor="closeNote" error={errors.closeNote?.[0]}>
         <Textarea id="closeNote" name="closeNote" rows={2} invalid={Boolean(errors.closeNote)} />

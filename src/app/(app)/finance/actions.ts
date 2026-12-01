@@ -21,12 +21,14 @@ import {
   monthEnd,
   postLedgerEntry,
   salaryAdvanceBalance,
+  syncDebtTransactionLedgerEntry,
   taxBandsFor,
   withSerializable,
 } from "@/lib/finance/ledger";
-import { roundMoney } from "@/lib/finance/format";
-import { ensureFinanceClearance, requireSourceClearance } from "@/lib/finance/clearance";
-import { canManageDebtorAccount, canManageUnapprovedDebtTransaction } from "@/lib/finance/visibility";
+import { debtorNumber, roundMoney, toAmount } from "@/lib/finance/format";
+import { ensureFinanceClearance, requireSourceClearance, reviseFinanceClearance } from "@/lib/finance/clearance";
+import { canManageDebtorAccount, canModifyDebtTransaction } from "@/lib/finance/visibility";
+import { notifySuperAdmins } from "@/lib/notifications/super-admins";
 import { parseDateInput, todayUtc } from "@/lib/hr/format";
 
 const TAX_TREATMENTS = ["STANDARD", "ZERO_RATED", "EXEMPT", "UNSPECIFIED"] as const;
@@ -913,42 +915,79 @@ export async function updateDebtTransactionAction(
   const account = await prisma.debtorAccount.findUnique({ where: { id: data.accountId } });
   const existing = await prisma.debtTransaction.findUnique({ where: { id: data.transactionId } });
   if (!account || !existing || existing.accountId !== account.id) return failure(t.finance.validation.notFound);
-  if (!canManageUnapprovedDebtTransaction(user, account, existing)) return denied(t);
+  if (!canModifyDebtTransaction(user, account, existing)) return denied(t);
+  // A cleared miner advance can still be corrected. The row keeps its approved
+  // status, so the clearance, the posted ledger row and the balance move with
+  // it and Super Administrators receive an edit report.
+  const revisingApproved = existing.status === "APPROVED";
 
   try {
     await withSerializable(async (tx) => {
       const current = await tx.debtTransaction.findUnique({ where: { id: existing.id } });
-      if (!current || !canManageUnapprovedDebtTransaction(user, account, current)) {
+      if (!current || !canModifyDebtTransaction(user, account, current)) {
         throw new FinanceWorkflowError(t.finance.validation.notAllowed);
       }
+      const revising = current.status === "APPROVED";
       if (data.type === "REPAYMENT" || data.type === "CREDIT") {
-        const available = await debtorRepaymentCapacity(tx, account.id, current.id);
+        const available = await debtorRepaymentCapacity(
+          tx,
+          account.id,
+          revising ? undefined : current.id,
+          revising ? { type: current.type, amount: toAmount(current.amount) } : undefined,
+        );
         if (data.amount > available + 0.005) throw new FinanceWorkflowError(t.finance.validation.overRepayment);
       }
+      const fields = {
+        type: data.type,
+        amount: String(roundMoney(data.amount)),
+        transactionDate: data.transactionDate,
+        reference: data.reference ?? null,
+        notes: data.notes ?? null,
+      };
       const updated = await tx.debtTransaction.updateMany({
-        where: { id: current.id, accountId: account.id, status: { in: ["PENDING", "REJECTED"] } },
-        data: {
-          type: data.type,
-          amount: String(roundMoney(data.amount)),
-          transactionDate: data.transactionDate,
-          reference: data.reference ?? null,
-          notes: data.notes ?? null,
-          status: "PENDING",
-          decidedById: null,
-          decidedAt: null,
-          decisionNote: null,
+        where: {
+          id: current.id,
+          accountId: account.id,
+          status: revising ? "APPROVED" : { in: ["PENDING", "REJECTED"] },
         },
+        data: revising
+          ? fields
+          : { ...fields, status: "PENDING", decidedById: null, decidedAt: null, decisionNote: null },
       });
       if (updated.count === 0) throw new FinanceWorkflowError(t.finance.validation.notAllowed);
-      await ensureFinanceClearance(tx, {
-        sourceType: "debt_transaction",
-        sourceId: current.id,
-        departmentCode: "FIN",
-        description: `${data.type} for ${account.name}`,
-        amount: data.amount,
-        requestedById: user.id,
-        forceRefresh: true,
-      });
+      if (revising) {
+        await reviseFinanceClearance(tx, {
+          sourceType: "debt_transaction",
+          sourceId: current.id,
+          description: `${data.type} for ${account.name}`,
+          amount: data.amount,
+          actorId: user.id,
+          note: `Corrected after approval: ${current.type} ${toAmount(current.amount).toLocaleString("en-TZ")} -> ${data.type} ${data.amount.toLocaleString("en-TZ")}`,
+        });
+        await syncDebtTransactionLedgerEntry(
+          tx,
+          { id: current.id, type: data.type, amount: data.amount, transactionDate: data.transactionDate },
+          account.name,
+          user.id,
+        );
+      } else {
+        await ensureFinanceClearance(tx, {
+          sourceType: "debt_transaction",
+          sourceId: current.id,
+          departmentCode: "FIN",
+          description: `${data.type} for ${account.name}`,
+          amount: data.amount,
+          requestedById: user.id,
+          forceRefresh: true,
+        });
+      }
+      if (revising) {
+        await notifySuperAdmins(tx, {
+          type: "finance.debt.approvedEdit",
+          title: `Approved miner advance edited - ${debtorNumber(account.seq)}`,
+          body: `${user.fullName} corrected ${current.type} of ${toAmount(current.amount).toLocaleString("en-TZ")} TZS to ${data.type} of ${data.amount.toLocaleString("en-TZ")} TZS for ${account.name} (${debtorNumber(account.seq)}).`,
+        });
+      }
     });
   } catch (error) {
     if (error instanceof FinanceWorkflowError) return failure(error.message);
@@ -962,7 +1001,9 @@ export async function updateDebtTransactionAction(
     module: "finance",
     entityType: "DebtTransaction",
     entityId: existing.id,
-    description: `Updated ${data.type.toLowerCase()} of ${data.amount.toLocaleString("en-TZ")} TZS for ${account.name} and resubmitted it for approval`,
+    description: revisingApproved
+      ? `Corrected approved ${existing.type.toLowerCase()} of ${toAmount(existing.amount).toLocaleString("en-TZ")} TZS for ${account.name} and notified Super Administrators`
+      : `Updated ${data.type.toLowerCase()} of ${data.amount.toLocaleString("en-TZ")} TZS for ${account.name} and resubmitted it for approval`,
     oldValue: {
       type: existing.type,
       amount: String(existing.amount),
@@ -971,13 +1012,18 @@ export async function updateDebtTransactionAction(
       notes: existing.notes,
       status: existing.status,
     },
-    newValue: { type: data.type, amount: String(data.amount), account: account.name, status: "PENDING" },
+    newValue: {
+      type: data.type,
+      amount: String(data.amount),
+      account: account.name,
+      status: revisingApproved ? "APPROVED" : "PENDING",
+    },
     ipAddress: await auditContext(),
   });
 
   revalidateFinance();
   const base = account.type === "MINER" ? "/finance/miner-advances" : "/finance/debts";
-  redirect(`${base}/${account.id}?saved=transactionUpdated`);
+  redirect(`${base}/${account.id}?saved=${revisingApproved ? "transactionRevised" : "transactionUpdated"}`);
 }
 
 export async function deleteDebtTransactionAction(
@@ -995,7 +1041,11 @@ export async function deleteDebtTransactionAction(
     include: { account: true },
   });
   if (!existing) return failure(t.finance.validation.notFound);
-  if (!canManageUnapprovedDebtTransaction(user, existing.account, existing)) return denied(t);
+  if (!canModifyDebtTransaction(user, existing.account, existing)) return denied(t);
+  // Deleting an approved miner advance withdraws the posted money movement with
+  // it: the ledger row and the clearance go, and Super Administrators receive a
+  // delete report.
+  const deletingApproved = existing.status === "APPROVED";
 
   try {
     await withSerializable(async (tx) => {
@@ -1003,9 +1053,10 @@ export async function deleteDebtTransactionAction(
         where: { id: existing.id },
         include: { account: true },
       });
-      if (!current || !canManageUnapprovedDebtTransaction(user, current.account, current)) {
+      if (!current || !canModifyDebtTransaction(user, current.account, current)) {
         throw new FinanceWorkflowError(t.finance.validation.notAllowed);
       }
+      const approved = current.status === "APPROVED";
       const [clearance, ledgerEntry] = await Promise.all([
         tx.financeClearance.findUnique({
           where: { sourceType_sourceId: { sourceType: "debt_transaction", sourceId: current.id } },
@@ -1015,18 +1066,28 @@ export async function deleteDebtTransactionAction(
           select: { id: true },
         }),
       ]);
-      if (clearance?.status === "CLEARED" || ledgerEntry) {
+      if (!approved && (clearance?.status === "CLEARED" || ledgerEntry)) {
         throw new FinanceWorkflowError(t.finance.validation.notAllowed);
       }
       if (clearance) {
         await tx.financeClearanceEvent.deleteMany({ where: { clearanceId: clearance.id } });
-        await tx.financeClearance.deleteMany({ where: { id: clearance.id, status: { in: ["PENDING", "REJECTED"] } } });
+        await tx.financeClearance.delete({ where: { id: clearance.id } });
+      }
+      if (ledgerEntry) {
+        await tx.financeLedgerEntry.delete({ where: { id: ledgerEntry.id } });
       }
       const deleted = await tx.debtTransaction.deleteMany({
-        where: { id: current.id, status: { in: ["PENDING", "REJECTED"] } },
+        where: { id: current.id, status: approved ? "APPROVED" : { in: ["PENDING", "REJECTED"] } },
       });
       if (deleted.count === 0) throw new FinanceWorkflowError(t.finance.validation.notAllowed);
       await tx.debtorAccount.update({ where: { id: current.accountId }, data: { updatedAt: new Date() } });
+      if (approved) {
+        await notifySuperAdmins(tx, {
+          type: "finance.debt.approvedDelete",
+          title: `Approved miner advance deleted - ${debtorNumber(current.account.seq)}`,
+          body: `${user.fullName} deleted approved ${current.type} of ${toAmount(current.amount).toLocaleString("en-TZ")} TZS for ${current.account.name} (${debtorNumber(current.account.seq)}).`,
+        });
+      }
     });
   } catch (error) {
     if (error instanceof FinanceWorkflowError) return failure(error.message);
@@ -1040,7 +1101,9 @@ export async function deleteDebtTransactionAction(
     module: "finance",
     entityType: "DebtTransaction",
     entityId: existing.id,
-    description: `Withdrew unapproved ${existing.type.toLowerCase()} of ${String(existing.amount)} TZS for ${existing.account.name}`,
+    description: deletingApproved
+      ? `Deleted approved ${existing.type.toLowerCase()} of ${toAmount(existing.amount).toLocaleString("en-TZ")} TZS for ${existing.account.name} and notified Super Administrators`
+      : `Withdrew unapproved ${existing.type.toLowerCase()} of ${String(existing.amount)} TZS for ${existing.account.name}`,
     oldValue: {
       type: existing.type,
       amount: String(existing.amount),
@@ -1055,7 +1118,7 @@ export async function deleteDebtTransactionAction(
 
   revalidateFinance();
   const base = existing.account.type === "MINER" ? "/finance/miner-advances" : "/finance/debts";
-  redirect(`${base}/${existing.accountId}?saved=transactionDeleted`);
+  redirect(`${base}/${existing.accountId}?saved=${deletingApproved ? "transactionRevoked" : "transactionDeleted"}`);
 }
 
 

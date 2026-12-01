@@ -50,6 +50,33 @@ import {
   parsePerformanceReviewInput,
 } from "./desktop/leave-performance-write.js";
 import {
+  assertNotDuplicateMachine,
+  MachineWriteError,
+  machineRowFromInput,
+  parseMachineInput,
+  parseMachineStatusInput,
+} from "./desktop/machine-write.js";
+import {
+  MaintenanceWriteError,
+  parseWorkOrderActionInput,
+  parseWorkOrderInput,
+  workOrderRowFromInput,
+} from "./desktop/maintenance-write.js";
+import {
+  ElutionWriteError,
+  elutionRowFromInput,
+  parseElutionInput,
+  parseElutionVerifyInput,
+} from "./desktop/elution-write.js";
+import {
+  parseProductionInput,
+  parseSafetyCloseInput,
+  parseSafetyInput,
+  productionRowFromInput,
+  ProductionSafetyWriteError,
+  safetyRowFromInput,
+} from "./desktop/production-safety-write.js";
+import {
   externalUrlAllowed,
   isSameOrigin,
   navigationDecision,
@@ -768,6 +795,15 @@ function registerIpc(): void {
   registerWrite("desktop:hr:leave:decide", decideLeaveRequestLocally);
   registerWrite("desktop:hr:performance:save", savePerformanceReportLocally);
   registerWrite("desktop:hr:performance:review", reviewPerformanceReportLocally);
+  registerWrite("desktop:eng:machine:save", saveMachineLocally);
+  registerWrite("desktop:eng:machine:status", setMachineStatusLocally);
+  registerWrite("desktop:eng:workorder:save", saveWorkOrderLocally);
+  registerWrite("desktop:eng:workorder:action", actOnWorkOrderLocally);
+  registerWrite("desktop:eng:elution:save", saveElutionJobLocally);
+  registerWrite("desktop:eng:elution:verify", verifyElutionJobLocally);
+  registerWrite("desktop:eng:production:save", saveProductionReportLocally);
+  registerWrite("desktop:eng:safety:save", saveSafetyInspectionLocally);
+  registerWrite("desktop:eng:safety:close", closeSafetyInspectionLocally);
 
   ipcMain.handle("desktop:issues:list", (event) => {
     assertTrustedSender(event);
@@ -802,16 +838,256 @@ function registerIpc(): void {
 // when the outbox uploads, so this layer is never the final authority).
 // ---------------------------------------------------------------------------
 
-function requireWritableProfile(): { permissions: Set<string>; userId: string } {
+function requireWritableProfile(): { permissions: Set<string>; roles: Set<string>; userId: string } {
   if (!runtime) throw new Error("No local profile is open. Sign in to KAZISABA first.");
   if (!cachedSession || !isSessionUsable(cachedSession, { connectivity: monitor?.state ?? "offline" })) {
     throw new Error("Your session is not active. Sign in again.");
   }
-  return { permissions: new Set(cachedSession.permissions), userId: cachedSession.userId };
+  return {
+    permissions: new Set(cachedSession.permissions),
+    roles: new Set(cachedSession.roles),
+    userId: cachedSession.userId,
+  };
 }
 
 function requireLocalPermission(permissions: Set<string>, key: string): void {
   if (!permissions.has(key)) throw new Error("You do not have permission to perform this action.");
+}
+
+function saveMachineLocally(input: unknown): { id: string } {
+  const { permissions, userId } = requireWritableProfile();
+  if (!runtime) throw new Error("No local profile is open.");
+  requireLocalPermission(permissions, "engineering.machinery.create");
+  const parsed = parseMachineInput(input);
+  const rows = runtime.store.list("Machine", { limit: 5_000, includeHidden: true }) as Array<
+    Record<string, unknown>
+  >;
+  assertNotDuplicateMachine(rows, parsed);
+  const created = runtime.store.create(
+    "Machine",
+    machineRowFromInput(parsed, { createdById: userId }),
+    { userId },
+  );
+  return { id: String(created.id) };
+}
+
+const SUPER_ADMIN_ROLE = "super_admin";
+
+function saveWorkOrderLocally(input: unknown): { id: string } {
+  const { permissions, userId } = requireWritableProfile();
+  if (!runtime) throw new Error("No local profile is open.");
+  requireLocalPermission(permissions, "engineering.maintenance.create");
+  const parsed = parseWorkOrderInput(input);
+  if (!runtime.store.get("Machine", parsed.machineId)) {
+    throw new MaintenanceWriteError("Select a valid machine.", {
+      machineId: ["Select a valid machine."],
+    });
+  }
+  const created = runtime.store.create(
+    "MaintenanceWorkOrder",
+    workOrderRowFromInput(parsed, { requestedById: userId }),
+    { userId },
+  );
+  return { id: String(created.id) };
+}
+
+function actOnWorkOrderLocally(input: unknown): { id: string } {
+  const { permissions, roles, userId } = requireWritableProfile();
+  if (!runtime) throw new Error("No local profile is open.");
+  const parsed = parseWorkOrderActionInput(input);
+  const order = runtime.store.get("MaintenanceWorkOrder", parsed.id);
+  if (!order) throw new MaintenanceWriteError("The work order could not be found.");
+  const status = String(order.status ?? "");
+  const nowIso = new Date().toISOString();
+
+  if (parsed.action === "approve" || parsed.action === "cancel") {
+    requireLocalPermission(permissions, "engineering.maintenance.approve");
+    if (status !== "REQUESTED") {
+      throw new MaintenanceWriteError("This work order has already been decided.");
+    }
+    if (
+      parsed.action === "approve" &&
+      String(order.requestedById ?? "") === userId &&
+      !roles.has(SUPER_ADMIN_ROLE)
+    ) {
+      throw new MaintenanceWriteError("You cannot approve a work order you requested.");
+    }
+    runtime.store.update(
+      "MaintenanceWorkOrder",
+      parsed.id,
+      parsed.action === "approve"
+        ? { status: "APPROVED", approvedById: userId, approvedAt: nowIso }
+        : { status: "CANCELLED" },
+      { userId },
+    );
+    return { id: parsed.id };
+  }
+
+  requireLocalPermission(permissions, "engineering.maintenance.complete");
+  const machineId = String(order.machineId ?? "");
+
+  if (parsed.action === "start") {
+    if (status !== "APPROVED") {
+      throw new MaintenanceWriteError("Only approved work orders can be started.");
+    }
+    runtime.store.update(
+      "MaintenanceWorkOrder",
+      parsed.id,
+      { status: "IN_PROGRESS", startedAt: nowIso },
+      { userId },
+    );
+    if (machineId && runtime.store.get("Machine", machineId)) {
+      runtime.store.update("Machine", machineId, { status: "UNDER_MAINTENANCE" }, { userId });
+    }
+    return { id: parsed.id };
+  }
+
+  if (status !== "IN_PROGRESS") {
+    throw new MaintenanceWriteError("Only work in progress can be completed.");
+  }
+  runtime.store.update(
+    "MaintenanceWorkOrder",
+    parsed.id,
+    {
+      status: "COMPLETED",
+      completedAt: nowIso,
+      resolution: parsed.resolution ?? null,
+      costTzs:
+        parsed.costTzs === null || parsed.costTzs === undefined ? null : String(parsed.costTzs),
+    },
+    { userId },
+  );
+  if (machineId) {
+    const machine = runtime.store.get("Machine", machineId);
+    if (machine && machine.status === "UNDER_MAINTENANCE") {
+      runtime.store.update("Machine", machineId, { status: "OPERATIONAL" }, { userId });
+    }
+  }
+  return { id: parsed.id };
+}
+
+function saveElutionJobLocally(input: unknown): { id: string } {
+  const { permissions, userId } = requireWritableProfile();
+  if (!runtime) throw new Error("No local profile is open.");
+  requireLocalPermission(permissions, "engineering.elution.create");
+  const parsed = parseElutionInput(input);
+  if (!runtime.store.get("Machine", parsed.machineId)) {
+    throw new ElutionWriteError("Select a valid machine.", {
+      machineId: ["Select a valid machine."],
+    });
+  }
+  const employee = runtime.store.get("Employee", parsed.responsibleEmployeeId);
+  if (!employee || employee.status !== "ACTIVE") {
+    throw new ElutionWriteError("Select an active responsible employee.", {
+      responsibleEmployeeId: ["Select an active responsible employee."],
+    });
+  }
+  const created = runtime.store.create(
+    "ElutionJob",
+    elutionRowFromInput(parsed, { createdById: userId }),
+    { userId },
+  );
+  return { id: String(created.id) };
+}
+
+function verifyElutionJobLocally(input: unknown): { id: string } {
+  const { permissions, userId } = requireWritableProfile();
+  if (!runtime) throw new Error("No local profile is open.");
+  requireLocalPermission(permissions, "engineering.elution.verify");
+  const parsed = parseElutionVerifyInput(input);
+  const job = runtime.store.get("ElutionJob", parsed.id);
+  if (!job) throw new ElutionWriteError("The elution job could not be found.");
+  if (job.status !== "ESTIMATED") {
+    throw new ElutionWriteError("This elution job has already been verified.");
+  }
+  runtime.store.update(
+    "ElutionJob",
+    parsed.id,
+    {
+      actualVerifiedOutput: String(parsed.actualVerifiedOutput),
+      verificationNote: parsed.verificationNote ?? null,
+      status: "VERIFIED",
+      verifiedAt: new Date().toISOString(),
+      verifiedById: userId,
+    },
+    { userId },
+  );
+  return { id: parsed.id };
+}
+
+function saveProductionReportLocally(input: unknown): { id: string } {
+  const { permissions, userId } = requireWritableProfile();
+  if (!runtime) throw new Error("No local profile is open.");
+  requireLocalPermission(permissions, "engineering.production.create");
+  const parsed = parseProductionInput(input);
+  if (parsed.machineId && !runtime.store.get("Machine", parsed.machineId)) {
+    throw new ProductionSafetyWriteError("Select a valid machine.", {
+      machineId: ["Select a valid machine."],
+    });
+  }
+  const created = runtime.store.create(
+    "ProductionReport",
+    productionRowFromInput(parsed, { createdById: userId }),
+    { userId },
+  );
+  return { id: String(created.id) };
+}
+
+function saveSafetyInspectionLocally(input: unknown): { id: string } {
+  const { permissions, userId } = requireWritableProfile();
+  if (!runtime) throw new Error("No local profile is open.");
+  requireLocalPermission(permissions, "engineering.safety.create");
+  const parsed = parseSafetyInput(input);
+  if (parsed.machineId && !runtime.store.get("Machine", parsed.machineId)) {
+    throw new ProductionSafetyWriteError("Select a valid machine.", {
+      machineId: ["Select a valid machine."],
+    });
+  }
+  const created = runtime.store.create(
+    "SafetyInspection",
+    safetyRowFromInput(parsed, { createdById: userId }),
+    { userId },
+  );
+  return { id: String(created.id) };
+}
+
+function closeSafetyInspectionLocally(input: unknown): { id: string } {
+  const { permissions, userId } = requireWritableProfile();
+  if (!runtime) throw new Error("No local profile is open.");
+  requireLocalPermission(permissions, "engineering.safety.close");
+  const parsed = parseSafetyCloseInput(input);
+  const inspection = runtime.store.get("SafetyInspection", parsed.id);
+  if (!inspection) throw new ProductionSafetyWriteError("The inspection could not be found.");
+  if (inspection.status === "CLOSED") {
+    throw new ProductionSafetyWriteError("This inspection is already closed.");
+  }
+  const existing = typeof inspection.correctiveAction === "string" ? inspection.correctiveAction : "";
+  runtime.store.update(
+    "SafetyInspection",
+    parsed.id,
+    {
+      status: "CLOSED",
+      closedAt: new Date().toISOString(),
+      closedById: userId,
+      correctiveAction: parsed.closeNote
+        ? `${existing ? `${existing}\n` : ""}${parsed.closeNote}`
+        : existing || null,
+    },
+    { userId },
+  );
+  return { id: parsed.id };
+}
+
+function setMachineStatusLocally(input: unknown): { id: string } {
+  const { permissions, userId } = requireWritableProfile();
+  if (!runtime) throw new Error("No local profile is open.");
+  requireLocalPermission(permissions, "engineering.machinery.create");
+  const parsed = parseMachineStatusInput(input);
+  const existing = runtime.store.get("Machine", parsed.id);
+  if (!existing) throw new MachineWriteError("The machine could not be found.");
+  if (existing.status === parsed.status) return { id: parsed.id };
+  runtime.store.update("Machine", parsed.id, { status: parsed.status }, { userId });
+  return { id: parsed.id };
 }
 
 function assertEmployeeReferences(input: ReturnType<typeof parseEmployeeInput>): void {

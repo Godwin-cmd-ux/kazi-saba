@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { createMachineAction } from "@/app/(app)/engineering/actions";
 import { initialEngState, type EngActionState } from "@/lib/engineering/form-state";
 import type { Dictionary } from "@/i18n";
@@ -9,16 +10,69 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
+import { desktopBridge } from "@/lib/desktop/bridge";
 
 const CATEGORIES = ["ELUTION_PLANT", "CRUSHER", "MILL", "CONCENTRATOR", "GENERATOR", "VEHICLE", "OTHER"] as const;
 const STATUSES = ["OPERATIONAL", "UNDER_MAINTENANCE", "OUT_OF_SERVICE", "RETIRED"] as const;
 
 export function MachineForm({ t, cancelHref }: { t: Dictionary; cancelHref: string }) {
-  const [state, formAction] = useActionState<EngActionState, FormData>(createMachineAction, initialEngState);
+  const router = useRouter();
+  const [state, setState] = useState<EngActionState>(initialEngState);
+  const [pending, setPending] = useState(false);
   const errors = state.fieldErrors ?? {};
 
+  function formInput(form: FormData): Record<string, unknown> {
+    function value(key: string): string {
+      const entry = form.get(key);
+      return typeof entry === "string" ? entry.trim() : "";
+    }
+    const optional = (key: string) => (value(key) ? value(key) : null);
+    return {
+      code: value("code").toUpperCase(),
+      name: value("name"),
+      category: value("category") || "OTHER",
+      status: value("status") || "OPERATIONAL",
+      location: optional("location"),
+      commissionedAt: optional("commissionedAt"),
+      notes: optional("notes"),
+    };
+  }
+
+  function errorMessage(error: unknown): string {
+    const message = error instanceof Error ? error.message : String(error);
+    const marker = message.lastIndexOf("Error: ");
+    return marker >= 0 ? message.slice(marker + 7) : message;
+  }
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const bridge = desktopBridge();
+    if (bridge) {
+      setPending(true);
+      try {
+        await bridge.saveMachine(formInput(formData));
+        // The register list is cached by the desktop shell, so this works offline.
+        router.push("/engineering/machinery");
+      } catch (error) {
+        setState({ status: "error", message: errorMessage(error) });
+      } finally {
+        setPending(false);
+      }
+      return;
+    }
+    setPending(true);
+    try {
+      const result = await createMachineAction(initialEngState, formData);
+      if (result.status === "error") setState(result);
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
-    <form action={formAction} className="space-y-5" noValidate>
+    <form onSubmit={onSubmit} className="space-y-5" noValidate>
+      <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
       {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
 
       <section className="card">

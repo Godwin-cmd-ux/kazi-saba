@@ -2119,6 +2119,8 @@ export const sw: Dictionary = {
       transaction: "Muamala wa mdaiwa umerekodiwa kwa idhini.",
       transactionUpdated: "Muamala umesasishwa na kutumwa tena kwa idhini.",
       transactionDeleted: "Muamala ambao haujaidhinishwa umeondolewa.",
+      transactionRevised: "Muamala ulioidhinishwa umesasishwa. Wasimamizi Wakuu wametaarifiwa.",
+      transactionRevoked: "Muamala ulioidhinishwa umefutwa. Wasimamizi Wakuu wametaarifiwa.",
       salaryAdvance: "Ombi la mkopo wa mshahara limewasilishwa.",
       salaryAdvancePaid: "Mkopo wa mshahara umelipwa.",
       payroll: "Mzunguko wa mishahara umezalishwa.",
@@ -2398,6 +2400,10 @@ export const sw: Dictionary = {
       outstandingNote: "Inayodaiwa = mikopo + tozo − marejesho − mikopo iliyoidhinishwa.",
       resubmitNote: "Kuhifadhi kutatumia tena muamala huu ambao haujaidhinishwa kwa idhini.",
       deleteConfirm: "Ondoa muamala huu ambao haujaidhinishwa? Hatua hii haiwezi kutenduliwa.",
+      deleteApprovedConfirm:
+        "Futa muamala huu ulioidhinishwa? Kumbukumbu yake ya leja na idhini vinaondolewa na Wasimamizi Wakuu wametaarifiwa. Hatua hii haiwezi kutenduliwa.",
+      approvedEditNote:
+        "Muamala huu tayari umeidhinishwa. Marekebisho yanatumika na kuripotiwa kwa Wasimamizi Wakuu.",
       requestRepayment: "Rekodi marejesho",
       statement: "Taarifa",
       ageing: "Umri wa deni",

@@ -63,6 +63,42 @@ export async function ensureFinanceClearance(db: Db, data: ClearanceRequest) {
   return existing;
 }
 
+/**
+ * Rewrites the value of a request Finance already decided on without reopening
+ * it, and records the revision in the clearance history so a cleared status can
+ * never silently stand for a different amount.
+ */
+export async function reviseFinanceClearance(
+  db: Db,
+  data: {
+    sourceType: string;
+    sourceId: string;
+    description: string;
+    amount: number;
+    actorId: string;
+    note: string;
+  },
+) {
+  const existing = await db.financeClearance.findUnique({
+    where: { sourceType_sourceId: { sourceType: data.sourceType, sourceId: data.sourceId } },
+  });
+  if (!existing) return null;
+
+  const updated = await db.financeClearance.update({
+    where: { id: existing.id },
+    data: { description: data.description, amount: data.amount },
+  });
+  await db.financeClearanceEvent.create({
+    data: {
+      clearanceId: updated.id,
+      actorId: data.actorId,
+      action: "SOURCE_CHANGED",
+      note: data.note,
+    },
+  });
+  return updated;
+}
+
 /** Records a Finance decision to clear a source record. */
 export async function clearFinanceClearance(
   db: Db,

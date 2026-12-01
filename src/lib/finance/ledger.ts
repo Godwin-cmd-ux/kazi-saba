@@ -39,8 +39,14 @@ export async function debtorRepaymentCapacity(
   db: Db,
   accountId: string,
   excludeTransactionId?: string,
+  reviseFrom?: { type: string; amount: number },
 ): Promise<number> {
-  const outstanding = await debtorBalance(db, accountId);
+  let outstanding = await debtorBalance(db, accountId);
+  if (reviseFrom) {
+    // An approved row is being corrected: its posted effect is still the old
+    // amount, so put that contribution back before measuring what is available.
+    outstanding = roundMoney(outstanding - (DEBT_EFFECT[reviseFrom.type] ?? 0) * reviseFrom.amount);
+  }
   const pending = await db.debtTransaction.groupBy({
     by: ["type"],
     where: {
@@ -176,4 +182,63 @@ export async function postLedgerEntry(
 
 export function monthEnd(year: number, month: number): Date {
   return new Date(Date.UTC(year, month, 0));
+}
+
+const DEBT_POSTING: Record<
+  string,
+  { direction: "INFLOW" | "OUTFLOW"; category: "MINER_ADVANCE" | "MINER_REPAYMENT" }
+> = {
+  ADVANCE: { direction: "OUTFLOW", category: "MINER_ADVANCE" },
+  REPAYMENT: { direction: "INFLOW", category: "MINER_REPAYMENT" },
+};
+
+/**
+ * Keeps the posted cash-flow row in step when an approved advance or repayment
+ * is corrected, and withdraws it when the correction moves the record to a type
+ * that never posts to the ledger.
+ */
+export async function syncDebtTransactionLedgerEntry(
+  db: Db,
+  transaction: { id: string; type: string; amount: number; transactionDate: Date },
+  accountName: string,
+  actorId: string,
+) {
+  const existing = await db.financeLedgerEntry.findUnique({
+    where: { sourceType_sourceId: { sourceType: "debt_transaction", sourceId: transaction.id } },
+  });
+  const posting = DEBT_POSTING[transaction.type];
+
+  if (!posting) {
+    if (existing) await db.financeLedgerEntry.delete({ where: { id: existing.id } });
+    return;
+  }
+
+  const description = transaction.type === "ADVANCE"
+    ? `Advance issued to ${accountName}`
+    : `Repayment received from ${accountName}`;
+
+  if (existing) {
+    await db.financeLedgerEntry.update({
+      where: { id: existing.id },
+      data: {
+        entryDate: transaction.transactionDate,
+        direction: posting.direction,
+        category: posting.category,
+        amount: String(roundMoney(transaction.amount)),
+        description,
+      },
+    });
+    return;
+  }
+
+  await postLedgerEntry(db, {
+    entryDate: transaction.transactionDate,
+    direction: posting.direction,
+    category: posting.category,
+    amount: transaction.amount,
+    description,
+    sourceType: "debt_transaction",
+    sourceId: transaction.id,
+    createdById: actorId,
+  });
 }

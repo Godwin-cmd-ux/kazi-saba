@@ -44,6 +44,15 @@ export type DesktopBridge = {
     decision: "review" | "return";
     comment?: string | null;
   }): Promise<{ id: string }>;
+  saveMachine(input: Record<string, unknown>): Promise<{ id: string }>;
+  setMachineStatus(input: { id: string; status: string }): Promise<{ id: string }>;
+  saveWorkOrder(input: Record<string, unknown>): Promise<{ id: string }>;
+  actOnWorkOrder(input: Record<string, unknown>): Promise<{ id: string }>;
+  saveElutionJob(input: Record<string, unknown>): Promise<{ id: string }>;
+  verifyElutionJob(input: Record<string, unknown>): Promise<{ id: string }>;
+  saveProductionReport(input: Record<string, unknown>): Promise<{ id: string }>;
+  saveSafetyInspection(input: Record<string, unknown>): Promise<{ id: string }>;
+  closeSafetyInspection(input: { id: string; closeNote?: string | null }): Promise<{ id: string }>;
   syncNow(): Promise<unknown>;
   onStatus(listener: (status: unknown) => void): () => void;
 };

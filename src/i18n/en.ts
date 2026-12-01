@@ -2117,6 +2117,8 @@ export const en = {
       transaction: "Debtor transaction recorded for approval.",
       transactionUpdated: "Transaction updated and resubmitted for approval.",
       transactionDeleted: "Unapproved transaction withdrawn.",
+      transactionRevised: "Approved transaction updated. Super Administrators have been notified.",
+      transactionRevoked: "Approved transaction deleted. Super Administrators have been notified.",
       salaryAdvance: "Salary advance requested.",
       salaryAdvancePaid: "Salary advance paid.",
       payroll: "Payroll run generated.",
@@ -2396,6 +2398,10 @@ export const en = {
       outstandingNote: "Outstanding = advances + charges − repayments − approved credits.",
       resubmitNote: "Saving will resubmit this unapproved transaction for clearance.",
       deleteConfirm: "Withdraw this unapproved transaction? This cannot be undone.",
+      deleteApprovedConfirm:
+        "Delete this approved transaction? Its ledger entry and clearance are removed and Super Administrators are notified. This cannot be undone.",
+      approvedEditNote:
+        "This transaction is already approved. The correction is applied and reported to Super Administrators.",
       requestRepayment: "Record repayment",
       statement: "Statement",
       ageing: "Ageing",

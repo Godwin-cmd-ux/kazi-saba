@@ -9,6 +9,10 @@ import { applyEmployeeOperation } from "./employee-write";
 import { applyCasualContractOperation } from "./casual-contract-write";
 import { applyExternalContractOperation } from "./external-contract-write";
 import { applyLeavePerformanceOperation } from "./leave-performance-write";
+import { applyMachineOperation } from "./machine-write";
+import { applyMaintenanceOperation } from "./maintenance-write";
+import { applyElutionOperation } from "./elution-write";
+import { applyProductionOperation, applySafetyOperation } from "./production-safety-write";
 import type { DesktopOperation, DesktopOperationResult } from "./protocol";
 import {
   canWrite,
@@ -256,6 +260,38 @@ export async function applyDesktopOperation(
       return { ...rejected("INVALID_ID", "Invalid record id"), id: operation.id };
     }
     return applyEmployeeOperation(user, operation, validateWritePayload);
+  }
+    // Machinery has its own register rules: unique code/name and status-only edits.
+  if (definition.name === "Machine") {
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(operation.recordId)) {
+      return { ...rejected("INVALID_ID", "Invalid record id"), id: operation.id };
+    }
+    return applyMachineOperation(user, operation, validateWritePayload);
+  }
+  // Maintenance work orders carry the approval/start/complete workflow and the
+  // machine status and expense side effects.
+  if (definition.name === "MaintenanceWorkOrder") {
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(operation.recordId)) {
+      return { ...rejected("INVALID_ID", "Invalid record id"), id: operation.id };
+    }
+    return applyMaintenanceOperation(user, operation, validateWritePayload);
+  }
+  // Elution jobs derive their date/hours server-side and verify their output once.
+  if (definition.name === "ElutionJob") {
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(operation.recordId)) {
+      return { ...rejected("INVALID_ID", "Invalid record id"), id: operation.id };
+    }
+    return applyElutionOperation(user, operation);
+  }
+  // Production reports and safety inspections are submit-once records (safety
+  // can additionally be closed), with their own date and range checks.
+  if (definition.name === "ProductionReport" || definition.name === "SafetyInspection") {
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(operation.recordId)) {
+      return { ...rejected("INVALID_ID", "Invalid record id"), id: operation.id };
+    }
+    return definition.name === "ProductionReport"
+      ? applyProductionOperation(user, operation)
+      : applySafetyOperation(user, operation);
   }
   if (["CasualWorker", "CasualAssignment", "EmploymentContract"].includes(definition.name)) {
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(operation.recordId)) {

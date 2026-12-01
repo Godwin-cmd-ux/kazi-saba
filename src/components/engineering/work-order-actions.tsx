@@ -1,17 +1,18 @@
 "use client";
 
-import { useActionState } from "react";
 import {
   approveWorkOrderAction,
   cancelWorkOrderAction,
   completeWorkOrderAction,
   startWorkOrderAction,
 } from "@/app/(app)/engineering/actions";
-import { initialEngState, type EngActionState } from "@/lib/engineering/form-state";
+import type { EngActionState } from "@/lib/engineering/form-state";
 import type { Dictionary } from "@/i18n";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
+import { desktopBridge } from "@/lib/desktop/bridge";
+import { useEngineeringAction } from "./use-engineering-action";
 
 function ErrorAlert({ state }: { state: EngActionState }) {
   if (state.status !== "error" || !state.message) return null;
@@ -19,28 +20,36 @@ function ErrorAlert({ state }: { state: EngActionState }) {
 }
 
 export function WorkOrderApprovalActions({ t, orderId }: { t: Dictionary; orderId: string }) {
-  const [approveState, approveAction] = useActionState<EngActionState, FormData>(
-    approveWorkOrderAction,
-    initialEngState,
-  );
-  const [cancelState, cancelAction] = useActionState<EngActionState, FormData>(
-    cancelWorkOrderAction,
-    initialEngState,
-  );
+  const approve = useEngineeringAction(approveWorkOrderAction);
+  const cancel = useEngineeringAction(cancelWorkOrderAction);
 
   return (
     <div className="space-y-3">
-      <ErrorAlert state={approveState} />
-      <ErrorAlert state={cancelState} />
+      <ErrorAlert state={approve.state} />
+      <ErrorAlert state={cancel.state} />
       <div className="flex flex-col gap-2 sm:flex-row">
-        <form action={approveAction}>
+        <form
+          onSubmit={(event) =>
+            void approve.submit(event, async () => {
+              await desktopBridge()!.actOnWorkOrder({ id: orderId, action: "approve" });
+            })
+          }
+        >
           <input type="hidden" name="orderId" value={orderId} />
+          <input type="hidden" name="offlinePending" value={approve.pending ? "1" : "0"} />
           <SubmitButton pendingLabel={t.common.loading} variant="success" className="sm:w-44">
             {t.engineering.maintenance.approve}
           </SubmitButton>
         </form>
-        <form action={cancelAction}>
+        <form
+          onSubmit={(event) =>
+            void cancel.submit(event, async () => {
+              await desktopBridge()!.actOnWorkOrder({ id: orderId, action: "cancel" });
+            })
+          }
+        >
           <input type="hidden" name="orderId" value={orderId} />
+          <input type="hidden" name="offlinePending" value={cancel.pending ? "1" : "0"} />
           <SubmitButton pendingLabel={t.common.loading} variant="secondary" className="sm:w-48 text-danger">
             {t.engineering.maintenance.cancelRequest}
           </SubmitButton>
@@ -51,14 +60,19 @@ export function WorkOrderApprovalActions({ t, orderId }: { t: Dictionary; orderI
 }
 
 export function StartWorkOrderForm({ t, orderId }: { t: Dictionary; orderId: string }) {
-  const [state, formAction] = useActionState<EngActionState, FormData>(
-    startWorkOrderAction,
-    initialEngState,
-  );
+  const { state, pending, submit } = useEngineeringAction(startWorkOrderAction);
 
   return (
-    <form action={formAction} className="space-y-3">
+    <form
+      onSubmit={(event) =>
+        void submit(event, async () => {
+          await desktopBridge()!.actOnWorkOrder({ id: orderId, action: "start" });
+        })
+      }
+      className="space-y-3"
+    >
       <input type="hidden" name="orderId" value={orderId} />
+      <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
       <ErrorAlert state={state} />
       <SubmitButton pendingLabel={t.common.loading} variant="navy" className="sm:w-48">
         {t.engineering.maintenance.start}
@@ -68,15 +82,32 @@ export function StartWorkOrderForm({ t, orderId }: { t: Dictionary; orderId: str
 }
 
 export function CompleteWorkOrderForm({ t, orderId }: { t: Dictionary; orderId: string }) {
-  const [state, formAction] = useActionState<EngActionState, FormData>(
-    completeWorkOrderAction,
-    initialEngState,
-  );
+  const { state, pending, submit } = useEngineeringAction(completeWorkOrderAction);
   const errors = state.fieldErrors ?? {};
 
   return (
-    <form action={formAction} className="space-y-4" noValidate>
+    <form
+      onSubmit={(event) =>
+        void submit(event, async (form) => {
+          function value(key: string): string {
+            const entry = form.get(key);
+            return typeof entry === "string" ? entry.trim() : "";
+          }
+          const cost = value("costTzs");
+          await desktopBridge()!.actOnWorkOrder({
+            id: orderId,
+            action: "complete",
+            resolution: value("resolution"),
+            costTzs: cost === "" ? null : Number(cost),
+            payee: value("payee") || null,
+          });
+        })
+      }
+      className="space-y-4"
+      noValidate
+    >
       <input type="hidden" name="orderId" value={orderId} />
+      <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
       <ErrorAlert state={state} />
       <Field
         label={t.engineering.maintenance.resolution}

@@ -26,7 +26,7 @@ import { debtorNumber, financeStatusKey, toAmount } from "@/lib/finance/format";
 import { canDecideClearance, clearanceStatusKey, sourceClearance } from "@/lib/finance/clearance";
 import { ClearanceStatusCard } from "@/components/finance/clearance-status";
 import { ClearanceDecisionForm } from "@/components/finance/clearance-decision-form";
-import { canManageDebtorAccount, canManageUnapprovedDebtTransaction } from "@/lib/finance/visibility";
+import { canManageDebtorAccount, canModifyDebtTransaction } from "@/lib/finance/visibility";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -80,7 +80,9 @@ export default async function MinerAdvanceDetailPage({
     ["debtorUpdated", t.finance.saved.debtorUpdated],
     ["transaction", t.finance.saved.transaction],
     ["transactionUpdated", t.finance.saved.transactionUpdated],
+    ["transactionRevised", t.finance.saved.transactionRevised],
     ["transactionDeleted", t.finance.saved.transactionDeleted],
+    ["transactionRevoked", t.finance.saved.transactionRevoked],
     ["transactionApproved", t.finance.saved.transactionApproved],
     ["transactionRejected", t.finance.saved.transactionRejected],
   ]);
@@ -111,7 +113,7 @@ export default async function MinerAdvanceDetailPage({
   const pending = account.transactions.filter((transaction) => transaction.status === "PENDING");
   const requestedEdit = query.edit ? account.transactions.find((transaction) => transaction.id === query.edit) : undefined;
   const editingTransaction: EditableDebtTransaction | undefined =
-    requestedEdit && canManageUnapprovedDebtTransaction(user, account, requestedEdit)
+    requestedEdit && canModifyDebtTransaction(user, account, requestedEdit)
       ? {
           id: requestedEdit.id,
           type: requestedEdit.type,
@@ -121,6 +123,7 @@ export default async function MinerAdvanceDetailPage({
           notes: requestedEdit.notes ?? "",
         }
       : undefined;
+  const editingApproved = Boolean(editingTransaction) && requestedEdit?.status === "APPROVED";
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
@@ -223,11 +226,16 @@ export default async function MinerAdvanceDetailPage({
                           ) : null}
                         </Td>
                         <Td>
-                          {canManageUnapprovedDebtTransaction(user, account, transaction) ? (
+                          {canModifyDebtTransaction(user, account, transaction) ? (
                             <DebtTransactionActions
                               t={t}
                               transactionId={transaction.id}
                               editHref={`/finance/miner-advances/${account.id}?edit=${transaction.id}`}
+                              deleteConfirm={
+                                transaction.status === "APPROVED"
+                                  ? t.finance.debts.deleteApprovedConfirm
+                                  : undefined
+                              }
                             />
                           ) : (
                             <span className="text-muted">—</span>
@@ -348,6 +356,11 @@ export default async function MinerAdvanceDetailPage({
                   ? `${t.finance.debts.transactionTypes[editingTransaction.type]} · ${formatTzs(Number(editingTransaction.amount))}`
                   : t.finance.debts.advanceNote}
               </p>
+              {editingApproved ? (
+                <p className="mt-1.5 text-[11.5px] leading-5 font-medium text-orange-700">
+                  {t.finance.debts.approvedEditNote}
+                </p>
+              ) : null}
             </div>
             <div className="p-5">
               {canCreate ? (

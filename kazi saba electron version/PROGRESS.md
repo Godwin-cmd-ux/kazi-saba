@@ -898,3 +898,261 @@ added. Phase 4 is complete pending owner review; Phase 5 has not started.
 
 Phase 5 — Engineering module. Work stops here until the owner accepts 4E and
 sends an explicit **CONTINUE**.
+
+---
+
+# PHASE 5A COMPLETION REPORT
+
+**STATUS:** Completed — the Engineering machinery register is the first
+Engineering surface on the offline layer. `/engineering/machinery` reads from
+the local SQLite snapshot on the desktop client, machine registration and status
+changes are written to the outbox and re-applied by the server, and the server
+enforces the register's own rules (unique code, unique name, status-only edits).
+
+## IMPLEMENTED
+
+### Machinery register (offline read)
+
+- `/engineering/machinery` renders through `MachineryView` with the same header,
+  status filter, table, mobile list, empty state, pagination and print output.
+- With the desktop bridge the list is rebuilt from the local `Machine` table:
+  the status filter, name ordering and 12-row pagination all run in the client.
+  Server-rendered rows stay visible when no local profile is open.
+- A machine registered offline shows “—” where its number goes until the
+  registration synchronizes, because `seq` is server-owned (same as employees).
+
+### Machine registration (offline write)
+
+- `MachineForm` calls `saveMachine` on the bridge, so a machine can be
+  registered with no connection and appears in the register immediately.
+- Local validation mirrors the website: the code is normalized to capitals and
+  matched against `^[A-Z0-9-]{3,20}$`, the name must be at least three
+  characters, category/status must be valid, and a duplicate code or duplicate
+  name (case-insensitive) is refused before anything is stored.
+- `engineering.machinery.create` is checked against the cached session first.
+
+### Machine status (offline write)
+
+- `MachineStatusForm` calls `setMachineStatus` on the bridge. The change is
+  coalesced into the pending CREATE when the machine was registered offline, or
+  becomes an UPDATE carrying the last known cloud version.
+
+### Server authority
+
+- New `machine-write.ts` desktop-sync handler: duplicate code → `CODE_TAKEN`,
+  duplicate name → `DUPLICATE_MACHINE`, any field other than `status` on an
+  update → `UNSUPPORTED_UPDATE`, deletes refused (`DELETE_NOT_SUPPORTED` —
+  machines are retired, never removed), permission enforced, every write
+  audited, and a retried status change that already landed reports a duplicate
+  instead of a phantom conflict.
+- The generic desktop handler no longer serves `Machine`, so these rules cannot
+  be bypassed.
+
+## REMAINING LIMITATIONS
+
+1. The machinery detail page is still server-rendered: an offline status change
+   works on a machine page already opened once on that computer (the service
+   worker serves the cached route and the form writes through the bridge). A
+   fully local detail view is the next increment.
+2. Machine `seq` is server-owned, so offline registrations show “—” as their
+   number until they synchronize.
+3. Offline routes exist only after being opened once online, as for every other
+   module.
+4. No live online/offline acceptance test with real credentials and no browser
+   click-through of the converted pages; the desktop write path is covered by
+   unit tests, not by a running app.
+
+## VERIFICATION
+
+- Website `tsc --noEmit` — **passes**.
+- Website ESLint on the changed files — **0 errors, 0 warnings**.
+- Website unit tests — **115/115 pass**.
+- Website `next build` — **passes**.
+- Desktop `tsc --noEmit` — **passes**; `npm test` — **72/72 pass** (five new
+  machine-register tests); `npm run build` — **passes**.
+- Not run: live sign-in, real offline registration/status checks against a
+  populated production snapshot, browser click-through.
+
+## NEXT STEP
+
+Phase 5B — maintenance work orders and elution jobs. Work stops here until the
+owner accepts 5A and sends an explicit **CONTINUE**.
+
+---
+
+# PHASE 5B COMPLETION REPORT
+
+**STATUS:** Completed — maintenance work orders and elution jobs now read and
+write through the offline layer. The two lists rebuild themselves from the local
+snapshot, a maintenance request and an elution job can be raised with no
+connection, and the approve/cancel/start/complete and verify steps are queued in
+the outbox. The server re-applies every rule, including the machine status side
+effects and the maintenance expense with Finance clearance.
+
+## IMPLEMENTED
+
+### Maintenance work orders (offline read)
+
+- `/engineering/maintenance` renders through `MaintenanceView` with the same
+  header, status filter, priority badges, table, mobile list, empty state,
+  pagination and print output.
+- With the desktop bridge the list is rebuilt from the local
+  `MaintenanceWorkOrder` table: status filter, created-date ordering and 15-row
+  pagination run in the client, and each machine code is resolved from the
+  local `Machine` rows.
+
+### Raising a maintenance request (offline write)
+
+- `WorkOrderForm` calls `saveWorkOrder` on the bridge; the request appears in
+  the list immediately with status `REQUESTED`.
+- Local validation mirrors the form: machine required and present locally,
+  title ≥ 3 characters, description ≥ 5 characters, priority one of
+  LOW/MEDIUM/HIGH/CRITICAL; `engineering.maintenance.create` is checked first.
+
+### Work order workflow (offline writes)
+
+- `WorkOrderApprovalActions`, `StartWorkOrderForm` and `CompleteWorkOrderForm`
+  call `actOnWorkOrder`, so approve, cancel, start and complete work offline.
+- Starting also sets the machine to `UNDER_MAINTENANCE` locally; completing
+  restores it to `OPERATIONAL`, storing the resolution and cost for the upload.
+- Local guards match the website: only `REQUESTED` orders can be decided, only
+  `APPROVED` orders started, only `IN_PROGRESS` orders completed; a requester
+  cannot approve their own order unless they hold the Super Administrator role;
+  a positive cost requires a payee.
+
+### Elution jobs (offline read and write)
+
+- `/engineering/elution` renders through `ElutionView` with the existing
+  columns, mobile card, filters, pagination and print output; machine codes and
+  responsible employee names are resolved from the local snapshot.
+- `ElutionForm` calls `saveElutionJob`. The job date and total hours are derived
+  from the shift window exactly as the website derives them (East Africa time),
+  the machine must exist locally and the responsible employee must be active.
+- `VerifyOutputForm` calls `verifyElutionJob`; only an `ESTIMATED` job can be
+  verified, and the verified output replaces the estimate locally.
+
+### Server authority
+
+- New `maintenance-write.ts`: the create/approve/cancel/start/complete workflow,
+  maker-checker on approval, version checks, deletes refused, every transition
+  audited. Start updates the order and the machine in one transaction; complete
+  is serializable, restores the machine, books the `Expense` against the
+  work-order reference and raises Finance clearance when a cost is entered.
+- New `elution-write.ts`: recomputes `jobDate` and `totalHours`, validates the
+  machine and active responsible employee, verifies each estimate once, and
+  audits creation and verification.
+- The desktop registry now exposes write configurations for both resources
+  (permissions per operation, writable fields, audit module), and both are
+  dispatched to their handlers before the generic path.
+
+## REMAINING LIMITATIONS
+
+1. The work order and elution detail pages are still server-rendered: offline
+   actions work from a route already opened once on that computer.
+2. Requester names in the maintenance list show “—” offline because `User` rows
+   are deliberately excluded from the snapshot.
+3. Records created offline show “—” for their number (`seq` is server-owned)
+   until they synchronize.
+4. A maintenance cost entered offline is booked as an `Expense` (with clearance)
+   when the operation synchronizes, so it does not appear in the offline finance
+   list until then.
+5. No live online/offline acceptance test with real credentials and no browser
+   click-through of the converted pages.
+
+## VERIFICATION
+
+- Website `tsc --noEmit` — **passes**.
+- Website ESLint on the changed files — **0 errors, 0 warnings**.
+- Website unit tests — **115/115 pass**.
+- Website `next build` — **passes** (106/106 static pages).
+- Desktop `tsc --noEmit` — **passes**; `npm test` — **78/78 pass** (six new
+  maintenance/elution tests); `npm run build` — **passes**.
+- Not run: live sign-in, real offline maintenance/elution runs against a
+  populated production snapshot, browser click-through.
+
+## NEXT STEP
+
+Phase 5C — production reports and safety inspections. Work stops here until the
+owner accepts 5B and sends an explicit **CONTINUE**.
+
+---
+
+# PHASE 5C COMPLETION REPORT
+
+**STATUS:** Completed — production reports and safety inspections now read and
+write through the offline layer, which completes the Engineering module. Both
+lists rebuild themselves from the local snapshot, a daily production report and
+a safety inspection can be logged with no connection, and an inspection can be
+closed offline. The server re-applies every rule on synchronization, including
+the submit-once nature of both records and the close note appended to the
+corrective action.
+
+## IMPLEMENTED
+
+### Production reports (offline read and write)
+
+- `/engineering/production` renders through `ProductionView` with the same
+  header, shift filter, table, mobile list, empty state, pagination and print
+  output.
+- With the desktop bridge the list is rebuilt from the local
+  `ProductionReport` table: shift filter, report-date ordering, 15-row
+  pagination and the milled-tonnage and gold totals all run in the client, and
+  each machine code is resolved from the local `Machine` rows.
+- `ProductionForm` calls `saveProductionReport`; local validation mirrors the
+  action — report date required, shift DAY/NIGHT, tonnage > 0 and ≤ 100 000,
+  gold output > 0 and ≤ 1 000 000, optional head grade/recovery/tailings ranges,
+  machine must exist locally, notes ≤ 2 000 characters, and
+  `engineering.production.create` is checked first.
+
+### Safety inspections (offline read and write)
+
+- `/engineering/safety` renders through `SafetyView` with the existing columns,
+  risk badges, status badges, mobile card, status and risk filters, pagination
+  and print output; machine codes resolve locally.
+- `SafetyForm` calls `saveSafetyInspection`. The inspection starts `OPEN`, with
+  area 3–120 characters, findings 3–4 000 characters, a valid type and risk
+  level, optional corrective action and machine, and
+  `engineering.safety.create` checked first.
+- `SafetyCloseForm` calls `closeSafetyInspection`. Only an open inspection can
+  be closed, the close note is appended to the existing corrective action
+  exactly as the website appends it, and `engineering.safety.close` is checked.
+
+### Server authority
+
+- New `production-safety-write.ts` handles both resources.
+- Production: creates only (update and delete are refused), future dates and
+  out-of-range values rejected, machine must exist, audit entry on create.
+- Safety: creates with `OPEN`, then accepts exactly one close transition —
+  update payloads other than a close are refused, deletes are refused, an
+  already-closed inspection is reported as a duplicate, version mismatches are
+  conflicts, and both create and close are audited.
+- Both resources now have write configurations in the desktop registry and are
+  dispatched to these handlers before the generic path.
+
+## REMAINING LIMITATIONS
+
+1. The safety inspection detail page is still server-rendered: closing an
+   inspection offline works from a route already opened once on that computer.
+2. Production reports have no detail page on the website, so nothing else is
+   affected there.
+3. Records created offline show “—” for their number (`seq` and the generated
+   report/inspection number are server-owned) until they synchronize.
+4. No live online/offline acceptance test with real credentials and no browser
+   click-through of the converted pages.
+
+## VERIFICATION
+
+- Website `tsc --noEmit` — **passes**.
+- Website ESLint on the changed files — **0 errors, 0 warnings**.
+- Website unit tests — **115/115 pass**.
+- Website `next build` — **passes** (106/106 static pages).
+- Desktop `tsc --noEmit` — **passes**; `npm test` — **83/83 pass** (five new
+  production/safety tests); `npm run build` — **passes**.
+- Not run: live sign-in, real offline production/safety runs against a
+  populated production snapshot, browser click-through.
+
+## NEXT STEP
+
+Phase 5 (Engineering) is complete. The next increment covers the following
+module in the workplan; work stops here until the owner accepts 5C and sends an
+explicit **CONTINUE**.

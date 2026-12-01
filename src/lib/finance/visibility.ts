@@ -45,3 +45,30 @@ export function canManageUnapprovedDebtTransaction(
     (transaction.createdById === user.id || hasPermission(user, "finance.debts.manage")) &&
     (transaction.status === "PENDING" || transaction.status === "REJECTED");
 }
+
+/**
+ * Miner advances stay correctable after Finance clears them: an approved
+ * transaction may still be edited or deleted, and Super Administrators receive
+ * a notification describing the change. Approved records on any other account
+ * type stay locked.
+ */
+export function canReviseApprovedMinerAdvance(
+  user: Pick<SessionUser, "id" | "permissions">,
+  account: Pick<DebtorAccount, "type">,
+  transaction: Pick<DebtTransaction, "createdById" | "status">,
+): boolean {
+  return account.type === "MINER" &&
+    transaction.status === "APPROVED" &&
+    (hasPermission(user, "finance.debts.manage") ||
+      (hasPermission(user, "finance.miner_advances.create") && transaction.createdById === user.id));
+}
+
+/** Edit and delete share one gate: an unapproved draft, or an approved miner advance. */
+export function canModifyDebtTransaction(
+  user: Pick<SessionUser, "id" | "permissions">,
+  account: Pick<DebtorAccount, "type">,
+  transaction: Pick<DebtTransaction, "createdById" | "status">,
+): boolean {
+  return canManageUnapprovedDebtTransaction(user, account, transaction) ||
+    canReviseApprovedMinerAdvance(user, account, transaction);
+}

@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useRouter } from "next/navigation";
 import { createWorkOrderAction } from "@/app/(app)/engineering/actions";
-import { initialEngState, type EngActionState } from "@/lib/engineering/form-state";
 import type { Dictionary } from "@/i18n";
 import { Field, Select, Textarea, Input } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
+import { desktopBridge } from "@/lib/desktop/bridge";
+import { useEngineeringAction } from "./use-engineering-action";
 
 const PRIORITIES = ["LOW", "MEDIUM", "HIGH", "CRITICAL"] as const;
 
@@ -23,11 +24,31 @@ export function WorkOrderForm({
   defaultMachineId?: string;
   cancelHref: string;
 }) {
-  const [state, formAction] = useActionState<EngActionState, FormData>(createWorkOrderAction, initialEngState);
+  const router = useRouter();
+  const { state, pending, submit } = useEngineeringAction(createWorkOrderAction);
   const errors = state.fieldErrors ?? {};
 
   return (
-    <form action={formAction} className="space-y-5" noValidate>
+    <form
+      onSubmit={(event) =>
+        void submit(event, async (form) => {
+          function value(key: string): string {
+            const entry = form.get(key);
+            return typeof entry === "string" ? entry.trim() : "";
+          }
+          await desktopBridge()!.saveWorkOrder({
+            machineId: value("machineId"),
+            title: value("title"),
+            description: value("description"),
+            priority: value("priority") || "MEDIUM",
+          });
+          router.push("/engineering/maintenance");
+        })
+      }
+      className="space-y-5"
+      noValidate
+    >
+      <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
       {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
 
       <section className="card">

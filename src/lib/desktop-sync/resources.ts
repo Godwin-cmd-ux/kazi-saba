@@ -260,10 +260,90 @@ export const DESKTOP_SYNC_RESOURCES: readonly DesktopSyncResource[] = [
       allowDelete: true,
     },
   }),
-  resource("ElutionJob", ["engineering.elution.view"]),
-  resource("ProductionReport", ["engineering.production.view"]),
-  resource("SafetyInspection", ["engineering.safety.view"]),
-  resource("MaintenanceWorkOrder", ["engineering.maintenance.view"]),
+  resource("ElutionJob", ["engineering.elution.view"], {
+    write: {
+      permission: "engineering.elution.create",
+      permissions: {
+        CREATE: "engineering.elution.create",
+        UPDATE: "engineering.elution.verify",
+        DELETE: "engineering.elution.verify",
+      },
+      fields: [
+        "jobDate",
+        "startedAt",
+        "endedAt",
+        "responsibleEmployeeId",
+        "customerName",
+        "customerContact",
+        "machineId",
+        "estimatedProduct",
+        "actualVerifiedOutput",
+        "status",
+        "notes",
+        "verificationNote",
+      ],
+      auditModule: "engineering.elution",
+      allowDelete: false,
+    },
+  }),
+  resource("ProductionReport", ["engineering.production.view"], {
+    write: {
+      permission: "engineering.production.create",
+      permissions: {
+        CREATE: "engineering.production.create",
+        UPDATE: "engineering.production.create",
+        DELETE: "engineering.production.create",
+      },
+      fields: [
+        "reportDate",
+        "shift",
+        "machineId",
+        "tonsMilled",
+        "headGrade",
+        "recoveryPct",
+        "goldProduced",
+        "tailingsGrade",
+        "notes",
+      ],
+      auditModule: "engineering.production",
+      allowDelete: false,
+    },
+  }),
+  resource("SafetyInspection", ["engineering.safety.view"], {
+    write: {
+      permission: "engineering.safety.create",
+      permissions: {
+        CREATE: "engineering.safety.create",
+        UPDATE: "engineering.safety.close",
+        DELETE: "engineering.safety.close",
+      },
+      fields: [
+        "inspectionDate",
+        "machineId",
+        "area",
+        "inspectionType",
+        "riskLevel",
+        "findings",
+        "correctiveAction",
+        "status",
+      ],
+      auditModule: "engineering.safety",
+      allowDelete: false,
+    },
+  }),
+  resource("MaintenanceWorkOrder", ["engineering.maintenance.view"], {
+    write: {
+      permission: "engineering.maintenance.create",
+      permissions: {
+        CREATE: "engineering.maintenance.create",
+        UPDATE: "engineering.maintenance.complete",
+        DELETE: "engineering.maintenance.approve",
+      },
+      fields: ["machineId", "title", "description", "priority", "status", "resolution", "costTzs"],
+      auditModule: "engineering.maintenance",
+      allowDelete: false,
+    },
+  }),
 
   // Chemical store
   resource("Chemical", ["chemical.inventory.view"], {
