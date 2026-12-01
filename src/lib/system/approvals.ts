@@ -309,5 +309,8 @@ export function totalPending(sections: ApprovalSection[]): number {
 }
 
 export function decisionReturnPath(formData: FormData): string | null {
-  return formData.get("returnTo") === "/system/approvals" ? "/system/approvals?saved=1" : null;
+  const returnTo = String(formData.get("returnTo") ?? "");
+  if (returnTo === "/system/approvals") return "/system/approvals?saved=1";
+  if (/^\/finance\/miner-advances\/[A-Za-z0-9_-]{1,64}$/.test(returnTo)) return returnTo;
+  return null;
 }

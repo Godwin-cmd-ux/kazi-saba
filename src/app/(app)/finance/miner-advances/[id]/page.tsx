@@ -23,8 +23,9 @@ import { assertPageAccess, canDo } from "@/lib/hr/access";
 import { formatDay, formatTzs, toDateInput } from "@/lib/hr/format";
 import { debtorBalance } from "@/lib/finance/ledger";
 import { debtorNumber, financeStatusKey, toAmount } from "@/lib/finance/format";
-import { clearanceStatusKey, sourceClearance } from "@/lib/finance/clearance";
+import { canDecideClearance, clearanceStatusKey, sourceClearance } from "@/lib/finance/clearance";
 import { ClearanceStatusCard } from "@/components/finance/clearance-status";
+import { ClearanceDecisionForm } from "@/components/finance/clearance-decision-form";
 import { canManageDebtorAccount, canManageUnapprovedDebtTransaction } from "@/lib/finance/visibility";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -95,6 +96,7 @@ export default async function MinerAdvanceDetailPage({
   const canCreate = canDo(user, "finance.debts.manage") || canDo(user, "finance.miner_advances.create");
   const canOpenClearance = canDo(user, "finance.clearance.view");
   const canManageAccount = canManageDebtorAccount(user, account);
+  const canDeleteAccount = account.transactions.every((transaction) => transaction.status !== "APPROVED");
   const editingAccount: EditableDebtorAccount | undefined =
     query.editAccount === "1" && canManageAccount
       ? {
@@ -263,18 +265,31 @@ export default async function MinerAdvanceDetailPage({
                         </div>
                       </div>
                       {clearance ? (
-                        <div className="flex flex-wrap items-center gap-2">
-                          <StatusBadge
-                            status={clearanceStatusKey(clearance.status)}
-                            label={t.finance.clearance.statuses[clearance.status]}
-                          />
-                          {canOpenClearance ? (
-                            <Link
-                              href={`/finance/clearance/${clearance.id}`}
-                              className="font-mono text-[10.5px] font-semibold text-navy hover:underline"
-                            >
-                              FC-{String(clearance.seq).padStart(5, "0")}
-                            </Link>
+                        <div className="space-y-3">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <StatusBadge
+                              status={clearanceStatusKey(clearance.status)}
+                              label={t.finance.clearance.statuses[clearance.status]}
+                            />
+                            {canOpenClearance ? (
+                              <Link
+                                href={`/finance/clearance/${clearance.id}`}
+                                className="font-mono text-[10.5px] font-semibold text-navy hover:underline"
+                              >
+                                FC-{String(clearance.seq).padStart(5, "0")}
+                              </Link>
+                            ) : null}
+                          </div>
+                          {clearance.status === "PENDING" && canDecideClearance(user, clearance.requestedById) ? (
+                            <ClearanceDecisionForm
+                              t={t}
+                              clearanceId={clearance.id}
+                              returnTo={`/finance/miner-advances/${account.id}`}
+                            />
+                          ) : clearance.status === "PENDING" ? (
+                            <p className="text-[11.5px] text-muted">
+                              {clearance.requestedById === user.id ? t.finance.debts.selfApprove : t.finance.debts.awaitingApproval}
+                            </p>
                           ) : null}
                         </div>
                       ) : (
@@ -374,7 +389,8 @@ export default async function MinerAdvanceDetailPage({
                 t={t}
                 accountId={account.id}
                 editHref={`/finance/miner-advances/${account.id}?editAccount=1`}
-                canDelete={account.transactions.length === 0}
+                canDelete={canDeleteAccount}
+                deleteBlockedNote={t.finance.debts.deleteBlockedNote}
               />
             ) : null}
           </section>

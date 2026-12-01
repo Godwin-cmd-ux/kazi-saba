@@ -96,6 +96,7 @@ export default async function DebtorAccountPage({
     (account.type === "MINER" && canDo(user, "finance.miner_advances.create"));
   const canOpenClearance = canDo(user, "finance.clearance.view");
   const canManageAccount = canManageDebtorAccount(user, account);
+  const canDeleteAccount = account.transactions.every((transaction) => transaction.status !== "APPROVED");
   const editingAccount: EditableDebtorAccount | undefined =
     query.editAccount === "1" && canManageAccount
       ? {
@@ -366,7 +367,8 @@ export default async function DebtorAccountPage({
                 t={t}
                 accountId={account.id}
                 editHref={`/finance/debts/${account.id}?editAccount=1`}
-                canDelete={account.transactions.length === 0}
+                canDelete={canDeleteAccount}
+                deleteBlockedNote={t.finance.debts.deleteBlockedNote}
               />
             ) : null}
           </section>

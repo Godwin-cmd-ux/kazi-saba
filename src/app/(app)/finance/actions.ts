@@ -724,20 +724,43 @@ export async function deleteDebtorAccountAction(
   if (!accountId) return failure(t.finance.validation.required);
   const existing = await prisma.debtorAccount.findUnique({
     where: { id: accountId },
-    include: { _count: { select: { transactions: true } } },
+    include: { transactions: { select: { id: true, status: true } } },
   });
   if (!existing) return failure(t.finance.validation.notFound);
   if (!canManageDebtorAccount(user, existing)) return denied(t);
-  if (existing._count.transactions > 0) return failure(t.finance.validation.notAllowed);
+  // Accounts carrying approved (posted) transactions stay on the books; only
+  // unapproved drafts may be withdrawn together with the account itself.
+  const hasApproved = (rows: { status: string }[]) => rows.some((row) => row.status === "APPROVED");
+  if (hasApproved(existing.transactions)) return failure(t.finance.validation.notAllowed);
 
   try {
     await withSerializable(async (tx) => {
       const current = await tx.debtorAccount.findUnique({
         where: { id: existing.id },
-        include: { _count: { select: { transactions: true } } },
+        include: { transactions: { select: { id: true, status: true } } },
       });
-      if (!current || current._count.transactions > 0) {
+      if (!current || hasApproved(current.transactions)) {
         throw new FinanceWorkflowError(t.finance.validation.notAllowed);
+      }
+      const transactionIds = current.transactions.map((transaction) => transaction.id);
+      if (transactionIds.length > 0) {
+        const clearances = await tx.financeClearance.findMany({
+          where: { sourceType: "debt_transaction", sourceId: { in: transactionIds } },
+          select: { id: true, status: true },
+        });
+        if (clearances.some((clearance) => clearance.status === "CLEARED")) {
+          throw new FinanceWorkflowError(t.finance.validation.notAllowed);
+        }
+        const clearanceIds = clearances.map((clearance) => clearance.id);
+        if (clearanceIds.length > 0) {
+          await tx.financeClearanceEvent.deleteMany({ where: { clearanceId: { in: clearanceIds } } });
+          await tx.financeClearance.deleteMany({
+            where: { id: { in: clearanceIds }, status: { in: ["PENDING", "REJECTED"] } },
+          });
+        }
+        await tx.debtTransaction.deleteMany({
+          where: { id: { in: transactionIds }, status: { in: ["PENDING", "REJECTED"] } },
+        });
       }
       const removed = await tx.debtorAccount.deleteMany({ where: { id: current.id } });
       if (removed.count === 0) throw new FinanceWorkflowError(t.finance.validation.notAllowed);
@@ -753,8 +776,14 @@ export async function deleteDebtorAccountAction(
     module: "finance",
     entityType: "DebtorAccount",
     entityId: existing.id,
-    description: `Deleted empty ${existing.type.toLowerCase()} debtor account for ${existing.name}`,
-    oldValue: { name: existing.name, type: existing.type, phone: existing.phone, email: existing.email },
+    description: `Deleted ${existing.type.toLowerCase()} debtor account for ${existing.name}`,
+    oldValue: {
+      name: existing.name,
+      type: existing.type,
+      phone: existing.phone,
+      email: existing.email,
+      withdrawnTransactions: existing.transactions.length,
+    },
     ipAddress: await auditContext(),
   });
 

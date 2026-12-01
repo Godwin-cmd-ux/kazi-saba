@@ -2354,7 +2354,10 @@ export const en = {
       newAccountTitle: "New debtor account",
       editAccount: "Edit account",
       deleteAccount: "Delete account",
-      deleteAccountConfirm: "Delete this empty debtor account? This cannot be undone.",
+      deleteAccountConfirm:
+        "Delete this debtor account together with any unapproved transactions on it? This cannot be undone.",
+      deleteBlockedNote:
+        "This account still has approved transactions, so it cannot be deleted. Keep the account for its history.",
       accountName: "Account name",
       accountType: "Account type",
       phone: "Phone",

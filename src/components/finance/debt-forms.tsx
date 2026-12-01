@@ -111,11 +111,13 @@ export function DebtorAccountActions({
   accountId,
   editHref,
   canDelete,
+  deleteBlockedNote,
 }: {
   t: Dictionary;
   accountId: string;
   editHref: string;
   canDelete: boolean;
+  deleteBlockedNote?: string;
 }) {
   const [state, formAction] = useActionState<FinanceActionState, FormData>(
     deleteDebtorAccountAction,
@@ -143,6 +145,9 @@ export function DebtorAccountActions({
             {t.common.delete}
           </SubmitButton>
         </form>
+      ) : null}
+      {!canDelete && deleteBlockedNote ? (
+        <p className="text-hint text-muted">{deleteBlockedNote}</p>
       ) : null}
     </div>
   );

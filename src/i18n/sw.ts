@@ -2356,7 +2356,10 @@ export const sw: Dictionary = {
       newAccountTitle: "Akaunti mpya ya mdaiwa",
       editAccount: "Hariri akaunti",
       deleteAccount: "Futa akaunti",
-      deleteAccountConfirm: "Futa akaunti hii ya mdaiwa isiyo na miamala? Hatua hii haiwezi kutenduliwa.",
+      deleteAccountConfirm:
+        "Futa akaunti hii ya mdaiwa pamoja na miamala yake isiyoidhinishwa? Hatua hii haiwezi kutenduliwa.",
+      deleteBlockedNote:
+        "Akaunti hii ina miamala iliyoidhinishwa, hivyo haiwezi kufutwa. Itunze akaunti kwa ajili ya historia yake.",
       accountName: "Jina la akaunti",
       accountType: "Aina ya akaunti",
       phone: "Simu",
