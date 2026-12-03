@@ -120,7 +120,10 @@ export function CasualWorkersView({
     const bridge = desktopBridge();
     if (!bridge) return;
     let cancelled = false;
-    void (async () => {
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    let attempt = 0;
+
+    const readLocal = async (): Promise<void> => {
       try {
         const [workers, assignments, departmentRows] = await Promise.all([
           bridge.listRecords({ resource: "CasualWorker", limit: 5000 }),
@@ -128,16 +131,28 @@ export function CasualWorkersView({
           bridge.listRecords({ resource: "Department", limit: 500 }),
         ]);
         if (cancelled) return;
+        // An empty mirror is what a desktop has before its first snapshot
+        // arrives. Publishing it as the register reported "no results" for a
+        // company that does have casual workers, so keep the server rows and
+        // keep checking until the local copy catches up.
+        if (workers.length === 0 && initialTotal > 0 && attempt < 100) {
+          attempt += 1;
+          retry = setTimeout(() => void readLocal(), 3000);
+          return;
+        }
         setRows(buildLocalRows(workers, assignments, departmentRows));
         setLocal(true);
       } catch {
         // Keep the server-rendered list when the local profile is unavailable.
       }
-    })();
+    };
+
+    void readLocal();
     return () => {
       cancelled = true;
+      if (retry) clearTimeout(retry);
     };
-  }, []);
+  }, [initialTotal]);
 
   const filtered = useMemo(() => (local ? applyCasualFilters(rows, filters) : rows), [rows, filters, local]);
   const total = local ? filtered.length : initialTotal;
