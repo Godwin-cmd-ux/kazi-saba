@@ -162,6 +162,7 @@ export default async function TransactionsPage({
       initialPage={page}
       filters={{ direction: directionParam ?? "", category: categoryParam ?? "" }}
       initialMovement={movement}
+      printMode={printing}
     />
   );
 }

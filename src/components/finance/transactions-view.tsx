@@ -127,19 +127,27 @@ export function buildSourceLinks(
   return links;
 }
 
-export function buildLedgerRows(entries: LocalRow[], links: Map<string, string>): LedgerRow[] {
+export function buildLedgerRows(
+  entries: LocalRow[],
+  links: Map<string, string>,
+  users: LocalRow[] = [],
+): LedgerRow[] {
+  const usersById = new Map(users.map((row) => [asString(row.id), row]));
   return entries
-    .map((entry) => ({
-      id: asString(entry.id),
-      seq: typeof entry.seq === "number" ? Number(entry.seq) : null,
-      entryDate: asString(entry.entryDate).slice(0, 10),
-      direction: asString(entry.direction) || "INFLOW",
-      category: asString(entry.category) || "OTHER",
-      description: asString(entry.description),
-      amount: String(asNumber(entry.amount)),
-      creatorName: null,
-      href: links.get(asString(entry.id)) ?? null,
-    }))
+    .map((entry) => {
+      const creator = usersById.get(asString(entry.createdById));
+      return {
+        id: asString(entry.id),
+        seq: typeof entry.seq === "number" ? Number(entry.seq) : null,
+        entryDate: asString(entry.entryDate).slice(0, 10),
+        direction: asString(entry.direction) || "INFLOW",
+        category: asString(entry.category) || "OTHER",
+        description: asString(entry.description),
+        amount: String(asNumber(entry.amount)),
+        creatorName: creator ? asString(creator.fullName) || null : null,
+        href: links.get(asString(entry.id)) ?? null,
+      };
+    })
     .sort((a, b) =>
       a.entryDate === b.entryDate ? (b.seq ?? 0) - (a.seq ?? 0) : a.entryDate < b.entryDate ? 1 : -1,
     );
@@ -184,6 +192,7 @@ export function TransactionsView({
   initialPage,
   filters: initialFilters,
   initialMovement,
+  printMode,
 }: {
   t: Dictionary;
   localeKey: string;
@@ -192,6 +201,7 @@ export function TransactionsView({
   initialPage: number;
   filters: { direction: string; category: string };
   initialMovement: { inflow: number; outflow: number } | null;
+  printMode: boolean;
 }) {
   const [filters, setFilters] = useState(initialFilters);
   const [rows, setRows] = useState(initialRows);
@@ -210,15 +220,17 @@ export function TransactionsView({
         // The ledger is a super-administrator view; without its rows the
         // server-rendered register stays on screen.
         if (cancelled || entries.length === 0) return;
-        const [payments, transactions, accounts] = await Promise.all([
+        const [payments, transactions, accounts, users] = await Promise.all([
           bridge.listRecords({ resource: "SalePayment", limit: 20000 }),
           bridge.listRecords({ resource: "DebtTransaction", limit: 20000 }),
           bridge.listRecords({ resource: "DebtorAccount", limit: 5000 }),
+          bridge.listRecords({ resource: "User", limit: 2000 }),
         ]);
         if (cancelled) return;
         const links = buildSourceLinks(entries, payments, transactions, accounts);
-        setRows(buildLedgerRows(entries, links));
-        setMovement(ledgerMovement(buildLedgerRows(entries, links), entries));
+        const localRows = buildLedgerRows(entries, links, users);
+        setRows(localRows);
+        setMovement(ledgerMovement(localRows, entries));
         setLocal(true);
       } catch {
         // Keep the server-rendered ledger if the local profile is closed.
@@ -233,7 +245,12 @@ export function TransactionsView({
   const shownTotal = local ? filtered.length : total;
   const totalPages = Math.max(1, Math.ceil(shownTotal / PAGE_SIZE));
   const current = Math.min(page, totalPages);
-  const visible = local ? filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE) : rows;
+  // A printed ledger is the whole filtered register, not one screen of it.
+  const visible = local
+    ? printMode
+      ? filtered
+      : filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE)
+    : rows;
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
