@@ -80,7 +80,7 @@ export function SaleForm({
           const quantities = column("lineQuantity");
           const prices = column("lineUnitPrice");
           const discounts = column("lineDiscount");
-          const { id } = await desktopBridge()!.saveSale({
+          await desktopBridge()!.saveSale({
             saleDate: value("saleDate"),
             customerName: value("customerName"),
             customerPhone: value("customerPhone"),
@@ -94,7 +94,10 @@ export function SaleForm({
               discount: discounts[index] ?? "",
             })),
           });
-          router.push(`/finance/sales/${id}?saved=sale`);
+          // The invoice lives only in the local profile until it synchronizes,
+          // while the detail page reads the cloud, so return to the register:
+          // it renders the local rows and already shows the new invoice.
+          router.push("/finance/sales");
         })
       }
       className="space-y-5"

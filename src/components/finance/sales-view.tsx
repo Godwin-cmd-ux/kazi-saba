@@ -112,8 +112,15 @@ export function SalesView({
   useEffect(() => {
     const bridge = desktopBridge();
     if (!bridge) return;
+    // An empty local mirror (a profile whose snapshot has not arrived yet)
+    // must not replace the server's invoices with an empty register, so the
+    // server rows stay and the mirror is read again until it fills.
+    const keepServerRows = initialSales.length > 0 || initialTotal > 0;
     let cancelled = false;
-    void (async () => {
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const load = async () => {
       try {
         const [sales, lines, users] = await Promise.all([
           bridge.listRecords({ resource: "FinanceSale", limit: 5000 }),
@@ -121,16 +128,25 @@ export function SalesView({
           bridge.listRecords({ resource: "User", limit: 2000 }),
         ]);
         if (cancelled) return;
-        setRows(buildLocalRows(sales, lines, users));
+        const localRows = buildLocalRows(sales, lines, users);
+        if (localRows.length === 0 && keepServerRows) {
+          attempts += 1;
+          if (attempts < 100) timer = setTimeout(() => void load(), 3000);
+          return;
+        }
+        setRows(localRows);
         setLocal(true);
       } catch {
         // The server-rendered data remains visible if the local profile is closed.
       }
-    })();
+    };
+
+    void load();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [initialSales.length, initialTotal]);
 
   const filtered = useMemo(() => (local ? applySaleFilters(rows, statusFilter) : rows), [
     rows,
