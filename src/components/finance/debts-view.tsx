@@ -34,7 +34,7 @@ function asString(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-function buildLocalRows(accounts: LocalRow[], transactions: LocalRow[]): DebtAccountRow[] {
+export function buildLocalRows(accounts: LocalRow[], transactions: LocalRow[]): DebtAccountRow[] {
   const balances = new Map<string, number>();
   const counts = new Map<string, number>();
   for (const row of transactions) {
