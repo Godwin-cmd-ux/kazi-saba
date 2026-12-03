@@ -2076,6 +2076,48 @@ model SystemSetting {
   createdAt   DateTime @default(now())
 }
 
+/// One published build of the KAZI SABA desktop client.
+///
+/// The desktop application asks `/api/desktop/release` for the newest
+/// published row on launch; when that version is newer than the installed one
+/// it downloads the installer, verifies the SHA-256 below and silently
+/// upgrades. A single row is the whole server-side state, so an update can be
+/// published without a deployment.
+model DesktopRelease {
+  id          String    @id @default(cuid())
+  version     String    @unique
+  channel     String    @default("stable")
+  platform    String    @default("win32-x64")
+  fileName    String
+  bytes       Int
+  sha256      String
+  notes       String?
+  mandatory   Boolean   @default(false)
+  downloadUrl String
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([platform, channel, publishedAt])
+  assets      DesktopReleaseAsset[]
+}
+
+/// Installer bytes, split so a 130 MB setup can live in Postgres and stream
+/// back without either side holding the whole file in memory. Pruned when a
+/// newer release replaces it.
+model DesktopReleaseAsset {
+  id        String         @id @default(cuid())
+  version   String
+  chunk     Int
+  bytes     Bytes
+  size      Int
+  createdAt DateTime       @default(now())
+  release   DesktopRelease @relation(fields: [version], references: [version], onDelete: Cascade)
+
+  @@unique([version, chunk])
+  @@index([version])
+}
+
 model GoldMovement {
   id          String           @id @default(cuid())
   seq         Int              @unique @default(autoincrement())

@@ -16,7 +16,8 @@
     "db:seed": "prisma db seed",
     "db:seed:demo": "tsx prisma/seed-demo.ts",
     "db:restore": "bash scripts/restore.sh",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "release:publish": "node scripts/publish-desktop-release.mjs"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
