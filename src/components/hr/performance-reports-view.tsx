@@ -122,14 +122,24 @@ export function PerformanceReportsView({
     const bridge = desktopBridge();
     if (!bridge) return;
     let cancelled = false;
-    void (async () => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let attempt = 0;
+
+    // The mirror fills after the page renders. Replacing the server rows with an
+    // empty mirror showed "no results" for a register that has rows.
+    async function readLocal() {
       try {
         const [reports, employees, departmentRows] = await Promise.all([
-          bridge.listRecords({ resource: "DailyPerformanceReport", limit: 5000 }),
-          bridge.listRecords({ resource: "Employee", limit: 5000 }),
-          bridge.listRecords({ resource: "Department", limit: 500 }),
+          bridge!.listRecords({ resource: "DailyPerformanceReport", limit: 5000 }),
+          bridge!.listRecords({ resource: "Employee", limit: 5000 }),
+          bridge!.listRecords({ resource: "Department", limit: 500 }),
         ]);
         if (cancelled) return;
+        if (reports.length === 0 && initialTotal > 0 && attempt < 100) {
+          attempt += 1;
+          timer = setTimeout(() => void readLocal(), 3000);
+          return;
+        }
         const employeesById = new Map(employees.map((row) => [asString(row.id), row]));
         const departmentsById = new Map(departmentRows.map((row) => [asString(row.id), row]));
         setRows(
@@ -168,11 +178,14 @@ export function PerformanceReportsView({
       } catch {
         // Keep the server-rendered rows when no local profile is open.
       }
-    })();
+    }
+
+    void readLocal();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, [currentUserId, currentUserName]);
+  }, [currentUserId, currentUserName, initialTotal]);
 
   const filtered = useMemo(
     () => (local ? applyPerformanceFilters(rows, filters) : rows),
