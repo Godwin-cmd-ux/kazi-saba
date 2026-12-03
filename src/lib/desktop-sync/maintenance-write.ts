@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/rbac";
-import { canBypassMakerChecker } from "@/lib/hr/access";
+import { canBypassMakerChecker, hasDepartmentAccess } from "@/lib/hr/access";
 import { todayUtc } from "@/lib/hr/format";
 import { roundMoney } from "@/lib/finance/format";
 import { ensureFinanceClearance } from "@/lib/finance/clearance";
@@ -62,6 +62,9 @@ export async function applyMaintenanceOperation(
   const definition = resourceDefinition("MaintenanceWorkOrder");
   if (!definition?.write) {
     return rejected(operation, "READ_ONLY_RESOURCE", "Maintenance writes are unavailable.");
+  }
+  if (!hasDepartmentAccess(user, "engineering")) {
+    return rejected(operation, "FORBIDDEN", "You are not allowed to manage maintenance work orders.");
   }
   if (operation.type === "DELETE") {
     return rejected(operation, "DELETE_NOT_SUPPORTED", "Work orders are cancelled, not deleted.");

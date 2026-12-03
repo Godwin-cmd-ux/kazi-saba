@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
 import { Prisma } from "@prisma/client";
-import { serializeRow, buildSelect, readableFieldNames } from "@/lib/desktop-sync/models";
+import { serializeRow, buildSelect } from "@/lib/desktop-sync/models";
 import { validateWritePayload, desktopOperationsRequestSchema } from "@/lib/desktop-sync/operations";
 import { recordSatisfiesPayload } from "@/lib/desktop-sync/idempotency";
+import { pickWritable } from "@/lib/desktop-sync/payload";
 import { buildDesktopSessionPayload } from "@/lib/desktop-sync/session-payload";
 import {
   DESKTOP_SYNC_RESOURCES,
@@ -56,10 +59,7 @@ test("a retried desktop write that already landed is a duplicate, not a conflict
 test("the desktop registry never exposes credentials, sessions or audit data", () => {
   const names = DESKTOP_SYNC_RESOURCES.map((entry) => entry.name);
   for (const forbidden of [
-    "User",
     "Session",
-    "Role",
-    "Permission",
     "UserRole",
     "RolePermission",
     "AuditLog",
@@ -68,16 +68,55 @@ test("the desktop registry never exposes credentials, sessions or audit data", (
   ]) {
     assert.ok(!names.includes(forbidden), `${forbidden} must not be replicable`);
   }
+  // Accounts, role profiles and the permission catalogue are the Super
+  // Administrator's governance surface: they replicate for an account manager
+  // (password hash removed at query time) and never for anyone else.
+  assert.ok(names.includes("User") && names.includes("Role") && names.includes("Permission"));
+  assert.ok(!("passwordHash" in readableSelectFor(user(["users.manage"]), resourceDefinition("User")!)));
+  assert.ok(!resourcesForUser(user(["dashboard.view"])).some((entry) => entry.name === "User"));
+  assert.ok(!resourcesForUser(user(["finance.sales.view"])).some((entry) => entry.name === "Role"));
+  assert.ok(
+    resourcesForUser(user(["users.manage"])).some((entry) => entry.name === "User"),
+    "an account manager receives the directory",
+  );
   assert.equal(new Set(names).size, names.length, "resource names must be unique");
   for (const name of names) {
-    const fields = readableFieldNames(name);
+    const definition = resourceDefinition(name)!;
+    // The select actually sent to Prisma, so per-resource denyFields count.
+    const fields = Object.keys(readableSelectFor(user([], "super_admin"), definition));
     assert.ok(!fields.includes("passwordHash"), `${name} must not expose password hashes`);
+    for (const denied of definition.denyFields ?? []) {
+      assert.ok(!fields.includes(denied), `${name}.${denied} must be denied`);
+    }
   }
   const documentSelect = readableSelectFor(
     user(["management.documents.view"]),
     resourceDefinition("HrDocument")!,
   );
   assert.ok(!("storageKey" in documentSelect), "blob storage keys must never sync");
+});
+
+test("the desktop local schema treats every withheld column as nullable", () => {
+  // The generator cannot import the registry, so it repeats the deny list. If
+  // the two drift apart, a denied NOT NULL column rejects its rows again and
+  // the desktop mirror silently loses a resource.
+  const metadata = path.join(
+    process.cwd(),
+    "kazi saba electron version",
+    "src",
+    "db",
+    "generated",
+    "models.json",
+  );
+  assert.ok(fs.existsSync(metadata), "run the desktop schema generator first");
+  const generated = JSON.parse(fs.readFileSync(metadata, "utf8")) as {
+    withheldFields?: Record<string, string[]>;
+  };
+  const expected: Record<string, string[]> = {};
+  for (const definition of DESKTOP_SYNC_RESOURCES) {
+    if (definition.denyFields?.length) expected[definition.name] = [...definition.denyFields];
+  }
+  assert.deepEqual(generated.withheldFields ?? {}, expected);
 });
 
 test("only authorized resources are advertised and served", () => {
@@ -145,12 +184,19 @@ test("self-service employees are scoped to their own leave and performance recor
 test("desktop writes are limited to authorized master data", () => {
   const finance = user(["finance.sales.create", "finance.sales.view"], "finance_officer");
   assert.equal(canWrite(finance, resourceDefinition("Customer")!, "CREATE"), true);
-  assert.equal(canWrite(finance, resourceDefinition("FinanceSale")!, "CREATE"), false);
+  const sale = resourceDefinition("FinanceSale")!;
+  assert.equal(canWrite(finance, sale, "CREATE"), true, "invoices are raised from the desktop");
+  assert.equal(canWrite(finance, sale, "DELETE"), false, "an invoice is never deleted from the desktop");
+  assert.equal(canWrite(finance, resourceDefinition("PayrollItem")!, "CREATE"), false);
   assert.equal(canWrite(finance, resourceDefinition("Employee")!, "UPDATE"), false);
 
   const engineer = user(["engineering.machinery.create"], "engineering_officer");
   assert.equal(canWrite(engineer, resourceDefinition("Machine")!, "CREATE"), true);
-  assert.equal(canWrite(engineer, resourceDefinition("Machine")!, "DELETE"), true);
+  assert.equal(
+    canWrite(engineer, resourceDefinition("Machine")!, "DELETE"),
+    false,
+    "machines are retired, never deleted",
+  );
 
   const procurement = user(["procurement.suppliers.manage"], "procurement_officer");
   const supplier = resourceDefinition("Supplier")!;
@@ -177,9 +223,199 @@ test("write payloads reject unknown fields, bad enums, wrong types and missing r
   const noChange = validateWritePayload(machine, {}, "UPDATE");
   assert.equal(noChange.ok, false);
 
-  const readOnly = validateWritePayload(resourceDefinition("FinanceSale")!, { total: 1 }, "UPDATE");
+  const readOnly = validateWritePayload(resourceDefinition("PayrollTaxBand")!, { rate: 1 }, "UPDATE");
   assert.equal(readOnly.ok, false);
   assert.equal(readOnly.ok === false && readOnly.code, "READ_ONLY_RESOURCE");
+
+  // Payroll lines are editable while the run is a draft, but the figures the
+  // server computes are never writable fields.
+  const payrollDerived = validateWritePayload(
+    resourceDefinition("PayrollItem")!,
+    { grossSalary: 1 },
+    "UPDATE",
+  );
+  assert.equal(payrollDerived.ok, false);
+  assert.equal(payrollDerived.ok === false && payrollDerived.code, "UNKNOWN_FIELD");
+
+  // Invoice totals are derived on the server, so they are never writable fields.
+  const derived = validateWritePayload(resourceDefinition("FinanceSale")!, { total: 1 }, "UPDATE");
+  assert.equal(derived.ok, false);
+  assert.equal(derived.ok === false && derived.code, "UNKNOWN_FIELD");
+});
+
+test("a whole local row is narrowed to writable fields before validation", () => {
+  const machine = resourceDefinition("Machine")!;
+  const row = {
+    id: "machine-1234",
+    seq: 4,
+    code: "MC-1",
+    name: "Mill",
+    category: "MILL",
+    status: "OPERATIONAL",
+    createdById: "user-1",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  };
+  const picked = pickWritable(machine, row) as Record<string, unknown>;
+  assert.equal("createdById" in picked, false);
+  assert.equal("createdAt" in picked, false);
+  assert.equal("seq" in picked, false);
+  assert.equal(picked.id, "machine-1234");
+  assert.equal(validateWritePayload(machine, picked, "CREATE").ok, true);
+});
+
+test("the chemical register is created from the desktop and never deleted", () => {
+  const store = resourceDefinition("Chemical")!;
+  const clerk = user(["chemical.chemicals.manage"], "chemical_officer");
+  assert.equal(canWrite(clerk, store, "CREATE"), true);
+  assert.equal(canWrite(clerk, store, "DELETE"), false, "chemicals are deactivated, not deleted");
+  assert.equal(
+    canWrite(clerk, store, "DELETE"),
+    false,
+    "the website exposes no chemical editor, so the desktop gains none",
+  );
+
+  const row = {
+    id: "chemical-1234",
+    seq: 3,
+    code: "CYN-01",
+    name: "Sodium cyanide",
+    casNumber: "143-33-9",
+    baseUnit: "KG",
+    reorderLevel: "25",
+    gclaRegistration: "GCLA-77",
+    gclaPermitExpiry: "2027-01-31T00:00:00.000Z",
+    sdsVersion: "1.2",
+    isActive: true,
+    createdById: "user-1",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+  };
+  const picked = pickWritable(store, row) as Record<string, unknown>;
+  assert.equal("seq" in picked, false);
+  assert.equal("createdById" in picked, false);
+  assert.equal("createdAt" in picked, false);
+  const validated = validateWritePayload(store, picked, "CREATE");
+  assert.equal(validated.ok, true, validated.ok === false ? validated.error : "");
+});
+
+test("goods receipts and stock adjustments keep their maker-checker permissions", () => {
+  const receipt = resourceDefinition("ChemicalReceipt")!;
+  const line = resourceDefinition("ChemicalReceiptLine")!;
+  const adjustment = resourceDefinition("ChemicalAdjustment")!;
+  const maker = user(["chemical.receipts.create", "chemical.adjustments.create"], "chemical_officer");
+  const checker = user(["chemical.receipts.post", "chemical.adjustments.approve"], "chemical_officer");
+
+  assert.equal(canWrite(maker, receipt, "CREATE"), true);
+  assert.equal(canWrite(maker, receipt, "UPDATE"), false);
+  assert.equal(canWrite(checker, receipt, "UPDATE"), true);
+  assert.equal(canWrite(checker, receipt, "DELETE"), false);
+  assert.equal(canWrite(maker, line, "CREATE"), true);
+  assert.equal(canWrite(maker, line, "DELETE"), false, "a receipt line is fixed once recorded");
+  assert.equal(canWrite(maker, adjustment, "CREATE"), true);
+  assert.equal(canWrite(maker, adjustment, "UPDATE"), false);
+  assert.equal(canWrite(checker, adjustment, "UPDATE"), true);
+  assert.equal(canWrite(checker, adjustment, "DELETE"), false);
+
+  const receiptRow = {
+    id: "receipt-1234",
+    seq: 7,
+    receivedDate: "2026-12-01T00:00:00.000Z",
+    supplierName: "Tanzania Chemicals Ltd",
+    deliveryNoteRef: "DN-77",
+    status: "PENDING",
+    createdById: "user-1",
+    createdAt: "2026-12-01T00:00:00.000Z",
+    updatedAt: "2026-12-01T00:00:00.000Z",
+  };
+  const pickedReceipt = pickWritable(receipt, receiptRow) as Record<string, unknown>;
+  assert.equal("seq" in pickedReceipt, false);
+  assert.equal("createdById" in pickedReceipt, false);
+  const receiptCheck = validateWritePayload(receipt, pickedReceipt, "CREATE");
+  assert.equal(receiptCheck.ok, true, receiptCheck.ok === false ? receiptCheck.error : "");
+
+  const lineCheck = validateWritePayload(
+    line,
+    {
+      receiptId: "receipt-1234",
+      chemicalId: "chemical-1234",
+      batchNumber: "B-01",
+      locationId: "location-1234",
+      quantity: "12.5",
+      expiryDate: "2027-06-30T00:00:00.000Z",
+      unitCostTzs: "4500",
+    },
+    "CREATE",
+  );
+  assert.equal(lineCheck.ok, true, lineCheck.ok === false ? lineCheck.error : "");
+  if (lineCheck.ok) assert.ok(lineCheck.data.expiryDate instanceof Date);
+
+  const adjustmentCheck = validateWritePayload(
+    adjustment,
+    {
+      id: "adjustment-1234",
+      adjustmentDate: "2026-12-01T00:00:00.000Z",
+      batchId: "batch-1234",
+      type: "NEGATIVE",
+      quantity: "3",
+      reason: "Damaged during transfer",
+      status: "PENDING",
+    },
+    "CREATE",
+  );
+  assert.equal(adjustmentCheck.ok, true, adjustmentCheck.ok === false ? adjustmentCheck.error : "");
+  if (adjustmentCheck.ok) {
+    assert.equal("requestedById" in adjustmentCheck.data, false);
+    assert.equal(adjustmentCheck.data.quantity, "3");
+  }
+});
+
+test("chemical issues and sales keep their request, decision and stock permissions", () => {
+  const issue = resourceDefinition("ChemicalIssue")!;
+  const issueLine = resourceDefinition("ChemicalIssueLine")!;
+  const sale = resourceDefinition("ChemicalSale")!;
+  const requester = user(["chemical.issues.create", "chemical.sales.create"], "chemical_officer");
+  const approver = user(["chemical.issues.approve"], "chemical_officer");
+
+  assert.equal(canWrite(requester, issue, "CREATE"), true);
+  assert.equal(canWrite(requester, issue, "UPDATE"), false);
+  assert.equal(canWrite(approver, issue, "UPDATE"), true);
+  assert.equal(canWrite(approver, issue, "DELETE"), false);
+  assert.equal(canWrite(requester, issueLine, "CREATE"), true);
+  assert.equal(canWrite(requester, issueLine, "DELETE"), false);
+  assert.equal(canWrite(requester, sale, "CREATE"), true);
+  assert.equal(canWrite(requester, sale, "DELETE"), false);
+  assert.equal(writableFieldsFor(issue).includes("requestedById"), false);
+  assert.equal(writableFieldsFor(sale).includes("createdById"), false);
+
+  const issueCheck = validateWritePayload(
+    issue,
+    { issueDate: "2026-12-01T00:00:00.000Z", requestedFor: "Processing plant", status: "PENDING" },
+    "CREATE",
+  );
+  assert.equal(issueCheck.ok, true, issueCheck.ok === false ? issueCheck.error : "");
+
+  const lineCheck = validateWritePayload(
+    issueLine,
+    { issueId: "issue-1234", batchId: "batch-1234", quantity: "2.5" },
+    "CREATE",
+  );
+  assert.equal(lineCheck.ok, true, lineCheck.ok === false ? lineCheck.error : "");
+
+  const saleCheck = validateWritePayload(
+    sale,
+    {
+      saleDate: "2026-12-01T00:00:00.000Z",
+      customerName: "Acme Mining",
+      batchId: "batch-1234",
+      quantity: "3",
+      unitPriceTzs: "12000",
+      status: "SUBMITTED",
+    },
+    "CREATE",
+  );
+  assert.equal(saleCheck.ok, true, saleCheck.ok === false ? saleCheck.error : "");
+  if (saleCheck.ok) assert.equal(saleCheck.data.quantity, "3");
 });
 
 test("write payloads convert and validate dates and decimals", () => {

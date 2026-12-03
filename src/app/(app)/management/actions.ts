@@ -15,10 +15,11 @@ import {
   assertDepartmentAccess,
   authorizedEmployeeDepartmentCodes,
   canBypassMakerChecker,
+  canRecordForEmployee,
   canUseEmployeeWorkflows,
   hasDepartmentAccess,
 } from "@/lib/hr/access";
-import { isEmployeeDepartmentCode, OTHER_DEPARTMENT_CODE } from "@/lib/hr/departments";
+import { isEmployeeDepartmentCode } from "@/lib/hr/departments";
 import type { HrActionState } from "@/lib/hr/form-state";
 import { fileFromFormData, storeHrFile } from "@/lib/hr/documents";
 import { employeeIdentityQuery } from "@/lib/hr/employee-identity-query";
@@ -1054,8 +1055,8 @@ export async function savePerformanceReportAction(
       if (!hasPermission(user, "management.performance.submit") || existing.submittedById !== user.id || !employee) {
         return fieldError(t.management.errors.notAllowed);
       }
-      if (employee && employee.department.code !== OTHER_DEPARTMENT_CODE) {
-        return fieldError(t.management.performance.otherOnly);
+      if (employee && !canRecordForEmployee(user, employee.department.code)) {
+        return fieldError(t.management.errors.notAllowed);
       }
     }
   } else {
@@ -1081,8 +1082,12 @@ export async function savePerformanceReportAction(
         where: { id: requestedEmployeeId },
         include: { department: true },
       });
-      if (!employee || employee.status !== "ACTIVE" || employee.department.code !== OTHER_DEPARTMENT_CODE) {
-        return failureState(t.management.performance.otherOnly, "employeeId");
+      if (
+        !employee ||
+        employee.status !== "ACTIVE" ||
+        !canRecordForEmployee(user, employee.department.code)
+      ) {
+        return failureState(t.management.errors.notAllowed, "employeeId");
       }
     }
   }
@@ -1309,8 +1314,8 @@ export async function createLeaveRequestAction(
   if (data.mode === "department" && !departmentCodes.includes(employee.department.code)) {
     return failureState(t.management.leave.departmentOnly, "employeeId");
   }
-  if (data.mode === "management" && employee.department.code !== OTHER_DEPARTMENT_CODE) {
-    return failureState(t.management.leave.otherOnly, "employeeId");
+  if (data.mode === "management" && !canRecordForEmployee(user, employee.department.code)) {
+    return failureState(t.management.errors.notAllowed, "employeeId");
   }
 
   const request = await prisma.leaveRequest.create({

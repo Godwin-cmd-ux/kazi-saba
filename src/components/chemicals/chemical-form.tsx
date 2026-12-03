@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useRouter } from "next/navigation";
+import { useActionState, useState } from "react";
 import { createChemicalAction } from "@/app/(app)/chemicals/actions";
 import { initialChemState, type ChemActionState } from "@/lib/chemicals/form-state";
 import type { Dictionary } from "@/i18n";
@@ -9,6 +10,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
+import { desktopBridge } from "@/lib/desktop/bridge";
 
 const UNITS = ["KG", "G", "L", "ML", "UNIT"] as const;
 
@@ -25,11 +27,62 @@ export function ChemicalForm({
     createChemicalAction,
     initialChemState,
   );
-  const errors = state.fieldErrors ?? {};
+  const router = useRouter();
+  const [offlineState, setOfflineState] = useState<ChemActionState>(initialChemState);
+  const [pending, setPending] = useState(false);
+  const errors = offlineState.fieldErrors ?? state.fieldErrors ?? {};
+  const message =
+    offlineState.status === "error" ? offlineState.message : state.status === "error" ? state.message : undefined;
+
+  function formInput(form: FormData): Record<string, unknown> {
+    function value(key: string): string {
+      const entry = form.get(key);
+      return typeof entry === "string" ? entry.trim() : "";
+    }
+    const optional = (key: string) => (value(key) ? value(key) : null);
+    const reorder = value("reorderLevel");
+    return {
+      code: value("code").toUpperCase(),
+      name: value("name"),
+      casNumber: optional("casNumber"),
+      hazardClass: optional("hazardClass"),
+      baseUnit: value("baseUnit") || "KG",
+      reorderLevel: reorder ? Number(reorder) : null,
+      gclaRegistration: optional("gclaRegistration"),
+      gclaPermitExpiry: optional("gclaPermitExpiry"),
+      sdsVersion: optional("sdsVersion"),
+      defaultLocationId: optional("defaultLocationId"),
+      notes: optional("notes"),
+    };
+  }
+
+  function errorMessage(error: unknown): string {
+    const text = error instanceof Error ? error.message : String(error);
+    const marker = text.lastIndexOf("Error: ");
+    return marker >= 0 ? text.slice(marker + 7) : text;
+  }
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    const bridge = desktopBridge();
+    if (!bridge) return;
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    setPending(true);
+    try {
+      await bridge.saveChemical(formInput(formData));
+      // The register list is rebuilt from the local snapshot, so this works offline.
+      router.push("/chemicals/register");
+    } catch (error) {
+      setOfflineState({ status: "error", message: errorMessage(error) });
+    } finally {
+      setPending(false);
+    }
+  }
 
   return (
-    <form action={formAction} className="space-y-5" noValidate>
-      {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
+    <form action={formAction} onSubmit={onSubmit} className="space-y-5" noValidate>
+      <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
+      {message ? <ActionErrorToast message={message} /> : null}
 
       <section className="card">
         <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">

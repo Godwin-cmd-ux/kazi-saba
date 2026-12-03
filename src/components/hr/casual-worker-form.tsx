@@ -7,6 +7,7 @@ import { createCasualWorkerAction } from "@/app/(app)/management/actions";
 import { initialHrState, type HrActionState } from "@/lib/hr/form-state";
 import type { Dictionary } from "@/i18n";
 import { desktopBridge } from "@/lib/desktop/bridge";
+import { useOfflineSaveNotice } from "./use-offline-save";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
@@ -24,6 +25,7 @@ export function CasualWorkerForm({
   cancelHref: string;
 }) {
   const router = useRouter();
+  const confirmOfflineSave = useOfflineSaveNotice(t.management.savedOffline);
   const [state, setState] = useState<HrActionState>(initialHrState);
   const [pending, setPending] = useState(false);
   const [departments, setDepartments] = useState(initialDepartments);
@@ -80,6 +82,7 @@ export function CasualWorkerForm({
           startDate: value("startDate"),
           notes: value("notes") || null,
         });
+        if (await confirmOfflineSave()) return;
         router.push("/management/casual-workers");
         return;
       }

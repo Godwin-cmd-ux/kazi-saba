@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useRouter } from "next/navigation";
+import { useActionState, useState } from "react";
 import { createSupplierAction } from "@/app/(app)/procurement/actions";
 import { initialProcState, type ProcActionState } from "@/lib/procurement/form-state";
 import type { Dictionary } from "@/i18n";
@@ -9,6 +10,13 @@ import { Field, Input, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
+import { desktopBridge } from "@/lib/desktop/bridge";
+
+function errorMessage(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error);
+  const marker = text.lastIndexOf("Error: ");
+  return marker >= 0 ? text.slice(marker + 7) : text;
+}
 
 export function SupplierForm({ t, cancelHref }: { t: Dictionary; cancelHref: string }) {
   const [state, formAction] = useActionState<ProcActionState, FormData>(
@@ -17,10 +25,45 @@ export function SupplierForm({ t, cancelHref }: { t: Dictionary; cancelHref: str
   );
   const errors = state.fieldErrors ?? {};
   const f = t.procurement.suppliers.fields;
+  const router = useRouter();
+  const [offlineMessage, setOfflineMessage] = useState<string | null>(null);
 
   return (
-    <form action={formAction} className="space-y-5" noValidate>
+    <form
+      action={formAction}
+      className="space-y-5"
+      noValidate
+      onSubmit={(event) => {
+        const bridge = desktopBridge();
+        if (!bridge) return;
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        const value = (key: string) => {
+          const entry = data.get(key);
+          return typeof entry === "string" ? entry : "";
+        };
+        void (async () => {
+          try {
+            await bridge.saveSupplier({
+              name: value("name"),
+              contactName: value("contactName"),
+              phone: value("phone"),
+              email: value("email"),
+              tin: value("tin"),
+              address: value("address"),
+              category: value("category"),
+              notes: value("notes"),
+              isActive: data.get("isActive") !== null,
+            });
+            router.push("/procurement/suppliers?created=1");
+          } catch (error) {
+            setOfflineMessage(errorMessage(error));
+          }
+        })();
+      }}
+    >
       {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
+      {offlineMessage ? <ActionErrorToast message={offlineMessage} /> : null}
 
       <section className="card">
         <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">

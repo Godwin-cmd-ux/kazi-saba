@@ -104,6 +104,26 @@ export function parseWorkOrderActionInput(input: unknown): DesktopWorkOrderActio
   };
 }
 
+/**
+ * The local patch and the server-only fields for completing a work order. The
+ * payee is not a column on the record, so it travels with the outbox operation;
+ * the server requires it whenever a cost is entered.
+ */
+export function workOrderCompletionPatch(input: DesktopWorkOrderActionInput): {
+  row: Record<string, unknown>;
+  serverPayload: Record<string, unknown> | undefined;
+} {
+  return {
+    row: {
+      status: "COMPLETED",
+      resolution: input.resolution ?? null,
+      costTzs:
+        input.costTzs === null || input.costTzs === undefined ? null : String(input.costTzs),
+    },
+    serverPayload: input.payee ? { payee: input.payee } : undefined,
+  };
+}
+
 export function workOrderRowFromInput(
   input: DesktopWorkOrderInput,
   options: { requestedById: string },

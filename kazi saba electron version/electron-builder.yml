@@ -1,0 +1,45 @@
+appId: tz.co.kazisaba.desktop
+productName: KAZISABA IMS Desktop
+copyright: Copyright © KAZI SABA COMPANY LIMITED
+
+directories:
+  output: release
+  buildResources: assets
+
+files:
+  - dist/**/*
+  - package.json
+  - "!**/*.map"
+  - "!**/*.ts"
+  - "!tests/**"
+
+asar: true
+asarUnpack:
+  - "**/*.node"
+
+# better-sqlite3 v13 ships N-API prebuilds (node-api), which are ABI-stable
+# across Node and Electron, so no native rebuild (and no C++ toolchain) is
+# needed to package the application.
+npmRebuild: false
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: assets/icon.png
+  artifactName: KAZISABA-IMS-Desktop-Setup-${version}.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: KAZISABA IMS Desktop
+  uninstallDisplayName: KAZISABA IMS Desktop ${version}
+  deleteAppDataOnUninstall: false
+
+# The local database and the synchronization queue live in the user's profile
+# (%APPDATA%/KAZISABA IMS Desktop), never in the installation directory, so an
+# upgrade or an uninstall never touches them.

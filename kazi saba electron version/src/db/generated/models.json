@@ -63,6 +63,14 @@
     "SupplierInvoiceStatus",
     "UserStatus"
   ],
+  "withheldFields": {
+    "HrDocument": [
+      "storageKey"
+    ],
+    "User": [
+      "passwordHash"
+    ]
+  },
   "models": {
     "Department": {
       "primaryKey": [

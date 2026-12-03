@@ -2,8 +2,11 @@ import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/rbac";
+import { hasDepartmentAccess } from "@/lib/hr/access";
 import { recordSatisfiesPayload } from "./idempotency";
 import { serializeRow } from "./models";
+import { pickWritable } from "./payload";
+import { deterministicWriteFailure } from "./write-errors";
 import type { DesktopOperation, DesktopOperationResult } from "./protocol";
 import { readableSelectFor, resourceDefinition } from "./resources";
 
@@ -50,6 +53,9 @@ export async function applyMachineOperation(
   if (!definition?.write) {
     return rejected(operation, "READ_ONLY_RESOURCE", "Machine writes are unavailable.");
   }
+  if (!hasDepartmentAccess(user, "engineering")) {
+    return rejected(operation, "FORBIDDEN", "You are not allowed to manage machinery.");
+  }
   if (!hasPermission(user, "engineering.machinery.create")) {
     return rejected(operation, "FORBIDDEN", "You are not allowed to manage machinery.");
   }
@@ -69,7 +75,7 @@ export async function applyMachineOperation(
         };
       }
 
-      const validation = validate(definition, operation.payload, "CREATE");
+      const validation = validate(definition, pickWritable(definition, operation.payload), "CREATE");
       if (!validation.ok) return rejected(operation, validation.code, validation.error);
       const data = validation.data;
 
@@ -175,6 +181,10 @@ export async function applyMachineOperation(
     });
     return { id: operation.id, status: "applied", record: await readable(user, updated.id) };
   } catch (error) {
+    const deterministic = deterministicWriteFailure(error);
+    if (deterministic) {
+      return { id: operation.id, status: "rejected", ...deterministic };
+    }
     console.error("[desktop-sync] machine operation failed", error);
     return {
       id: operation.id,

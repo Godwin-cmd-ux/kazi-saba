@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
 import { createTransferAction } from "@/app/(app)/gold/actions";
 import { initialGoldState, type GoldActionState } from "@/lib/gold/form-state";
@@ -11,6 +12,13 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
+import { desktopBridge } from "@/lib/desktop/bridge";
+
+function errorMessage(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error);
+  const marker = text.lastIndexOf("Error: ");
+  return marker >= 0 ? text.slice(marker + 7) : text;
+}
 
 type VaultOption = { id: string; label: string; available: number };
 
@@ -29,11 +37,13 @@ export function TransferForm({
   localeKey: string;
 }) {
   const tr = t.gold.transfers;
+  const router = useRouter();
   const [state, formAction] = useActionState<GoldActionState, FormData>(
     createTransferAction,
     initialGoldState,
   );
   const errors = state.fieldErrors ?? {};
+  const [offlineMessage, setOfflineMessage] = useState<string | null>(null);
   const [fromId, setFromId] = useState("");
   const [gross, setGross] = useState("");
   const [purity, setPurity] = useState("");
@@ -42,8 +52,38 @@ export function TransferForm({
   const fine = parseAmount(gross) * (parseAmount(purity) / 100);
 
   return (
-    <form action={formAction} className="space-y-5" noValidate>
+    <form
+      action={formAction}
+      className="space-y-5"
+      noValidate
+      onSubmit={(event) => {
+        const bridge = desktopBridge();
+        if (!bridge) return;
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        const value = (key: string) => {
+          const entry = data.get(key);
+          return typeof entry === "string" ? entry : "";
+        };
+        void (async () => {
+          try {
+            await bridge.saveGoldTransfer({
+              transferDate: value("transferDate"),
+              fromLocationId: value("fromLocationId"),
+              toLocationId: value("toLocationId"),
+              grossWeight: Number(value("grossWeight")),
+              purity: Number(value("purity")),
+              notes: value("notes"),
+            });
+            router.push("/gold/transfers?created=1");
+          } catch (error) {
+            setOfflineMessage(errorMessage(error));
+          }
+        })();
+      }}
+    >
       {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
+      {offlineMessage ? <ActionErrorToast message={offlineMessage} /> : null}
 
       <section className="card">
         <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">

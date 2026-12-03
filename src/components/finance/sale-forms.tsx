@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { createSaleAction, recordSalePaymentAction } from "@/app/(app)/finance/actions";
-import { initialFinanceState, type FinanceActionState } from "@/lib/finance/form-state";
+import type { FinanceActionState } from "@/lib/finance/form-state";
+import { desktopBridge } from "@/lib/desktop/bridge";
+import { useFinanceAction } from "./use-finance-action";
 import type { Dictionary } from "@/i18n";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
@@ -35,10 +38,8 @@ export function SaleForm({
   vatRate: number;
   cancelHref: string;
 }) {
-  const [state, formAction] = useActionState<FinanceActionState, FormData>(
-    createSaleAction,
-    initialFinanceState,
-  );
+  const router = useRouter();
+  const { state, pending, submit } = useFinanceAction(createSaleAction);
   const errors = state.fieldErrors ?? {};
   const [taxTreatment, setTaxTreatment] = useState("STANDARD");
   const [lines, setLines] = useState<Line[]>([
@@ -65,7 +66,41 @@ export function SaleForm({
   };
 
   return (
-    <form action={formAction} className="space-y-5" noValidate>
+    <form
+      onSubmit={(event) =>
+        void submit(event, async (form) => {
+          function value(key: string): string {
+            const entry = form.get(key);
+            return typeof entry === "string" ? entry.trim() : "";
+          }
+          function column(key: string): string[] {
+            return form.getAll(key).map((entry) => (typeof entry === "string" ? entry : ""));
+          }
+          const descriptions = column("lineDescription");
+          const quantities = column("lineQuantity");
+          const prices = column("lineUnitPrice");
+          const discounts = column("lineDiscount");
+          const { id } = await desktopBridge()!.saveSale({
+            saleDate: value("saleDate"),
+            customerName: value("customerName"),
+            customerPhone: value("customerPhone"),
+            taxTreatment,
+            notes: value("notes"),
+            vatRate,
+            lines: descriptions.map((description, index) => ({
+              description,
+              quantity: quantities[index] ?? "",
+              unitPrice: prices[index] ?? "",
+              discount: discounts[index] ?? "",
+            })),
+          });
+          router.push(`/finance/sales/${id}?saved=sale`);
+        })
+      }
+      className="space-y-5"
+      noValidate
+    >
+      <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
       <ErrorAlert state={state} />
 
       <section className="card">
@@ -235,15 +270,32 @@ export function SalePaymentForm({
   saleId: string;
   outstanding: number;
 }) {
-  const [state, formAction] = useActionState<FinanceActionState, FormData>(
-    recordSalePaymentAction,
-    initialFinanceState,
-  );
+  const router = useRouter();
+  const { state, pending, submit } = useFinanceAction(recordSalePaymentAction);
   const errors = state.fieldErrors ?? {};
 
   return (
-    <form action={formAction} className="space-y-3">
+    <form
+      onSubmit={(event) =>
+        void submit(event, async (form) => {
+          function value(key: string): string {
+            const entry = form.get(key);
+            return typeof entry === "string" ? entry.trim() : "";
+          }
+          await desktopBridge()!.saveSalePayment({
+            saleId,
+            amount: Number(value("amount")),
+            paidAt: value("paidAt"),
+            method: value("method") || "BANK_TRANSFER",
+            reference: value("reference") || null,
+          });
+          router.push(`/finance/sales/${saleId}?saved=payment`);
+        })
+      }
+      className="space-y-3"
+    >
       <input type="hidden" name="saleId" value={saleId} />
+      <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
       <ErrorAlert state={state} />
       <Field
         label={t.finance.sales.recordPayment}

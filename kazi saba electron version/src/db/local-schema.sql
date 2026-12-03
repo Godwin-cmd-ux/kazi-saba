@@ -87,3 +87,22 @@ CREATE TABLE IF NOT EXISTS "_ks_snapshot_incoming" (
   record_id TEXT NOT NULL,
   PRIMARY KEY (resource, record_id)
 );
+
+-- Role membership and role permissions for the desktop administration screens.
+-- `UserRole` and `RolePermission` have composite primary keys and therefore no
+-- `id`, so they cannot travel through the generic snapshot protocol. They are
+-- fed by GET /api/desktop-sync/membership and kept here with a pending flag so
+-- an offline edit is not overwritten until its outbox operation is uploaded.
+CREATE TABLE IF NOT EXISTS "_ks_user_role" (
+  user_id TEXT NOT NULL,
+  role_id TEXT NOT NULL,
+  pending INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, role_id)
+);
+
+CREATE TABLE IF NOT EXISTS "_ks_role_permission" (
+  role_id TEXT NOT NULL,
+  permission_id TEXT NOT NULL,
+  pending INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (role_id, permission_id)
+);

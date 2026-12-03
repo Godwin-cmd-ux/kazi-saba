@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useId } from "react";
+import { useActionState, useId, useState } from "react";
 import {
   approveRequisitionAction,
   rejectRequisitionAction,
@@ -10,14 +10,32 @@ import type { Dictionary } from "@/i18n";
 import { Field, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
+import { desktopBridge } from "@/lib/desktop/bridge";
 
 function ErrorAlert({ state }: { state: ProcActionState }) {
   if (state.status !== "error" || !state.message) return null;
   return <ActionErrorToast message={state.message} />;
 }
 
-export function RequisitionDecision({ t, requisitionId, returnTo }: { t: Dictionary; requisitionId: string; returnTo?: string }) {
+function errorMessage(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error);
+  const marker = text.lastIndexOf("Error: ");
+  return marker >= 0 ? text.slice(marker + 7) : text;
+}
+
+export function RequisitionDecision({
+  t,
+  requisitionId,
+  returnTo,
+  onDecided,
+}: {
+  t: Dictionary;
+  requisitionId: string;
+  returnTo?: string;
+  onDecided?: (decision: "approve" | "reject") => void;
+}) {
   const r = t.procurement.requisitions;
+  const [offlineState, setOfflineState] = useState<ProcActionState>(initialProcState);
   const [approveState, approveAction] = useActionState<ProcActionState, FormData>(
     approveRequisitionAction,
     initialProcState,
@@ -27,10 +45,31 @@ export function RequisitionDecision({ t, requisitionId, returnTo }: { t: Diction
     initialProcState,
   );
   const noteId = useId();
+  const offlineMessage = offlineState.status === "error" ? offlineState.message : undefined;
+
+  async function decide(decision: "approve" | "reject", note: string | null) {
+    const bridge = desktopBridge();
+    if (!bridge) return;
+    try {
+      await bridge.decideRequisition({ id: requisitionId, decision, note });
+      onDecided?.(decision);
+    } catch (error) {
+      setOfflineState({ status: "error", message: errorMessage(error) });
+    }
+  }
 
   return (
     <div className="space-y-4">
-      <form action={approveAction} className="space-y-3">
+      {offlineMessage ? <ActionErrorToast message={offlineMessage} /> : null}
+      <form
+        action={approveAction}
+        className="space-y-3"
+        onSubmit={(event) => {
+          if (!desktopBridge()) return;
+          event.preventDefault();
+          void decide("approve", null);
+        }}
+      >
         <input type="hidden" name="requisitionId" value={requisitionId} />
         <input type="hidden" name="returnTo" value={returnTo ?? ""} />
         <ErrorAlert state={approveState} />
@@ -39,7 +78,16 @@ export function RequisitionDecision({ t, requisitionId, returnTo }: { t: Diction
         </SubmitButton>
       </form>
 
-      <form action={rejectAction} className="space-y-3 border-t border-line pt-4">
+      <form
+        action={rejectAction}
+        className="space-y-3 border-t border-line pt-4"
+        onSubmit={(event) => {
+          if (!desktopBridge()) return;
+          event.preventDefault();
+          const note = new FormData(event.currentTarget).get("decisionNote");
+          void decide("reject", typeof note === "string" && note.trim() ? note.trim() : null);
+        }}
+      >
         <input type="hidden" name="requisitionId" value={requisitionId} />
         <input type="hidden" name="returnTo" value={returnTo ?? ""} />
         <ErrorAlert state={rejectState} />

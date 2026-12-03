@@ -328,6 +328,8 @@ export const en = {
   },
   management: {
     eyebrow: "Management & HR",
+    savedOffline:
+      "Saved on this computer. It uploads to the central database when the connection returns.",
     dashboardTitle: "Management & HR overview",
     dashboardBody:
       "Workforce, contract and daily performance visibility in one controlled workspace.",
@@ -659,7 +661,6 @@ export const en = {
       edit: "Edit report",
       resubmit: "Resubmit for review",
       resubmitRequired: "Returned reports must be resubmitted for review.",
-      otherOnly: "Management and HR may create reports only for employees assigned to Other.",
       legacyReport: "Historical department report",
       department: "Department",
       reportDate: "Reporting date",
@@ -741,7 +742,6 @@ export const en = {
       period: "Period",
       back: "Back to leave requests",
       daysHint: "Calendar days, including weekends.",
-      otherOnly: "Management and HR may create leave only for employees assigned to Other.",
       departmentOnly: "You may register leave only for active employees in your authorized departments.",
       departmentTitle: "Department Leave Requests",
       departmentBody: "Register and track leave for active employees in your authorized departments.",
@@ -1529,6 +1529,7 @@ export const en = {
       rfqExists: "An RFQ already exists for this requisition.",
       rfqOpen: "Open RFQ",
       awaitingApproval: "Sourcing can begin after approval.",
+      rfqRequiresConnection: "Create the RFQ when the connection is restored.",
       validation: {
         atLeastOneLine: "Add at least one line.",
         invalidLine: "Each line needs a description, quantity and unit price.",
@@ -2129,6 +2130,7 @@ export const en = {
       recalculated: "Draft payroll recalculated.",
       transactionApproved: "Debtor transaction approved and posted to the ledger.",
       transactionRejected: "Debtor transaction rejected.",
+      offline: "Saved on this computer. It uploads to the central database when the connection returns.",
     },
     kpis: {
       revenue: "Sales revenue",

@@ -11,6 +11,7 @@ import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
 import { desktopBridge } from "@/lib/desktop/bridge";
+import { useOfflineSaveNotice } from "./use-offline-save";
 
 function messageOf(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
@@ -150,6 +151,7 @@ export function LeaveRequestForm({
   cancelHref: string;
 }) {
   const router = useRouter();
+  const confirmOfflineSave = useOfflineSaveNotice(t.management.savedOffline);
   const [state, formAction] = useActionState<HrActionState, FormData>(
     createLeaveRequestAction,
     initialHrState,
@@ -180,6 +182,7 @@ export function LeaveRequestForm({
         endDate: value("endDate"),
         reason: value("reason") || null,
       });
+      if (await confirmOfflineSave()) return;
       const base = window.location.pathname.startsWith("/workflows")
         ? "/workflows/leave"
         : "/management/leave";

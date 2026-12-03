@@ -43,6 +43,12 @@ export type WriteContext = {
   userId: string;
   /** Overrides the clock, used by deterministic tests. */
   now?: Date;
+  /**
+   * Server-only payload fields that travel with the outbox operation but are
+   * not local columns (an invoice's lines, a work order's payee). They are
+   * merged into the queued payload and never stored on the local row.
+   */
+  serverPayload?: RecordRow;
 };
 
 export type ListOptions = {
@@ -298,6 +304,111 @@ export class LocalStore {
   }
 
   // ---------------------------------------------------------------------
+  // Role membership (desktop-only tables)
+  //
+  // `UserRole` and `RolePermission` have composite primary keys and no `id`, so
+  // they cannot be stored by the generic resource path. They are fed by the
+  // server's membership endpoint and edited locally with a pending flag, which
+  // keeps an offline change until its outbox operation has been uploaded.
+  // ---------------------------------------------------------------------
+
+  listUserRoles(): Array<{ userId: string; roleId: string }> {
+    return this.db
+      .prepare(
+        `SELECT user_id AS userId, role_id AS roleId FROM "_ks_user_role" ORDER BY user_id, role_id`,
+      )
+      .all() as Array<{ userId: string; roleId: string }>;
+  }
+
+  listRolePermissions(): Array<{ roleId: string; permissionId: string }> {
+    return this.db
+      .prepare(
+        `SELECT role_id AS roleId, permission_id AS permissionId FROM "_ks_role_permission" ORDER BY role_id, permission_id`,
+      )
+      .all() as Array<{ roleId: string; permissionId: string }>;
+  }
+
+  private pendingRecordIds(resource: string): Set<string> {
+    const rows = this.db
+      .prepare(
+        `SELECT DISTINCT record_id FROM "_ks_outbox" WHERE resource = ?
+           AND status IN ('PENDING', 'IN_FLIGHT', 'FAILED', 'REJECTED', 'CONFLICT')`,
+      )
+      .all(resource) as Array<{ record_id: string }>;
+    return new Set(rows.map((row) => row.record_id));
+  }
+
+  /** Applies the server's membership feed, preserving locally edited rows. */
+  replaceMembership(rows: {
+    userRoles: Array<{ userId: string; roleId: string }>;
+    rolePermissions: Array<{ roleId: string; permissionId: string }>;
+  }): void {
+    const pendingUsers = this.pendingRecordIds("User");
+    const pendingRoles = this.pendingRecordIds("Role");
+    const run = this.db.transaction(() => {
+      // Rows belonging to an account (or role) with an open operation keep
+      // their local state; every other account is replaced by the server feed.
+      const storedUsers = (
+        this.db.prepare(`SELECT DISTINCT user_id AS id FROM "_ks_user_role"`).all() as Array<{ id: string }>
+      ).map((row) => row.id);
+      const deleteUserRoles = this.db.prepare(`DELETE FROM "_ks_user_role" WHERE user_id = ?`);
+      for (const userId of storedUsers) {
+        if (!pendingUsers.has(userId)) deleteUserRoles.run(userId);
+      }
+      const insertUserRole = this.db.prepare(
+        `INSERT OR REPLACE INTO "_ks_user_role" (user_id, role_id, pending) VALUES (?, ?, 0)`,
+      );
+      for (const row of rows.userRoles) {
+        if (!pendingUsers.has(row.userId)) insertUserRole.run(row.userId, row.roleId);
+      }
+
+      const storedRoles = (
+        this.db.prepare(`SELECT DISTINCT role_id AS id FROM "_ks_role_permission"`).all() as Array<{ id: string }>
+      ).map((row) => row.id);
+      const deleteRolePermissions = this.db.prepare(
+        `DELETE FROM "_ks_role_permission" WHERE role_id = ?`,
+      );
+      for (const roleId of storedRoles) {
+        if (!pendingRoles.has(roleId)) deleteRolePermissions.run(roleId);
+      }
+      const insertRolePermission = this.db.prepare(
+        `INSERT OR REPLACE INTO "_ks_role_permission" (role_id, permission_id, pending) VALUES (?, ?, 0)`,
+      );
+      for (const row of rows.rolePermissions) {
+        if (!pendingRoles.has(row.roleId)) insertRolePermission.run(row.roleId, row.permissionId);
+      }
+    });
+    run();
+  }
+
+  setUserRoles(userId: string, roleIds: string[]): void {
+    const run = this.db.transaction(() => {
+      this.db.prepare(`DELETE FROM "_ks_user_role" WHERE user_id = ?`).run(userId);
+      const insert = this.db.prepare(
+        `INSERT OR REPLACE INTO "_ks_user_role" (user_id, role_id, pending) VALUES (?, ?, 1)`,
+      );
+      for (const roleId of roleIds) insert.run(userId, roleId);
+    });
+    run();
+  }
+
+  setRolePermissions(roleId: string, permissionIds: string[]): void {
+    const run = this.db.transaction(() => {
+      this.db.prepare(`DELETE FROM "_ks_role_permission" WHERE role_id = ?`).run(roleId);
+      const insert = this.db.prepare(
+        `INSERT OR REPLACE INTO "_ks_role_permission" (role_id, permission_id, pending) VALUES (?, ?, 1)`,
+      );
+      for (const permissionId of permissionIds) insert.run(roleId, permissionId);
+    });
+    run();
+  }
+
+  clearRolePermissions(roleId: string): void {
+    this.db.prepare(`DELETE FROM "_ks_role_permission" WHERE role_id = ?`).run(roleId);
+    this.db.prepare(`DELETE FROM "_ks_user_role" WHERE role_id = ?`).run(roleId);
+  }
+
+  // ---------------------------------------------------------------------
   // Local writes (always recorded in the outbox)
   // ---------------------------------------------------------------------
 
@@ -373,7 +484,7 @@ export class LocalStore {
         resource,
         recordId: id,
         operation: "CREATE",
-        payload: row,
+        payload: { ...row, ...(context.serverPayload ?? {}) },
         baseVersion: null,
         userId: context.userId,
         createdAt: now,
@@ -402,22 +513,23 @@ export class LocalStore {
     }
 
     const clean = this.sanitize(resource, patch, { partial: true });
+    const extra = context.serverPayload ?? {};
     const now = (context.now ?? this.clock()).toISOString();
 
     const run = this.db.transaction(() => {
       this.updateRow(resource, id, clean, meta, now);
       if (open?.operation === "CREATE") {
-        const payload = { ...(open.payload ?? {}), ...clean, updatedAt: now };
+        const payload = { ...(open.payload ?? {}), ...clean, ...extra, updatedAt: now };
         this.updateOperation(open.id, { payload });
       } else if (open?.operation === "UPDATE") {
-        const payload = { ...(open.payload ?? {}), ...clean };
+        const payload = { ...(open.payload ?? {}), ...clean, ...extra };
         this.updateOperation(open.id, { payload });
       } else {
         this.enqueue({
           resource,
           recordId: id,
           operation: "UPDATE",
-          payload: clean,
+          payload: { ...clean, ...extra },
           baseVersion: state?.serverVersion ?? null,
           userId: context.userId,
           createdAt: now,
@@ -908,13 +1020,21 @@ export class LocalStore {
   }
 
   /**
-   * Replaces/refreshes the local snapshot in one SQLite transaction. The
-   * previous snapshot stays intact if anything throws.
+   * Replaces/refreshes the local snapshot. Each resource is applied inside its
+   * own savepoint, so one resource the local schema cannot store (a withheld
+   * column, an unexpected value) is skipped and reported instead of rolling
+   * back every other module. The previous rows for a failed resource stay
+   * untouched.
    */
-  applySnapshot(payload: SnapshotPayload): { snapshotId: string; rowCount: number } {
+  applySnapshot(payload: SnapshotPayload): {
+    snapshotId: string;
+    rowCount: number;
+    failedResources: Array<{ resource: string; message: string }>;
+  } {
     const snapshotId = randomUUID();
     const startedAt = this.nowIso();
-    const rowCount = Object.values(payload.resources).reduce((sum, rows) => sum + rows.length, 0);
+    const failedResources: Array<{ resource: string; message: string }> = [];
+    let rowCount = 0;
 
     // Parents are not guaranteed to be present for every authorized row, so
     // referential checks are disabled only while a snapshot is applied.
@@ -928,8 +1048,21 @@ export class LocalStore {
         )
         .run(snapshotId, startedAt, payload.serverTime, payload.mode);
 
-      for (const [resource, rows] of Object.entries(payload.resources)) {
+      const applyResource = this.db.transaction((resource: string, rows: RecordRow[]) => {
         this.applySnapshotResource(resource, rows, payload.mode === "full");
+      });
+
+      for (const [resource, rows] of Object.entries(payload.resources)) {
+        try {
+          // Nested transactions become savepoints, so a failure only undoes
+          // this resource.
+          applyResource(resource, rows);
+          rowCount += rows.length;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          failedResources.push({ resource, message });
+          this.log("error", `snapshot resource skipped: ${resource}`, { message });
+        }
       }
 
       if (payload.mode === "full" && payload.allowedResources) {
@@ -951,7 +1084,7 @@ export class LocalStore {
       this.db.pragma("foreign_keys = ON");
     }
 
-    return { snapshotId, rowCount };
+    return { snapshotId, rowCount, failedResources };
   }
 
   /**

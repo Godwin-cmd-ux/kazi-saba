@@ -330,6 +330,8 @@ export const sw: Dictionary = {
   },
   management: {
     eyebrow: "Utawala na Rasilimali Watu",
+    savedOffline:
+      "Imehifadhiwa kwenye kompyuta hii. Itapakiwa kwenye hifadhidata kuu uhusiano unaporejea.",
     dashboardTitle: "Muhtasari wa Utawala na Rasilimali Watu",
     dashboardBody:
       "Wafanyakazi, mikataba na utendaji wa kila siku katika nafasi moja yenye udhibiti.",
@@ -662,7 +664,6 @@ export const sw: Dictionary = {
       edit: "Hariri ripoti",
       resubmit: "Wasilisha tena kwa ukaguzi",
       resubmitRequired: "Ripoti zilizorudishwa lazima ziwasilishwe tena kwa ukaguzi.",
-      otherOnly: "Menejimenti na Rasilimali Watu wanaweza kuunda ripoti tu kwa wafanyakazi wa idara Nyingine.",
       legacyReport: "Ripoti ya awali ya idara",
       department: "Idara",
       reportDate: "Tarehe ya kuripoti",
@@ -744,7 +745,6 @@ export const sw: Dictionary = {
       period: "Kipindi",
       back: "Rudi kwenye maombi ya likizo",
       daysHint: "Siku za kalenda, ikiwa ni pamoja na wikendi.",
-      otherOnly: "Menejimenti na Rasilimali Watu wanaweza kuunda likizo tu kwa wafanyakazi wa idara Nyingine.",
       departmentOnly: "Unaweza kusajili likizo tu kwa wafanyakazi walio hai katika idara ulizoidhinishwa.",
       departmentTitle: "Maombi ya Likizo ya Idara",
       departmentBody: "Sajili na ufuatilie likizo za wafanyakazi walio hai katika idara ulizoidhinishwa.",
@@ -1532,6 +1532,7 @@ export const sw: Dictionary = {
       rfqExists: "RFQ tayari ipo kwa ombi hili.",
       rfqOpen: "Fungua RFQ",
       awaitingApproval: "Uagizaji unaweza kuanza baada ya idhini.",
+      rfqRequiresConnection: "Tengeneza RFQ baada ya muunganisho kurejea.",
       validation: {
         atLeastOneLine: "Ongeza angalau mstari mmoja.",
         invalidLine: "Kila mstari unahitaji maelezo, kiasi na bei.",
@@ -2131,6 +2132,7 @@ export const sw: Dictionary = {
       recalculated: "Mishahara ya rasimu imehesabiwa upya.",
       transactionApproved: "Muamala wa mdaiwa umeidhinishwa na kuingizwa kwenye leja.",
       transactionRejected: "Muamala wa mdaiwa umekataliwa.",
+      offline: "Imehifadhiwa kwenye kompyuta hii. Itatumwa kwenye hifadhidata kuu mtandao unaporejea.",
     },
     kpis: {
       revenue: "Mapato ya mauzo",

@@ -55,6 +55,27 @@ export function authorizedEmployeeDepartmentCodes(user: SessionUser): string[] {
   );
 }
 
+/**
+ * Department codes whose employees this user may record management leave or
+ * daily performance for: the departments they administer, plus "Other" for any
+ * HR officer. Management entry used to be limited to "Other", which holds no
+ * employees, so those forms could never be submitted.
+ */
+export function recordableDepartmentCodes(user: SessionUser): string[] {
+  const codes = authorizedEmployeeDepartmentCodes(user);
+  const mayRecord =
+    hasPermission(user, "management.leave.request") ||
+    hasPermission(user, "management.performance.submit") ||
+    hasSuperAdminRole(user.roles.map((role) => role.key));
+  if (mayRecord) codes.push("OTHER");
+  return codes;
+}
+
+/** Whether management may record an entry for an employee of that department. */
+export function canRecordForEmployee(user: SessionUser, departmentCode: string): boolean {
+  return recordableDepartmentCodes(user).includes(departmentCode);
+}
+
 export function canUseEmployeeWorkflows(user: SessionUser): boolean {
   return Boolean(
     user.employee?.status === "ACTIVE" &&

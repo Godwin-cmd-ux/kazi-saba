@@ -1,20 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { createSalaryAdvanceAction, paySalaryAdvanceAction } from "@/app/(app)/finance/actions";
-import { initialFinanceState, type FinanceActionState } from "@/lib/finance/form-state";
 import type { Dictionary } from "@/i18n";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
 import { toDateInput, todayUtc } from "@/lib/hr/format";
-
-function ErrorAlert({ state }: { state: FinanceActionState }) {
-  if (state.status !== "error" || !state.message) return null;
-  return <ActionErrorToast message={state.message} />;
-}
+import { desktopBridge } from "@/lib/desktop/bridge";
+import { useFinanceAction } from "./use-finance-action";
 
 export function SalaryAdvanceForm({
   t,
@@ -25,15 +21,33 @@ export function SalaryAdvanceForm({
   employees: { id: string; label: string }[];
   cancelHref: string;
 }) {
-  const [state, formAction] = useActionState<FinanceActionState, FormData>(
-    createSalaryAdvanceAction,
-    initialFinanceState,
-  );
+  const router = useRouter();
+  const { state, pending, submit } = useFinanceAction(createSalaryAdvanceAction);
   const errors = state.fieldErrors ?? {};
 
   return (
-    <form action={formAction} className="space-y-5" noValidate>
-      <ErrorAlert state={state} />
+    <form
+      onSubmit={(event) =>
+        void submit(event, async (form) => {
+          function value(key: string): string {
+            const entry = form.get(key);
+            return typeof entry === "string" ? entry.trim() : "";
+          }
+          const { id } = await desktopBridge()!.saveSalaryAdvance({
+            employeeId: value("employeeId"),
+            amount: Number(value("amount")),
+            recoveryMonths: Number(value("recoveryMonths")),
+            requestDate: value("requestDate"),
+            purpose: value("purpose"),
+          });
+          router.push(`/finance/salary-advances/${id}?saved=salaryAdvance`);
+        })
+      }
+      className="space-y-5"
+      noValidate
+    >
+      <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
+      {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
       <section className="card">
         <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
           <Field label={t.finance.salaryAdvances.employee} htmlFor="advance-employee" required error={errors.employeeId?.[0]}>
@@ -110,17 +124,33 @@ export function SalaryAdvanceWorkflow({
   advanceId: string;
   canPay: boolean;
 }) {
-  const [payState, payAction] = useActionState<FinanceActionState, FormData>(
-    paySalaryAdvanceAction,
-    initialFinanceState,
-  );
+  const router = useRouter();
+  const pathname = usePathname();
+  const { state, pending, submit } = useFinanceAction(paySalaryAdvanceAction);
 
   if (!canPay) return null;
 
   return (
-    <form action={payAction} className="space-y-3">
+    <form
+      onSubmit={(event) =>
+        void submit(event, async (form) => {
+          function value(key: string): string {
+            const entry = form.get(key);
+            return typeof entry === "string" ? entry.trim() : "";
+          }
+          await desktopBridge()!.paySalaryAdvance({
+            advanceId,
+            paidOn: value("paidOn"),
+            paymentReference: value("paymentReference"),
+          });
+          router.push(`${pathname}?saved=salaryAdvancePaid`);
+        })
+      }
+      className="space-y-3"
+    >
       <input type="hidden" name="advanceId" value={advanceId} />
-      <ErrorAlert state={payState} />
+      <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
+      {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
       <h3 className="section-title">{t.finance.salaryAdvances.payTitle}</h3>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={t.finance.salaryAdvances.paidAt} htmlFor="advance-paid-at">

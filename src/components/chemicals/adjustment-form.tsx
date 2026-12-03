@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
 import { createAdjustmentAction } from "@/app/(app)/chemicals/actions";
 import { initialChemState, type ChemActionState } from "@/lib/chemicals/form-state";
@@ -11,6 +12,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
+import { desktopBridge } from "@/lib/desktop/bridge";
 
 type BatchOption = {
   id: string;
@@ -34,13 +36,43 @@ export function AdjustmentForm({
     createAdjustmentAction,
     initialChemState,
   );
-  const errors = state.fieldErrors ?? {};
+  const router = useRouter();
+  const [offlineState, setOfflineState] = useState<ChemActionState>(initialChemState);
+  const errors = offlineState.fieldErrors ?? state.fieldErrors ?? {};
+  const message =
+    offlineState.status === "error" ? offlineState.message : state.status === "error" ? state.message : undefined;
   const [batchId, setBatchId] = useState(defaultBatchId ?? "");
   const selected = batches.find((batch) => batch.id === batchId);
 
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    const bridge = desktopBridge();
+    if (!bridge) return;
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const value = (key: string) => {
+      const entry = form.get(key);
+      return typeof entry === "string" ? entry.trim() : "";
+    };
+    try {
+      await bridge.saveChemicalAdjustment({
+        adjustmentDate: value("adjustmentDate"),
+        batchId: value("batchId"),
+        type: value("type") || "POSITIVE",
+        quantity: Number(value("quantity")),
+        reason: value("reason"),
+      });
+      // The adjustment register is rebuilt from the local snapshot.
+      router.push("/chemicals/adjustments");
+    } catch (error) {
+      const text = error instanceof Error ? error.message : String(error);
+      const marker = text.lastIndexOf("Error: ");
+      setOfflineState({ status: "error", message: marker >= 0 ? text.slice(marker + 7) : text });
+    }
+  }
+
   return (
-    <form action={formAction} className="space-y-5" noValidate>
-      {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
+    <form action={formAction} onSubmit={onSubmit} className="space-y-5" noValidate>
+      {message ? <ActionErrorToast message={message} /> : null}
 
       <section className="card">
         <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">

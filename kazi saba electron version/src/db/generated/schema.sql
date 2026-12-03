@@ -36,7 +36,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS "Location_code_key" ON "Location" ("code");
 CREATE TABLE IF NOT EXISTS "User" (
   "id" TEXT PRIMARY KEY,
   "email" TEXT NOT NULL,
-  "passwordHash" TEXT NOT NULL,
+  "passwordHash" TEXT,
   "fullName" TEXT NOT NULL,
   "phone" TEXT,
   "employeeNumber" TEXT,
@@ -335,7 +335,7 @@ CREATE TABLE IF NOT EXISTS "HrDocument" (
   "fileName" TEXT NOT NULL,
   "mimeType" TEXT NOT NULL,
   "size" INTEGER NOT NULL,
-  "storageKey" TEXT NOT NULL,
+  "storageKey" TEXT,
   "employeeId" TEXT,
   "contractId" TEXT,
   "externalContractId" TEXT,

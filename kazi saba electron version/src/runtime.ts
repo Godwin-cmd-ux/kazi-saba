@@ -57,6 +57,9 @@ export function createDesktopRuntime(options: DesktopRuntimeOptions = {}): Deskt
     fullSnapshotIntervalMs: config.sync.fullSnapshotIntervalMs,
     snapshotMaxAgeMs: config.sync.snapshotMaxAgeMs,
     now: options.now,
+    // Sync failures were previously invisible: the default logger is a no-op,
+    // so a failed snapshot left an empty mirror with no trace. Persist them.
+    logger: (message, detail) => store.log("warn", message, detail),
   });
 
   const monitor =

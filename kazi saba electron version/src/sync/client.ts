@@ -42,6 +42,11 @@ export type SnapshotManifest = {
   resources: SnapshotResource[];
 };
 
+export type SyncMembership = {
+  userRoles: Array<{ userId: string; roleId: string }>;
+  rolePermissions: Array<{ roleId: string; permissionId: string }>;
+};
+
 export type SnapshotPage = {
   resource: string;
   rows: RecordRow[];
@@ -272,6 +277,34 @@ export class SyncClient {
       nextCursor: typeof body.nextCursor === "string" ? body.nextCursor : null,
       serverTime: String(body.serverTime ?? new Date().toISOString()),
       full: body.full !== false,
+    };
+  }
+
+  /**
+   * Role membership and role permissions for the administration screens.
+   * These tables have composite keys and no `id`, so they are not part of the
+   * generic snapshot; an older backend without the feed simply returns none.
+   */
+  async membership(): Promise<SyncMembership> {
+    const response = await this.request("/membership", { method: "GET" });
+    if (response.status === 404) return { userRoles: [], rolePermissions: [] };
+    if (response.status === 401 || response.status === 403) throw new SyncAuthError();
+    if (!response.ok) {
+      throw new SyncHttpError(response.status, `Membership fetch failed (${response.status})`);
+    }
+    const body = await this.readJson(response);
+    if (!isRecord(body)) return { userRoles: [], rolePermissions: [] };
+    const userRoles = Array.isArray(body.userRoles) ? body.userRoles : [];
+    const rolePermissions = Array.isArray(body.rolePermissions) ? body.rolePermissions : [];
+    return {
+      userRoles: userRoles.filter(isRecord).map((row) => ({
+        userId: String(row.userId ?? ""),
+        roleId: String(row.roleId ?? ""),
+      })).filter((row) => row.userId && row.roleId),
+      rolePermissions: rolePermissions.filter(isRecord).map((row) => ({
+        roleId: String(row.roleId ?? ""),
+        permissionId: String(row.permissionId ?? ""),
+      })).filter((row) => row.roleId && row.permissionId),
     };
   }
 

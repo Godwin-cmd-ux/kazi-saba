@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/rbac";
+import { hasDepartmentAccess } from "@/lib/hr/access";
 import { elutionHours, elutionJobDate } from "@/lib/engineering/format";
 import { serializeRow } from "./models";
 import type { DesktopOperation, DesktopOperationResult } from "./protocol";
@@ -60,6 +61,9 @@ export async function applyElutionOperation(
   const definition = resourceDefinition("ElutionJob");
   if (!definition?.write) {
     return rejected(operation, "READ_ONLY_RESOURCE", "Elution writes are unavailable.");
+  }
+  if (!hasDepartmentAccess(user, "engineering")) {
+    return rejected(operation, "FORBIDDEN", "You are not allowed to record elution jobs.");
   }
   if (operation.type === "DELETE") {
     return rejected(operation, "DELETE_NOT_SUPPORTED", "Elution jobs are not deleted.");

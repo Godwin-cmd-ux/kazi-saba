@@ -1,35 +1,15 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import type { ReactNode } from "react";
-import { PackageCheck, Scale } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
-import { StatusBadge } from "@/components/ui/badge";
-import { FormAlert } from "@/components/ui/alert";
-import { FlashToast } from "@/components/ui/flash-toast";
-import { PurchaseCustodyForm } from "@/components/gold/purchase-custody-form";
-import { ClearanceStatusCard } from "@/components/finance/clearance-status";
+import { PurchaseDetailView, type PurchaseDetailRow } from "@/components/gold/purchase-detail-view";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess, canDo } from "@/lib/hr/access";
-import { formatDay, formatDayTime, formatTzs } from "@/lib/hr/format";
-import { formatGrams, formatPurity, goldStatusKey, kycNumber, lotNumber, purchaseNumber } from "@/lib/gold/format";
-import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
 import { sourceClearance } from "@/lib/finance/clearance";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
   return { title: t.gold.purchases.title };
-}
-
-function Detail({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">{label}</dt>
-      <dd className="mt-0.5 break-words text-[13px] font-medium text-ink">{value || "—"}</dd>
-    </div>
-  );
 }
 
 export default async function PurchaseDetailPage({
@@ -61,7 +41,6 @@ export default async function PurchaseDetailPage({
   if (!purchase) notFound();
 
   const p = t.gold.purchases;
-  const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const savedMessage =
     query.saved === "created"
       ? p.created
@@ -74,10 +53,7 @@ export default async function PurchaseDetailPage({
             : null;
 
   const clearance = await sourceClearance(prisma, "gold_purchase", purchase.id);
-  const canReceive =
-    purchase.status === "APPROVED" &&
-    clearance?.status === "CLEARED" &&
-    canDo(user, "gold.purchases.receive");
+  const canReceive = canDo(user, "gold.purchases.receive");
   const locations = canReceive
     ? await prisma.location.findMany({
         where: { department: { code: "GOLD" } },
@@ -86,144 +62,43 @@ export default async function PurchaseDetailPage({
       })
     : [];
 
+  const viewPurchase: PurchaseDetailRow = {
+    id: purchase.id,
+    seq: purchase.seq,
+    purchaseDate: purchase.purchaseDate.toISOString(),
+    kycId: purchase.kyc.id,
+    kycSeq: purchase.kyc.seq,
+    sellerName: purchase.kyc.legalName,
+    grossWeight: Number(purchase.grossWeight),
+    purity: Number(purchase.purity),
+    fineWeight: Number(purchase.fineWeight),
+    unitPriceTzs: Number(purchase.unitPriceTzs),
+    grossValue: Number(purchase.grossValue),
+    deductions: Number(purchase.deductions),
+    netPayable: Number(purchase.netPayable),
+    paymentMethod: purchase.paymentMethod,
+    paymentReference: purchase.paymentReference,
+    notes: purchase.notes,
+    status: purchase.status,
+    createdByName: purchase.createdBy.fullName,
+    approvedByName: purchase.approvedBy?.fullName ?? null,
+    receivedByName: purchase.receivedBy?.fullName ?? null,
+    custodyLocationName: purchase.custodyLocation?.name ?? null,
+    lotSeq: purchase.lot?.seq ?? null,
+    receivedAt: purchase.receivedAt?.toISOString() ?? null,
+    custodyNote: purchase.custodyNote,
+  };
+
   return (
-    <div className="mx-auto max-w-[1100px] space-y-5">
-      <ReportPrintHeader
-        title={purchaseNumber(purchase.seq, purchase.purchaseDate)}
-        filters={[purchase.kyc.legalName, p.statuses[purchase.status]]}
-      />
-      <div className="print-hidden">
-        <PageHeader
-          eyebrow={t.gold.eyebrow}
-          title={purchaseNumber(purchase.seq, purchase.purchaseDate)}
-          description={purchase.kyc.legalName}
-          backHref="/gold/purchases"
-          backLabel={p.backToList}
-          actions={<PrintReportButton label={t.common.print} />}
-        />
-      </div>
-
-      {savedMessage ? <FlashToast>{savedMessage}</FlashToast> : null}
-
-      <div className="grid gap-5 lg:grid-cols-3">
-        <div className="space-y-5 lg:col-span-2">
-          <section className="card">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
-              <div>
-                <h2 className="section-title">{p.number}</h2>
-                <p className="mt-0.5 font-mono text-[11.5px] text-muted">
-                  {purchaseNumber(purchase.seq, purchase.purchaseDate)}
-                </p>
-              </div>
-              <StatusBadge status={goldStatusKey(purchase.status)} label={p.statuses[purchase.status]} />
-            </div>
-            <dl className="grid gap-x-6 gap-y-4 p-5 sm:grid-cols-2 sm:p-6">
-              <Detail
-                label={p.seller}
-                value={
-                  <Link
-                    href={`/gold/kyc/${purchase.kyc.id}`}
-                    className="text-navy hover:text-orange-700 hover:underline"
-                  >
-                    {purchase.kyc.legalName}
-                    <span className="ml-1.5 font-mono text-[10.5px] text-muted">
-                      {kycNumber(purchase.kyc.seq)}
-                    </span>
-                  </Link>
-                }
-              />
-              <Detail label={p.date} value={formatDay(purchase.purchaseDate, localeKey)} />
-              <Detail label={p.grossWeight} value={`${formatGrams(purchase.grossWeight, localeKey)} g`} />
-              <Detail label={p.purity} value={formatPurity(purchase.purity, localeKey)} />
-              <Detail label={p.fineWeight} value={`${formatGrams(purchase.fineWeight, localeKey)} g`} />
-              <Detail label={p.unitPrice} value={formatTzs(purchase.unitPriceTzs)} />
-              <Detail label={p.grossValue} value={formatTzs(purchase.grossValue)} />
-              <Detail label={p.deductions} value={formatTzs(purchase.deductions)} />
-              <Detail label={p.netPayable} value={<span className="text-orange-700">{formatTzs(purchase.netPayable)}</span>} />
-              <Detail label={p.paymentMethod} value={t.gold.paymentMethods[purchase.paymentMethod]} />
-              <Detail label={p.paymentReference} value={purchase.paymentReference} />
-              <Detail label={p.createdBy} value={purchase.createdBy.fullName} />
-              <Detail label={p.notes} value={purchase.notes} />
-            </dl>
-          </section>
-
-          <section className="card">
-            <div className="border-b border-line px-5 py-4 sm:px-6">
-              <div className="flex items-center gap-2">
-                <Scale className="h-4 w-4 text-orange-600" aria-hidden />
-                <h2 className="section-title">{p.computationTitle}</h2>
-              </div>
-              <p className="mt-1 text-[11.5px] text-muted">{p.computationBody}</p>
-            </div>
-            <dl className="grid gap-3 p-5 sm:grid-cols-3 sm:p-6">
-              <Detail label={p.grossWeight} value={`${formatGrams(purchase.grossWeight, localeKey)} g`} />
-              <Detail label={p.purity} value={formatPurity(purchase.purity, localeKey)} />
-              <Detail label={p.fineWeight} value={`${formatGrams(purchase.fineWeight, localeKey)} g`} />
-            </dl>
-          </section>
-
-          <section className="card">
-            <div className="border-b border-line px-5 py-4 sm:px-6">
-              <div className="flex items-center gap-2">
-                <PackageCheck className="h-4 w-4 text-navy" aria-hidden />
-                <h2 className="section-title">{p.custodyTitle}</h2>
-              </div>
-              <p className="mt-1 text-[12px] leading-5 text-muted">{p.custodyBody}</p>
-            </div>
-            {purchase.status === "RECEIVED" ? (
-              <dl className="grid gap-x-6 gap-y-4 p-5 sm:grid-cols-2 sm:p-6">
-                <Detail label={p.custodyLocation} value={purchase.custodyLocation?.name} />
-                <Detail label={t.gold.inventory.lotNumber} value={purchase.lot ? lotNumber(purchase.lot.seq) : null} />
-                <Detail label={p.receivedBy} value={purchase.receivedBy?.fullName} />
-                <Detail
-                  label={p.approvedOn}
-                  value={purchase.receivedAt ? formatDayTime(purchase.receivedAt, localeKey) : null}
-                />
-                <Detail label={p.custodyNote} value={purchase.custodyNote} />
-              </dl>
-            ) : purchase.status === "APPROVED" ? (
-              <div className="p-5 sm:p-6 print-hidden">
-                {canReceive ? (
-                  <PurchaseCustodyForm
-                    t={t}
-                    purchaseId={purchase.id}
-                    locations={locations.map((location) => ({
-                      id: location.id,
-                      label: `${location.name} (${location.code})`,
-                    }))}
-                  />
-                ) : (
-                  <p className="text-[12.5px] text-muted">{t.gold.validation.notAllowed}</p>
-                )}
-              </div>
-            ) : (
-              <p className="px-5 py-6 text-[12.5px] text-muted">{p.custodyPending}</p>
-            )}
-          </section>
-        </div>
-
-        <aside className="space-y-5">
-          {clearance ? (
-            <ClearanceStatusCard
-              clearance={clearance}
-              t={t}
-              locale={locale}
-              canOpen={canDo(user, "finance.clearance.view")}
-            />
-          ) : (
-            <section className="card p-5">
-              <FormAlert tone="error">{t.gold.validation.notAllowed}</FormAlert>
-            </section>
-          )}
-
-          <section className="card card-pad">
-            <dl className="space-y-3">
-              <Detail label={p.netPayable} value={<span className="text-[15px] font-bold text-navy">{formatTzs(purchase.netPayable)}</span>} />
-              <Detail label={p.paymentMethod} value={t.gold.paymentMethods[purchase.paymentMethod]} />
-            </dl>
-          </section>
-        </aside>
-      </div>
-    </div>
+    <PurchaseDetailView
+      t={t}
+      locale={locale}
+      initialPurchase={viewPurchase}
+      initialClearance={clearance}
+      initialLocations={locations}
+      canOpenClearance={canDo(user, "finance.clearance.view")}
+      canReceivePermission={canReceive}
+      savedMessage={savedMessage}
+    />
   );
 }

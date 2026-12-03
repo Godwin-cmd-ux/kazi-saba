@@ -31,8 +31,7 @@ export default async function EditPerformanceReportPage({
     (report.status !== "DRAFT" && report.status !== "RETURNED") ||
     report.submittedById !== user.id ||
     !report.employee ||
-    report.employee.status !== "ACTIVE" ||
-    report.employee.department.code !== "OTHER"
+    report.employee.status !== "ACTIVE"
   ) {
     redirect(`/management/performance/${report.id}`);
   }

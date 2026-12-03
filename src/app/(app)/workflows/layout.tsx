@@ -5,12 +5,19 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth/session";
 import { getDictionary } from "@/lib/locale";
 import { canUseEmployeeWorkflows } from "@/lib/hr/access";
+import { hasPermission } from "@/lib/rbac";
 import { hasAnyPermission } from "@/lib/rbac";
 
 export default async function WorkflowsLayout({ children }: { children: ReactNode }) {
   const [{ t }, user] = await Promise.all([getDictionary(), requireUser()]);
+  // Department leave/performance representation is a management function. A
+  // representative (an HR officer or the Super Administrator) is not
+  // necessarily an employee of a department, so "can use employee workflows"
+  // must not close these pages to them — that hid the department leave page
+  // behind a 404 on both the website and the desktop.
+  const canRepresentDepartments = hasPermission(user, "workflows.leave.represent");
   if (
-    !canUseEmployeeWorkflows(user) ||
+    (!canUseEmployeeWorkflows(user) && !canRepresentDepartments) ||
     !hasAnyPermission(user, [
       "workflows.leave.view",
       "workflows.leave.create",

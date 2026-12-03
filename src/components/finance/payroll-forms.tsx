@@ -1,14 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import {
   generatePayrollAction,
   postPayrollAction,
   recalculatePayrollAction,
   submitPayrollAction,
 } from "@/app/(app)/finance/actions";
-import { initialFinanceState, type FinanceActionState } from "@/lib/finance/form-state";
 import type { Dictionary } from "@/i18n";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
@@ -16,11 +15,8 @@ import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
 import { MONTHS, monthLabel } from "@/lib/finance/format";
 import { todayUtc } from "@/lib/hr/format";
-
-function ErrorAlert({ state }: { state: FinanceActionState }) {
-  if (state.status !== "error" || !state.message) return null;
-  return <ActionErrorToast message={state.message} />;
-}
+import { desktopBridge } from "@/lib/desktop/bridge";
+import { useFinanceAction } from "./use-finance-action";
 
 export function PayrollGenerateForm({
   t,
@@ -31,16 +27,32 @@ export function PayrollGenerateForm({
   localeKey: string;
   cancelHref: string;
 }) {
-  const [state, formAction] = useActionState<FinanceActionState, FormData>(
-    generatePayrollAction,
-    initialFinanceState,
-  );
+  const router = useRouter();
+  const { state, pending, submit } = useFinanceAction(generatePayrollAction);
   const errors = state.fieldErrors ?? {};
   const now = todayUtc();
 
   return (
-    <form action={formAction} className="space-y-5" noValidate>
-      <ErrorAlert state={state} />
+    <form
+      onSubmit={(event) =>
+        void submit(event, async (form) => {
+          function value(key: string): string {
+            const entry = form.get(key);
+            return typeof entry === "string" ? entry.trim() : "";
+          }
+          const { id } = await desktopBridge()!.generatePayrollRun({
+            year: Number(value("year")),
+            month: Number(value("month")),
+            notes: value("notes"),
+          });
+          router.push(`/finance/payroll/${id}?saved=payroll`);
+        })
+      }
+      className="space-y-5"
+      noValidate
+    >
+      <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
+      {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
       <section className="card">
         <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
           <Field label={t.finance.payroll.year} htmlFor="payroll-year" required error={errors.year?.[0]}>
@@ -94,34 +106,46 @@ export function PayrollWorkflow({
   canSubmit: boolean;
   canPost: boolean;
 }) {
-  const [recalcState, recalcAction] = useActionState<FinanceActionState, FormData>(
-    recalculatePayrollAction,
-    initialFinanceState,
-  );
-  const [submitState, submitAction] = useActionState<FinanceActionState, FormData>(
-    submitPayrollAction,
-    initialFinanceState,
-  );
-  const [postState, postAction] = useActionState<FinanceActionState, FormData>(
-    postPayrollAction,
-    initialFinanceState,
-  );
+  const router = useRouter();
+  const pathname = usePathname();
+  const recalc = useFinanceAction(recalculatePayrollAction);
+  const submit = useFinanceAction(submitPayrollAction);
+  const post = useFinanceAction(postPayrollAction);
 
   return (
     <div className="space-y-4">
       {status === "DRAFT" && canSubmit ? (
         <>
-          <form action={recalcAction}>
+          <form
+            onSubmit={(event) =>
+              void recalc.submit(event, async () => {
+                await desktopBridge()!.recalculatePayrollRun({ runId });
+                router.push(`${pathname}?saved=recalculated`);
+              })
+            }
+          >
             <input type="hidden" name="runId" value={runId} />
-            <ErrorAlert state={recalcState} />
+            {recalc.state.status === "error" && recalc.state.message ? (
+              <ActionErrorToast message={recalc.state.message} />
+            ) : null}
             <p className="mb-2 text-hint text-muted">{t.finance.payroll.recalculateNote}</p>
             <SubmitButton pendingLabel={t.common.loading} variant="secondary">
               {t.finance.payroll.recalculate}
             </SubmitButton>
           </form>
-          <form action={submitAction} className="border-t border-line pt-4">
+          <form
+            onSubmit={(event) =>
+              void submit.submit(event, async () => {
+                await desktopBridge()!.submitPayrollRun({ runId });
+                router.push(`${pathname}?saved=payrollSubmitted`);
+              })
+            }
+            className="border-t border-line pt-4"
+          >
             <input type="hidden" name="runId" value={runId} />
-            <ErrorAlert state={submitState} />
+            {submit.state.status === "error" && submit.state.message ? (
+              <ActionErrorToast message={submit.state.message} />
+            ) : null}
             <SubmitButton pendingLabel={t.common.loading} variant="navy">
               {t.finance.payroll.submit}
             </SubmitButton>
@@ -130,9 +154,18 @@ export function PayrollWorkflow({
       ) : null}
 
       {status === "APPROVED" && canPost ? (
-        <form action={postAction}>
+        <form
+          onSubmit={(event) =>
+            void post.submit(event, async () => {
+              await desktopBridge()!.postPayrollRun({ runId });
+              router.push(`${pathname}?saved=payrollPosted`);
+            })
+          }
+        >
           <input type="hidden" name="runId" value={runId} />
-          <ErrorAlert state={postState} />
+          {post.state.status === "error" && post.state.message ? (
+            <ActionErrorToast message={post.state.message} />
+          ) : null}
           <SubmitButton pendingLabel={t.common.loading} variant="navy">
             {t.finance.payroll.post}
           </SubmitButton>

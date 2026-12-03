@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
 import { createSaleAction } from "@/app/(app)/gold/actions";
 import { initialGoldState, type GoldActionState } from "@/lib/gold/form-state";
@@ -11,6 +12,13 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
+import { desktopBridge } from "@/lib/desktop/bridge";
+
+function errorMessage(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error);
+  const marker = text.lastIndexOf("Error: ");
+  return marker >= 0 ? text.slice(marker + 7) : text;
+}
 
 type VaultOption = { id: string; label: string; available: number };
 
@@ -29,11 +37,13 @@ export function SaleForm({
   localeKey: string;
 }) {
   const s = t.gold.sales;
+  const router = useRouter();
   const [state, formAction] = useActionState<GoldActionState, FormData>(
     createSaleAction,
     initialGoldState,
   );
   const errors = state.fieldErrors ?? {};
+  const [offlineMessage, setOfflineMessage] = useState<string | null>(null);
   const [locationId, setLocationId] = useState("");
   const [gross, setGross] = useState("");
   const [purity, setPurity] = useState("");
@@ -47,8 +57,42 @@ export function SaleForm({
   const total = fine * priceValue;
 
   return (
-    <form action={formAction} className="space-y-5" noValidate>
+    <form
+      action={formAction}
+      className="space-y-5"
+      noValidate
+      onSubmit={(event) => {
+        const bridge = desktopBridge();
+        if (!bridge) return;
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        const value = (key: string) => {
+          const entry = data.get(key);
+          return typeof entry === "string" ? entry : "";
+        };
+        void (async () => {
+          try {
+            await bridge.saveGoldSale({
+              saleDate: value("saleDate"),
+              buyerName: value("buyerName"),
+              buyerContact: value("buyerContact"),
+              locationId: value("locationId"),
+              grossWeight: Number(value("grossWeight")),
+              purity: Number(value("purity")),
+              unitPriceTzs: Number(value("unitPriceTzs")),
+              paymentMethod: value("paymentMethod"),
+              paymentReference: value("paymentReference"),
+              notes: value("notes"),
+            });
+            router.push("/gold/sales?created=1");
+          } catch (error) {
+            setOfflineMessage(errorMessage(error));
+          }
+        })();
+      }}
+    >
       {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
+      {offlineMessage ? <ActionErrorToast message={offlineMessage} /> : null}
 
       <section className="card">
         <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { createReceiptAction } from "@/app/(app)/chemicals/actions";
@@ -11,6 +12,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
+import { desktopBridge } from "@/lib/desktop/bridge";
 
 type Row = { key: number; chemicalId: string; locationId: string };
 
@@ -29,7 +31,11 @@ export function ReceiptForm({
     createReceiptAction,
     initialChemState,
   );
-  const errors = state.fieldErrors ?? {};
+  const router = useRouter();
+  const [offlineState, setOfflineState] = useState<ChemActionState>(initialChemState);
+  const errors = offlineState.fieldErrors ?? state.fieldErrors ?? {};
+  const message =
+    offlineState.status === "error" ? offlineState.message : state.status === "error" ? state.message : undefined;
   const [rows, setRows] = useState<Row[]>([{ key: 1, chemicalId: "", locationId: "" }]);
   const [nextKey, setNextKey] = useState(2);
 
@@ -54,9 +60,55 @@ export function ReceiptForm({
     setRows((prev) => prev.map((row) => (row.key === key ? { ...row, locationId } : row)));
   };
 
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    const bridge = desktopBridge();
+    if (!bridge) return;
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const value = (key: string) => {
+      const entry = form.get(key);
+      return typeof entry === "string" ? entry.trim() : "";
+    };
+    const chemicalIds = form.getAll("lineChemicalId");
+    const batchNumbers = form.getAll("lineBatchNumber");
+    const locationIds = form.getAll("lineLocationId");
+    const quantities = form.getAll("lineQuantity");
+    const expiries = form.getAll("lineExpiryDate");
+    const sdsVersions = form.getAll("lineSdsVersion");
+    const unitCosts = form.getAll("lineUnitCost");
+    const lineAt = (list: FormDataEntryValue[], index: number) => {
+      const entry = list[index];
+      return typeof entry === "string" ? entry.trim() : "";
+    };
+    const lines = chemicalIds.map((_, index) => ({
+      chemicalId: lineAt(chemicalIds, index),
+      batchNumber: lineAt(batchNumbers, index),
+      locationId: lineAt(locationIds, index),
+      quantity: Number(lineAt(quantities, index)),
+      expiryDate: lineAt(expiries, index) || null,
+      sdsVersion: lineAt(sdsVersions, index) || null,
+      unitCostTzs: lineAt(unitCosts, index) ? Number(lineAt(unitCosts, index)) : null,
+    }));
+    try {
+      await bridge.saveChemicalReceipt({
+        receivedDate: value("receivedDate"),
+        supplierName: value("supplierName"),
+        deliveryNoteRef: value("deliveryNoteRef") || null,
+        notes: value("notes") || null,
+        lines,
+      });
+      // The receipt register is rebuilt from the local snapshot.
+      router.push("/chemicals/receipts");
+    } catch (error) {
+      const text = error instanceof Error ? error.message : String(error);
+      const marker = text.lastIndexOf("Error: ");
+      setOfflineState({ status: "error", message: marker >= 0 ? text.slice(marker + 7) : text });
+    }
+  }
+
   return (
-    <form action={formAction} className="space-y-5" noValidate>
-      {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
+    <form action={formAction} onSubmit={onSubmit} className="space-y-5" noValidate>
+      {message ? <ActionErrorToast message={message} /> : null}
 
       <section className="card">
         <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">

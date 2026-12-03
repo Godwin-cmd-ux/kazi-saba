@@ -12,6 +12,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { buttonClasses } from "@/components/ui/button";
 import { desktopBridge } from "@/lib/desktop/bridge";
+import { useOfflineSaveNotice } from "./use-offline-save";
 
 function messageOf(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
@@ -73,7 +74,7 @@ export function PerformanceForm({
   t: Dictionary;
   mode: "create" | "edit";
   departments: { id: string; label: string }[];
-  employees?: { id: string; label: string }[];
+  employees?: { id: string; label: string; departmentId: string }[];
   reportId?: string;
   cancelHref: string;
   isReturned?: boolean;
@@ -88,6 +89,10 @@ export function PerformanceForm({
   };
 }) {
   const router = useRouter();
+  const confirmOfflineSave = useOfflineSaveNotice(t.management.savedOffline);
+  // The report belongs to the department of the employee it is filed for, so
+  // choosing an employee moves the (read-only) department with it.
+  const [departmentId, setDepartmentId] = useState(defaultValues.departmentId);
   const [state, formAction] = useActionState<HrActionState, FormData>(
     savePerformanceReportAction,
     initialHrState,
@@ -119,7 +124,7 @@ export function PerformanceForm({
       const saved = await bridge.savePerformanceReport({
         ...(mode === "edit" && reportId ? { reportId } : {}),
         employeeId: value("employeeId") || defaultValues.employeeId || "",
-        departmentId: value("departmentId") || defaultValues.departmentId,
+        departmentId: value("departmentId") || departmentId,
         reportDate: value("reportDate"),
         workCompleted: value("workCompleted"),
         activities: value("activities") || null,
@@ -127,6 +132,7 @@ export function PerformanceForm({
         challenges: value("challenges") || null,
         intent,
       });
+      if (await confirmOfflineSave()) return;
       const base = window.location.pathname.startsWith("/workflows")
         ? "/workflows/performance"
         : "/management/performance";
@@ -164,6 +170,10 @@ export function PerformanceForm({
                 defaultValue={defaultValues.employeeId}
                 invalid={Boolean(errors.employeeId)}
                 required
+                onChange={(event) => {
+                  const next = employees?.find((employee) => employee.id === event.target.value);
+                  if (next) setDepartmentId(next.departmentId);
+                }}
               >
                 <option value="">{t.management.fields.selectOption}</option>
                 {employees.map((employee) => (
@@ -180,10 +190,10 @@ export function PerformanceForm({
             required
             error={errors.departmentId?.[0]}
           >
-            <input type="hidden" name="departmentId" value={defaultValues.departmentId} />
+            <input type="hidden" name="departmentId" value={departmentId} />
             <Input
               id="departmentId"
-              value={departments.find((department) => department.id === defaultValues.departmentId)?.label ?? ""}
+              value={departments.find((department) => department.id === departmentId)?.label ?? ""}
               readOnly
               aria-readonly="true"
             />

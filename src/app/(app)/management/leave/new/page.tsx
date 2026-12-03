@@ -4,9 +4,8 @@ import { LeaveRequestForm } from "@/components/hr/leave-form";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
-import { assertDepartmentAccess, assertPageAccess } from "@/lib/hr/access";
+import { assertDepartmentAccess, assertPageAccess, recordableDepartmentCodes } from "@/lib/hr/access";
 import { employeeNumber } from "@/lib/hr/format";
-import { OTHER_DEPARTMENT_CODE } from "@/lib/hr/departments";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -22,10 +21,16 @@ export default async function NewLeaveRequestPage({
   assertDepartmentAccess(user, "management");
   assertPageAccess(user, ["management.leave.request"]);
 
+  // A request entered by management is for any active employee; pinning the
+  // list to the "Other" department (which has no employees) left the picker
+  // empty, so no leave request could ever be submitted.
   const employees = await prisma.employee.findMany({
-    where: { status: "ACTIVE", department: { code: OTHER_DEPARTMENT_CODE } },
+    where: {
+      status: "ACTIVE",
+      department: { code: { in: recordableDepartmentCodes(user) } },
+    },
     orderBy: { fullName: "asc" },
-    select: { id: true, seq: true, fullName: true },
+    select: { id: true, seq: true, fullName: true, departmentId: true },
   });
 
   const defaultEmployeeId = employees.some((employee) => employee.id === params.employeeId)

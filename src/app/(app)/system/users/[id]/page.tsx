@@ -11,6 +11,7 @@ import { getDictionary } from "@/lib/locale";
 import { assertPageAccess } from "@/lib/hr/access";
 import { assignableRoleOptions } from "@/lib/system/roles";
 import { employeeNumber } from "@/lib/hr/format";
+import { DesktopUserEditor } from "@/components/system/desktop-admin";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -45,7 +46,7 @@ export default async function EditUserPage({
   ]);
   if (!target) notFound();
 
-  return (
+  const content = (
     <div className="mx-auto max-w-[900px] space-y-5">
       <PageHeader
         eyebrow={t.system.eyebrow}
@@ -96,5 +97,9 @@ export default async function EditUserPage({
         </div>
       </section>
     </div>
+  );
+
+  return (
+    <DesktopUserEditor t={t} locale={locale} userId={target.id} fallback={content} />
   );
 }

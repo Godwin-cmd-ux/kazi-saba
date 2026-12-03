@@ -7,7 +7,8 @@ import { ensureFinanceClearance, requireSourceClearance } from "@/lib/finance/cl
 import type { DesktopOperation, DesktopOperationResult } from "./protocol";
 import { serializeRow } from "./models";
 import { recordSatisfiesPayload } from "./idempotency";
-import { readableSelectFor, resourceDefinition, writableFieldsFor } from "./resources";
+import { readableSelectFor, resourceDefinition } from "./resources";
+import { pickWritable } from "./payload";
 
 type Validate = (
   definition: NonNullable<ReturnType<typeof resourceDefinition>>,
@@ -17,24 +18,6 @@ type Validate = (
 
 const COMMITTED_EXPENSE_STATUSES = ["SUBMITTED", "APPROVED", "PAID"] as const;
 const OPERATIONAL_STATUSES = ["DRAFT", "ACTIVE", "COMPLETED", "TERMINATED"];
-
-/**
- * The local outbox stores whole rows, including server-owned columns. Only
- * writable fields may reach validation, so the server never rejects a desktop
- * payload for carrying `seq`, `createdById`, `createdAt` or `updatedAt`.
- */
-function pickWritable(
-  definition: NonNullable<ReturnType<typeof resourceDefinition>>,
-  payload: unknown,
-): unknown {
-  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return payload;
-  const allowed = new Set(writableFieldsFor(definition));
-  return Object.fromEntries(
-    Object.entries(payload as Record<string, unknown>).filter(
-      ([key, value]) => key === "id" || (allowed.has(key) && value !== undefined),
-    ),
-  );
-}
 
 function rejected(operation: DesktopOperation, code: string, error: string): DesktopOperationResult {
   return { id: operation.id, status: "rejected", error, code };

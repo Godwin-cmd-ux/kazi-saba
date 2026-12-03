@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
 import { createPurchaseAction } from "@/app/(app)/gold/actions";
 import { initialGoldState, type GoldActionState } from "@/lib/gold/form-state";
@@ -11,6 +12,13 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
+import { desktopBridge } from "@/lib/desktop/bridge";
+
+function errorMessage(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error);
+  const marker = text.lastIndexOf("Error: ");
+  return marker >= 0 ? text.slice(marker + 7) : text;
+}
 
 type KycOption = { id: string; label: string };
 
@@ -31,11 +39,13 @@ export function PurchaseForm({
   defaultKycId?: string;
 }) {
   const p = t.gold.purchases;
+  const router = useRouter();
   const [state, formAction] = useActionState<GoldActionState, FormData>(
     createPurchaseAction,
     initialGoldState,
   );
   const errors = state.fieldErrors ?? {};
+  const [offlineMessage, setOfflineMessage] = useState<string | null>(null);
   const [gross, setGross] = useState("");
   const [purity, setPurity] = useState("");
   const [price, setPrice] = useState("");
@@ -50,8 +60,41 @@ export function PurchaseForm({
   const net = Math.max(0, total - deductionValue);
 
   return (
-    <form action={formAction} className="space-y-5" noValidate>
+    <form
+      action={formAction}
+      className="space-y-5"
+      noValidate
+      onSubmit={(event) => {
+        const bridge = desktopBridge();
+        if (!bridge) return;
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        const value = (key: string) => {
+          const entry = data.get(key);
+          return typeof entry === "string" ? entry : "";
+        };
+        void (async () => {
+          try {
+            await bridge.saveGoldPurchase({
+              purchaseDate: value("purchaseDate"),
+              kycId: value("kycId"),
+              grossWeight: Number(value("grossWeight")),
+              purity: Number(value("purity")),
+              unitPriceTzs: Number(value("unitPriceTzs")),
+              deductions: value("deductions") ? Number(value("deductions")) : 0,
+              paymentMethod: value("paymentMethod"),
+              paymentReference: value("paymentReference"),
+              notes: value("notes"),
+            });
+            router.push("/gold/purchases?created=1");
+          } catch (error) {
+            setOfflineMessage(errorMessage(error));
+          }
+        })();
+      }}
+    >
       {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
+      {offlineMessage ? <ActionErrorToast message={offlineMessage} /> : null}
 
       <section className="card">
         <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">

@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth/session";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess } from "@/lib/hr/access";
 import { permissionGroups } from "@/lib/system/roles";
+import { DesktopRoleEditor } from "@/components/system/desktop-admin";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -19,7 +20,7 @@ export default async function NewRolePage() {
   ]);
   assertPageAccess(user, ["roles.manage"]);
 
-  return (
+  const content = (
     <div className="mx-auto max-w-[1000px] space-y-5">
       <PageHeader
         eyebrow={t.system.eyebrow}
@@ -30,5 +31,9 @@ export default async function NewRolePage() {
       />
       <RoleForm t={t} mode="create" groups={groups} />
     </div>
+  );
+
+  return (
+    <DesktopRoleEditor t={t} mode="create" fallback={content} />
   );
 }

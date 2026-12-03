@@ -1,18 +1,14 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { Boxes, Scale, Vault } from "lucide-react";
-import { ReportPageHeader } from "@/components/ui/page-header";
-import { StatCard } from "@/components/ui/stat-card";
-import { Table, Td, Th, Tr } from "@/components/ui/data-table";
-import { StatusBadge, Badge } from "@/components/ui/badge";
-import { EmptyState } from "@/components/ui/empty-state";
+import {
+  InventoryView,
+  type InventoryLotRow,
+  type InventoryMovementRow,
+} from "@/components/gold/inventory-view";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess } from "@/lib/hr/access";
-import { formatDay, formatDayTime } from "@/lib/hr/format";
 import { locationBalances, totalCustody } from "@/lib/gold/ledger";
-import { formatGrams, formatPurity, goldStatusKey, lotNumber, purchaseNumber } from "@/lib/gold/format";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -24,12 +20,13 @@ export default async function InventoryPage({
 }: {
   searchParams: Promise<{ print?: string }>;
 }) {
-  const [{ t, locale }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
+  const [{ t, locale }, user, params] = await Promise.all([
+    getDictionary(),
+    requireUser(),
+    searchParams,
+  ]);
   assertPageAccess(user, ["gold.inventory.view"]);
   const printing = params.print === "1";
-
-  const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
-  const inv = t.gold.inventory;
 
   const [custody, locations, lots, movements] = await Promise.all([
     totalCustody(prisma),
@@ -41,7 +38,9 @@ export default async function InventoryPage({
     prisma.goldLot.findMany({
       include: {
         location: { select: { name: true } },
-        purchase: { select: { id: true, seq: true, purchaseDate: true, kyc: { select: { legalName: true } } } },
+        purchase: {
+          select: { id: true, seq: true, purchaseDate: true, kyc: { select: { legalName: true } } },
+        },
       },
       orderBy: [{ receivedAt: "desc" }],
       take: printing ? undefined : 20,
@@ -49,7 +48,6 @@ export default async function InventoryPage({
     prisma.goldMovement.findMany({
       include: {
         location: { select: { name: true } },
-        createdBy: { select: { fullName: true } },
         lot: { select: { seq: true } },
       },
       orderBy: [{ movedAt: "desc" }, { createdAt: "desc" }],
@@ -63,170 +61,44 @@ export default async function InventoryPage({
   );
   const lotCount = await prisma.goldLot.count();
 
+  const viewLots: InventoryLotRow[] = lots.map((lot) => ({
+    id: lot.id,
+    seq: lot.seq,
+    purchaseId: lot.purchase.id,
+    purchaseSeq: lot.purchase.seq,
+    purchaseDate: lot.purchase.purchaseDate.toISOString(),
+    sellerName: lot.purchase.kyc.legalName,
+    locationName: lot.location.name,
+    receivedAt: lot.receivedAt.toISOString(),
+    purity: Number(lot.purity),
+    fineWeight: Number(lot.fineWeight),
+    status: lot.status,
+  }));
+
+  const viewMovements: InventoryMovementRow[] = movements.map((movement) => ({
+    id: movement.id,
+    type: movement.type,
+    movedAt: movement.movedAt.toISOString(),
+    locationName: movement.location.name,
+    lotSeq: movement.lot?.seq ?? null,
+    fineWeight: Number(movement.fineWeight),
+  }));
+
   return (
-    <div className="mx-auto max-w-[1250px] space-y-5">
-      <ReportPageHeader
-        printTitle={inv.title}
-        printLabel={t.common.print}
-        eyebrow={t.gold.eyebrow}
-        title={inv.title}
-        description={inv.body}
-        backHref="/gold"
-        backLabel={t.gold.back}
-      />
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard
-          icon={Vault}
-          label={inv.totalFine}
-          value={`${formatGrams(custody.fine, localeKey)} g`}
-          tone="navy"
-        />
-        <StatCard
-          icon={Scale}
-          label={inv.totalGross}
-          value={`${formatGrams(custody.gross, localeKey)} g`}
-          tone="success"
-        />
-        <StatCard icon={Boxes} label={inv.totalLots} value={lotCount} tone="orange" />
-      </div>
-
-      <section className="card">
-        <div className="border-b border-line px-5 py-4 sm:px-6">
-          <h2 className="section-title">{inv.byLocation}</h2>
-        </div>
-        {locations.length === 0 ? (
-          <p className="px-5 py-8 text-center text-[12.5px] text-muted">{inv.noLots}</p>
-        ) : (
-          <ul className="divide-y divide-line">
-            {locations.map((location) => {
-              const balance = balances.get(location.id) ?? { fine: 0, gross: 0 };
-              return (
-                <li key={location.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 sm:px-6">
-                  <div className="min-w-0">
-                    <p className="text-[13px] font-semibold text-navy">{location.name}</p>
-                    <p className="mt-0.5 font-mono text-[11px] text-muted">{location.code}</p>
-                  </div>
-                  <div className="flex items-center gap-5 text-right">
-                    <div>
-                      <p className="text-[11px] uppercase tracking-wide text-muted">{inv.fine}</p>
-                      <p className="text-[13px] font-bold tabular-nums text-navy">
-                        {formatGrams(balance.fine, localeKey)} g
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] uppercase tracking-wide text-muted">{inv.gross}</p>
-                      <p className="text-[13px] font-semibold tabular-nums text-ink">
-                        {formatGrams(balance.gross, localeKey)} g
-                      </p>
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-
-      <section className="card overflow-hidden">
-        <div className="border-b border-line px-5 py-4 sm:px-6">
-          <h2 className="section-title">{inv.lotsTitle}</h2>
-          <p className="mt-0.5 text-[11.5px] text-muted">{inv.lotsBody}</p>
-        </div>
-        {lots.length === 0 ? (
-          <EmptyState icon={Boxes} title={inv.noLots} />
-        ) : (
-          <div className="overflow-x-auto">
-            <Table minWidth="min-w-[900px]">
-              <thead>
-                <tr>
-                  <Th>{inv.lotNumber}</Th>
-                  <Th>{inv.source}</Th>
-                  <Th>{inv.location}</Th>
-                  <Th>{inv.receivedOn}</Th>
-                  <Th align="right">{inv.purity}</Th>
-                  <Th align="right">{inv.fine}</Th>
-                  <Th>{inv.status}</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {lots.map((lot) => (
-                  <Tr key={lot.id}>
-                    <Td className="whitespace-nowrap font-mono text-[11px] text-muted">{lotNumber(lot.seq)}</Td>
-                    <Td>
-                      <Link
-                        href={`/gold/purchases/${lot.purchase.id}`}
-                        className="font-semibold text-navy hover:text-orange-700 hover:underline"
-                      >
-                        {lot.purchase.kyc.legalName}
-                      </Link>
-                      <p className="mt-0.5 font-mono text-[10.5px] text-muted">
-                        {purchaseNumber(lot.purchase.seq, lot.purchase.purchaseDate)}
-                      </p>
-                    </Td>
-                    <Td className="text-muted">{lot.location.name}</Td>
-                    <Td className="whitespace-nowrap text-muted">{formatDay(lot.receivedAt, localeKey)}</Td>
-                    <Td align="right" className="text-muted">
-                      {formatPurity(lot.purity, localeKey)}
-                    </Td>
-                    <Td align="right" className="font-semibold text-navy">
-                      {formatGrams(lot.fineWeight, localeKey)} g
-                    </Td>
-                    <Td>
-                      <StatusBadge status={goldStatusKey(lot.status)} label={inv.lotStatuses[lot.status]} />
-                    </Td>
-                  </Tr>
-                ))}
-              </tbody>
-            </Table>
-          </div>
-        )}
-      </section>
-
-      <section className="card overflow-hidden">
-        <div className="border-b border-line px-5 py-4 sm:px-6">
-          <h2 className="section-title">{inv.movementsTitle}</h2>
-          <p className="mt-0.5 text-[11.5px] text-muted">{inv.movementsBody}</p>
-        </div>
-        {movements.length === 0 ? (
-          <p className="px-5 py-8 text-center text-[12.5px] text-muted">{inv.noMovements}</p>
-        ) : (
-          <ul className="divide-y divide-line">
-            {movements.map((movement) => {
-              const inbound = movement.type === "RECEIPT" || movement.type === "TRANSFER_IN";
-              return (
-                <li key={movement.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 sm:px-6">
-                  <div className="min-w-0">
-                    <p className="text-[13px] font-semibold text-ink">
-                      {t.gold.register.types[movement.type]}
-                      {movement.lot ? (
-                        <span className="ml-2 font-mono text-[10.5px] font-normal text-muted">
-                          {lotNumber(movement.lot.seq)}
-                        </span>
-                      ) : null}
-                    </p>
-                    <p className="mt-0.5 text-[11.5px] text-muted">
-                      {movement.location.name} · {formatDayTime(movement.movedAt, localeKey)}
-                      {movement.createdBy ? ` · ${movement.createdBy.fullName}` : ""}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Badge tone={inbound ? "success" : "danger"}>
-                      {inbound ? t.gold.register.directions.IN : t.gold.register.directions.OUT}
-                    </Badge>
-                    <span
-                      className={`text-[12.5px] font-bold tabular-nums ${inbound ? "text-success" : "text-danger"}`}
-                    >
-                      {inbound ? "+" : "−"}
-                      {formatGrams(movement.fineWeight, localeKey)} g
-                    </span>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-    </div>
+    <InventoryView
+      t={t}
+      locale={locale}
+      initialCustody={custody}
+      initialLotCount={lotCount}
+      initialLocations={locations}
+      initialBalances={locations.map((location) => ({
+        id: location.id,
+        fine: balances.get(location.id)?.fine ?? 0,
+        gross: balances.get(location.id)?.gross ?? 0,
+      }))}
+      initialLots={viewLots}
+      initialMovements={viewMovements}
+      printMode={printing}
+    />
   );
 }

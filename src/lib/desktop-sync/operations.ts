@@ -13,6 +13,44 @@ import { applyMachineOperation } from "./machine-write";
 import { applyMaintenanceOperation } from "./maintenance-write";
 import { applyElutionOperation } from "./elution-write";
 import { applyProductionOperation, applySafetyOperation } from "./production-safety-write";
+import { applyExpenseOperation } from "./expense-write";
+import { applyClearanceOperation } from "./clearance-write";
+import { applySaleLineOperation, applySaleOperation, applySalePaymentOperation } from "./sale-write";
+import { applyDebtorAccountOperation, applyDebtTransactionOperation } from "./debt-write";
+import { applySalaryAdvanceOperation } from "./advance-write";
+import { applyPayrollItemOperation, applyPayrollRunOperation } from "./payroll-write";
+import { applyCompanyTaxOperation } from "./tax-write";
+import { applySystemOperation } from "./system-write";
+import { applyChemicalOperation } from "./chemical-write";
+import {
+  applyGoodsReceiptLineOperation,
+  applyGoodsReceiptOperation,
+  applyPurchaseOrderLineOperation,
+  applyPurchaseOrderOperation,
+  applySupplierInvoiceOperation,
+  applyQuotationLineOperation,
+  applyQuotationOperation,
+  applyRequisitionLineOperation,
+  applyRequisitionOperation,
+  applyRfqOperation,
+  applySupplierOperation,
+} from "./procurement-write";
+import {
+  applyGoldPurchaseOperation,
+  applyGoldSaleOperation,
+  applyGoldTransferOperation,
+  applyKycOperation,
+} from "./gold-write";
+import {
+  applyChemicalAdjustmentOperation,
+  applyChemicalReceiptLineOperation,
+  applyChemicalReceiptOperation,
+} from "./chemical-store-write";
+import {
+  applyChemicalIssueLineOperation,
+  applyChemicalIssueOperation,
+  applyChemicalSaleOperation,
+} from "./chemical-demand-write";
 import type { DesktopOperation, DesktopOperationResult } from "./protocol";
 import {
   canWrite,
@@ -293,6 +331,174 @@ export async function applyDesktopOperation(
       ? applyProductionOperation(user, operation)
       : applySafetyOperation(user, operation);
   }
+  // Office expenses: raised once, then paid only after Finance clears them.
+  if (definition.name === "Expense") {
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(operation.recordId)) {
+      return { ...rejected("INVALID_ID", "Invalid record id"), id: operation.id };
+    }
+    return applyExpenseOperation(user, operation);
+  }
+  // Finance clearance queue: claims raised by the desktop and the decisions
+  // taken on them (the source transition runs inside the handler).
+  if (definition.name === "FinanceClearance") {
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(operation.recordId)) {
+      return { ...rejected("INVALID_ID", "Invalid record id"), id: operation.id };
+    }
+    return applyClearanceOperation(user, operation);
+  }
+  // Invoices, their lines and their payments carry Finance's own totals,
+  // clearance and outstanding-balance rules.
+  // Debtor accounts and debt transactions carry balances, repayment capacity
+  // and the clearance each draft raises.
+  if (definition.name === "DebtorAccount" || definition.name === "DebtTransaction") {
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(operation.recordId)) {
+      return { ...rejected("INVALID_ID", "Invalid record id"), id: operation.id };
+    }
+    return definition.name === "DebtorAccount"
+      ? applyDebtorAccountOperation(user, operation)
+      : applyDebtTransactionOperation(user, operation);
+  }
+  // Salary advances are requested once and paid only after Finance clears them.
+  if (definition.name === "SalaryAdvance") {
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(operation.recordId)) {
+      return { ...rejected("INVALID_ID", "Invalid record id"), id: operation.id };
+    }
+    return applySalaryAdvanceOperation(user, operation);
+  }
+  // Payroll runs and their lines are server-derived: the run is rebuilt from
+  // salaries, tax bands, NSSF settings and advance recoveries before it is
+  // stored, submitted or posted.
+  if (definition.name === "PayrollRun" || definition.name === "PayrollItem") {
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(operation.recordId)) {
+      return { ...rejected("INVALID_ID", "Invalid record id"), id: operation.id };
+    }
+    return definition.name === "PayrollRun"
+      ? applyPayrollRunOperation(user, operation)
+      : applyPayrollItemOperation(user, operation);
+  }
+  // Goods receipts are recorded once and posted by a second person; the
+  // posting creates the batches and their RECEIPT movements.
+  if (definition.name === "ChemicalReceipt" || definition.name === "ChemicalReceiptLine") {
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(operation.recordId)) {
+      return { ...rejected("INVALID_ID", "Invalid record id"), id: operation.id };
+    }
+    return definition.name === "ChemicalReceipt"
+      ? applyChemicalReceiptOperation(user, operation)
+      : applyChemicalReceiptLineOperation(user, operation);
+  }
+  // Chemical issues reserve stock, then a second person approves or rejects
+  // them; approval posts the ISSUE movements.
+  if (definition.name === "ChemicalIssue" || definition.name === "ChemicalIssueLine") {
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(operation.recordId)) {
+      return { ...rejected("INVALID_ID", "Invalid record id"), id: operation.id };
+    }
+    return definition.name === "ChemicalIssue"
+      ? applyChemicalIssueOperation(user, operation)
+      : applyChemicalIssueLineOperation(user, operation);
+  }
+  // Chemical sales reserve stock and raise the Finance sale and its clearance.
+  if (definition.name === "ChemicalSale") {
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(operation.recordId)) {
+      return { ...rejected("INVALID_ID", "Invalid record id"), id: operation.id };
+    }
+    return applyChemicalSaleOperation(user, operation);
+  }
+  // Stock adjustments are requested once and approved or rejected by a second
+  // person, posting the ADJUSTMENT movement when approved.
+  if (definition.name === "ChemicalAdjustment") {
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(operation.recordId)) {
+      return { ...rejected("INVALID_ID", "Invalid record id"), id: operation.id };
+    }
+    return applyChemicalAdjustmentOperation(user, operation);
+  }
+  // The chemical register follows the store's own rules: a unique code and
+  // name, a fixed base unit and an existing default location.
+  if (definition.name === "Chemical") {
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(operation.recordId)) {
+      return { ...rejected("INVALID_ID", "Invalid record id"), id: operation.id };
+    }
+    return applyChemicalOperation(user, operation, validateWritePayload);
+  }
+  // Procurement sourcing: suppliers are registered once, requisitions are
+  // raised with their lines and then decided by a second officer. An approved
+  // requisition is sourced through an RFQ, quotations are recorded against it,
+  // and awarding one quotation creates the purchase order and its clearance.
+  if (
+    [
+      "Supplier",
+      "Requisition",
+      "RequisitionLine",
+      "Rfq",
+      "Quotation",
+      "QuotationLine",
+      "PurchaseOrder",
+      "PurchaseOrderLine",
+      "GoodsReceipt",
+      "GoodsReceiptLine",
+      "SupplierInvoice",
+    ].includes(definition.name)
+  ) {
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(operation.recordId)) {
+      return { ...rejected("INVALID_ID", "Invalid record id"), id: operation.id };
+    }
+    switch (definition.name) {
+      case "Supplier":
+        return applySupplierOperation(user, operation);
+      case "Requisition":
+        return applyRequisitionOperation(user, operation);
+      case "RequisitionLine":
+        return applyRequisitionLineOperation(user, operation);
+      case "Rfq":
+        return applyRfqOperation(user, operation);
+      case "Quotation":
+        return applyQuotationOperation(user, operation);
+      case "QuotationLine":
+        return applyQuotationLineOperation(user, operation);
+      case "PurchaseOrder":
+        return applyPurchaseOrderOperation(user, operation);
+      case "GoodsReceipt":
+        return applyGoodsReceiptOperation(user, operation);
+      case "GoodsReceiptLine":
+        return applyGoodsReceiptLineOperation(user, operation);
+      case "SupplierInvoice":
+        return applySupplierInvoiceOperation(user, operation);
+      default:
+        return applyPurchaseOrderLineOperation(user, operation);
+    }
+  }
+  // Gold-dealing records: seller due diligence, purchases and their custody,
+  // transfers and sales. A sale or purchase is approved through Finance.
+  if (["SellerKyc", "GoldPurchase", "GoldTransfer", "GoldSale"].includes(definition.name)) {
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(operation.recordId)) {
+      return { ...rejected("INVALID_ID", "Invalid record id"), id: operation.id };
+    }
+    switch (definition.name) {
+      case "SellerKyc":
+        return applyKycOperation(user, operation);
+      case "GoldPurchase":
+        return applyGoldPurchaseOperation(user, operation);
+      case "GoldTransfer":
+        return applyGoldTransferOperation(user, operation);
+      default:
+        return applyGoldSaleOperation(user, operation);
+    }
+  }
+  // Company tax holds the external assessment and payment facts; the estimate
+  // itself is produced by the tax engine on the server.
+  if (definition.name === "CompanyTaxCalculation") {
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(operation.recordId)) {
+      return { ...rejected("INVALID_ID", "Invalid record id"), id: operation.id };
+    }
+    return applyCompanyTaxOperation(user, operation);
+  }
+  if (["FinanceSale", "FinanceSaleLine", "SalePayment"].includes(definition.name)) {
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(operation.recordId)) {
+      return { ...rejected("INVALID_ID", "Invalid record id"), id: operation.id };
+    }
+    if (definition.name === "FinanceSale") return applySaleOperation(user, operation);
+    if (definition.name === "FinanceSaleLine") return applySaleLineOperation(user, operation);
+    return applySalePaymentOperation(user, operation);
+  }
   if (["CasualWorker", "CasualAssignment", "EmploymentContract"].includes(definition.name)) {
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(operation.recordId)) {
       return { ...rejected("INVALID_ID", "Invalid record id"), id: operation.id };
@@ -314,6 +520,15 @@ export async function applyDesktopOperation(
       return { ...rejected("INVALID_ID", "Invalid record id"), id: operation.id };
     }
     return applyLeavePerformanceOperation(user, operation, validateWritePayload);
+  }
+  // System administration: account details, role assignments and role
+  // profiles carry the super-admin and last-administrator rules inside their
+  // own handler (passwords are never accepted here).
+  if (definition.name === "User" || definition.name === "Role") {
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(operation.recordId)) {
+      return { ...rejected("INVALID_ID", "Invalid record id"), id: operation.id };
+    }
+    return applySystemOperation(user, operation);
   }
   if (!canWrite(user, definition, operation.type)) {
     return { ...rejected("FORBIDDEN", "You are not allowed to write this resource"), id: operation.id };

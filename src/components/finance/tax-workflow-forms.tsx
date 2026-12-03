@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import type { Dictionary } from "@/i18n";
 import {
   assessCompanyTaxAction,
@@ -9,6 +10,8 @@ import {
   saveCompanyTaxProfileAction,
 } from "@/app/(app)/finance/tax/actions";
 import { initialFinanceState, type FinanceActionState } from "@/lib/finance/form-state";
+import { desktopBridge } from "@/lib/desktop/bridge";
+import { useFinanceAction } from "./use-finance-action";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
@@ -21,11 +24,33 @@ function Error({ state }: { state: FinanceActionState }) {
 }
 
 export function TaxAssessmentForm({ t, calculationId }: { t: Dictionary; calculationId: string }) {
-  const [state, formAction] = useActionState<FinanceActionState, FormData>(assessCompanyTaxAction, initialFinanceState);
+  const router = useRouter();
+  const pathname = usePathname();
+  const { state, pending, submit } = useFinanceAction(assessCompanyTaxAction);
   const copy = t.finance.tax;
   const errors = state.fieldErrors ?? {};
   return (
-    <form action={formAction} className="space-y-4" noValidate>
+    <form
+      onSubmit={(event) =>
+        void submit(event, async (form) => {
+          function value(key: string): string {
+            const entry = form.get(key);
+            return typeof entry === "string" ? entry.trim() : "";
+          }
+          await desktopBridge()!.recordTaxAssessment({
+            calculationId,
+            assessedAmount: Number(value("assessedAmount")),
+            assessmentDate: value("assessmentDate"),
+            assessmentReference: value("assessmentReference"),
+            externalAssessmentConfirmed: form.get("externalAssessmentConfirmed") === "on",
+          });
+          router.push(`${pathname}?saved=assessed`);
+        })
+      }
+      className="space-y-4"
+      noValidate
+    >
+      <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
       <input type="hidden" name="calculationId" value={calculationId} />
       <Error state={state} />
       <div className="grid gap-4 sm:grid-cols-2">
@@ -49,11 +74,33 @@ export function TaxAssessmentForm({ t, calculationId }: { t: Dictionary; calcula
 }
 
 export function TaxPaymentForm({ t, calculationId, outstanding }: { t: Dictionary; calculationId: string; outstanding: number }) {
-  const [state, formAction] = useActionState<FinanceActionState, FormData>(recordCompanyTaxPaymentAction, initialFinanceState);
+  const router = useRouter();
+  const pathname = usePathname();
+  const { state, pending, submit } = useFinanceAction(recordCompanyTaxPaymentAction);
   const copy = t.finance.tax;
   const errors = state.fieldErrors ?? {};
   return (
-    <form action={formAction} className="space-y-4" noValidate>
+    <form
+      onSubmit={(event) =>
+        void submit(event, async (form) => {
+          function value(key: string): string {
+            const entry = form.get(key);
+            return typeof entry === "string" ? entry.trim() : "";
+          }
+          await desktopBridge()!.recordTaxPayment({
+            calculationId,
+            paymentAmount: Number(value("paymentAmount")),
+            paymentDate: value("paymentDate"),
+            paymentReference: value("paymentReference"),
+            externalPaymentConfirmed: form.get("externalPaymentConfirmed") === "on",
+          });
+          router.push(`${pathname}?saved=payment`);
+        })
+      }
+      className="space-y-4"
+      noValidate
+    >
+      <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
       <input type="hidden" name="calculationId" value={calculationId} />
       <Error state={state} />
       <div className="grid gap-4 sm:grid-cols-2">

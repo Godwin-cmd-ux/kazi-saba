@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test tests/unit/backup-clock.test.ts tests/unit/backup-dump.test.ts tests/unit/chemical-stock.test.ts tests/unit/company-tax.test.ts tests/unit/clearance-posting.test.ts tests/unit/desktop-sync.test.ts tests/unit/engineering-format.test.ts tests/unit/employee-registration.test.ts tests/unit/finance-clearance.test.ts tests/unit/finance-visibility.test.ts tests/unit/gold-format.test.ts tests/unit/i18n.test.ts tests/unit/payment-idempotency.test.ts tests/unit/rbac.test.ts tests/unit/roles.test.ts",
+    "test": "node --import tsx --test tests/unit/backup-clock.test.ts tests/unit/backup-dump.test.ts tests/unit/chemical-stock.test.ts tests/unit/company-tax.test.ts tests/unit/clearance-posting.test.ts tests/unit/desktop-sync.test.ts tests/unit/engineering-format.test.ts tests/unit/employee-registration.test.ts tests/unit/finance-clearance.test.ts tests/unit/finance-visibility.test.ts tests/unit/gold-format.test.ts tests/unit/hr-access.test.ts tests/unit/i18n.test.ts tests/unit/payment-idempotency.test.ts tests/unit/procurement-desktop.test.ts tests/unit/rbac.test.ts tests/unit/roles.test.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:push": "prisma db push",

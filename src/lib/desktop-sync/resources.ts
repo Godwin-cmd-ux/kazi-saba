@@ -14,6 +14,12 @@ export type DesktopWriteConfig = {
   permission: string;
   /** Per-operation permission overrides (for example HR create vs archive). */
   permissions?: Partial<Record<"CREATE" | "UPDATE" | "DELETE", string>>;
+  /**
+   * The operations this resource supports at all. Absent means the permission
+   * map decides; a narrow list (for example CREATE-only records that are never
+   * edited) refuses the rest regardless of permissions.
+   */
+  operations?: readonly ("CREATE" | "UPDATE" | "DELETE")[];
   /** Fields the client may write. Everything else is server-owned. */
   fields: readonly string[];
   /** Server-owned columns stamped on create (for example createdById). */
@@ -257,7 +263,8 @@ export const DESKTOP_SYNC_RESOURCES: readonly DesktopSyncResource[] = [
       fields: ["code", "name", "category", "location", "status", "commissionedAt", "notes"],
       derive: (user) => ({ createdById: user.id }),
       auditModule: "engineering.machinery",
-      allowDelete: true,
+      // Machines are retired, never removed; the handler refuses deletes too.
+      allowDelete: false,
     },
   }),
   resource("ElutionJob", ["engineering.elution.view"], {
@@ -365,16 +372,102 @@ export const DESKTOP_SYNC_RESOURCES: readonly DesktopSyncResource[] = [
       ],
       derive: (user) => ({ createdById: user.id }),
       auditModule: "chemical.chemicals",
-      allowDelete: true,
+      allowDelete: false,
     },
   }),
   resource("ChemicalBatch", ["chemical.inventory.view"]),
-  resource("ChemicalReceipt", ["chemical.receipts.view"]),
-  resource("ChemicalReceiptLine", ["chemical.receipts.view"]),
-  resource("ChemicalIssue", ["chemical.issues.view"]),
-  resource("ChemicalIssueLine", ["chemical.issues.view"]),
-  resource("ChemicalSale", ["chemical.sales.view"]),
-  resource("ChemicalAdjustment", ["chemical.adjustments.view"]),
+  resource("ChemicalReceipt", ["chemical.receipts.view"], {
+    write: {
+      permission: "chemical.receipts.create",
+      permissions: {
+        CREATE: "chemical.receipts.create",
+        UPDATE: "chemical.receipts.post",
+      },
+      fields: [
+        "receivedDate",
+        "supplierName",
+        "deliveryNoteRef",
+        "status",
+        "notes",
+        "postedById",
+        "postedAt",
+      ],
+      derive: (user) => ({ createdById: user.id }),
+      auditModule: "chemical.receipts",
+      allowDelete: false,
+    },
+  }),
+  resource("ChemicalReceiptLine", ["chemical.receipts.view"], {
+    write: {
+      permission: "chemical.receipts.create",
+      permissions: { CREATE: "chemical.receipts.create" },
+      fields: [
+        "receiptId",
+        "chemicalId",
+        "batchNumber",
+        "locationId",
+        "quantity",
+        "expiryDate",
+        "sdsVersion",
+        "unitCostTzs",
+      ],
+      auditModule: "chemical.receipts",
+      allowDelete: false,
+    },
+  }),
+  resource("ChemicalIssue", ["chemical.issues.view"], {
+    write: {
+      permission: "chemical.issues.create",
+      permissions: {
+        CREATE: "chemical.issues.create",
+        UPDATE: "chemical.issues.approve",
+      },
+      fields: ["issueDate", "requestedFor", "purpose", "status", "notes", "decidedById", "decidedAt", "decisionNote"],
+      derive: (user) => ({ requestedById: user.id }),
+      auditModule: "chemical.issues",
+      allowDelete: false,
+    },
+  }),
+  resource("ChemicalIssueLine", ["chemical.issues.view"], {
+    write: {
+      permission: "chemical.issues.create",
+      permissions: { CREATE: "chemical.issues.create" },
+      fields: ["issueId", "batchId", "quantity"],
+      auditModule: "chemical.issues",
+      allowDelete: false,
+    },
+  }),
+  resource("ChemicalSale", ["chemical.sales.view"], {
+    write: {
+      permission: "chemical.sales.create",
+      permissions: { CREATE: "chemical.sales.create" },
+      fields: ["saleDate", "customerName", "customerContact", "batchId", "quantity", "unitPriceTzs", "status", "notes"],
+      derive: (user) => ({ createdById: user.id }),
+      auditModule: "chemical.sales",
+      allowDelete: false,
+    },
+  }),
+  resource("ChemicalAdjustment", ["chemical.adjustments.view"], {
+    write: {
+      permission: "chemical.adjustments.create",
+      permissions: {
+        CREATE: "chemical.adjustments.create",
+        UPDATE: "chemical.adjustments.approve",
+      },
+      fields: [
+        "adjustmentDate",
+        "batchId",
+        "type",
+        "quantity",
+        "reason",
+        "status",
+        "decisionNote",
+      ],
+      derive: (user) => ({ requestedById: user.id }),
+      auditModule: "chemical.adjustments",
+      allowDelete: false,
+    },
+  }),
   resource("ChemicalMovement", ["chemical.movements.view"]),
 
   // Finance
@@ -387,22 +480,190 @@ export const DESKTOP_SYNC_RESOURCES: readonly DesktopSyncResource[] = [
       allowDelete: true,
     },
   }),
-  resource("FinanceSale", ["finance.sales.view"]),
-  resource("FinanceSaleLine", ["finance.sales.view"]),
-  resource("SalePayment", ["finance.sales.view"]),
-  resource("Expense", ["finance.expenses.view"]),
-  resource("DebtorAccount", ["finance.debts.view"]),
-  resource("DebtTransaction", ["finance.debts.view"]),
-  resource("SalaryAdvance", ["finance.salary_advances.view"]),
+  resource("FinanceSale", ["finance.sales.view"], {
+    write: {
+      permission: "finance.sales.create",
+      permissions: {
+        CREATE: "finance.sales.create",
+        UPDATE: "finance.sales.create",
+        DELETE: "finance.sales.create",
+      },
+      fields: [
+        "customerName",
+        "customerPhone",
+        "saleDate",
+        "taxTreatment",
+        "notes",
+        "lines",
+      ],
+      auditModule: "finance.sales",
+      allowDelete: false,
+    },
+  }),
+  resource("FinanceSaleLine", ["finance.sales.view"], {
+    write: {
+      permission: "finance.sales.create",
+      permissions: {
+        CREATE: "finance.sales.create",
+        UPDATE: "finance.sales.create",
+        DELETE: "finance.sales.create",
+      },
+      fields: ["saleId", "description", "quantity", "unitPrice", "discount", "sortOrder"],
+      auditModule: "finance.sales",
+      allowDelete: false,
+    },
+  }),
+  resource("SalePayment", ["finance.sales.view"], {
+    write: {
+      permission: "finance.sales.create",
+      permissions: {
+        CREATE: "finance.sales.create",
+        UPDATE: "finance.sales.create",
+        DELETE: "finance.sales.create",
+      },
+      fields: ["saleId", "amount", "paidAt", "method", "reference", "notes"],
+      auditModule: "finance.sales",
+      allowDelete: false,
+    },
+  }),
+  resource("Expense", ["finance.expenses.view"], {
+    write: {
+      permission: "finance.expenses.create",
+      permissions: {
+        CREATE: "finance.expenses.create",
+        UPDATE: "finance.expenses.create",
+        DELETE: "finance.expenses.create",
+      },
+      fields: [
+        "expenseDate",
+        "category",
+        "payee",
+        "description",
+        "amount",
+        "supportingRef",
+        "departmentId",
+        "status",
+        "paymentMethod",
+        "paymentReference",
+        "paidAt",
+      ],
+      auditModule: "finance.expenses",
+      allowDelete: false,
+    },
+  }),
+  resource("DebtorAccount", ["finance.debts.view"], {
+    write: {
+      permission: "finance.debts.manage",
+      permissions: {
+        CREATE: "finance.debts.manage",
+        UPDATE: "finance.debts.manage",
+        DELETE: "finance.debts.manage",
+      },
+      fields: ["type", "name", "phone", "email", "notes"],
+      auditModule: "finance.debts",
+      allowDelete: true,
+    },
+  }),
+  resource("DebtTransaction", ["finance.debts.view"], {
+    write: {
+      permission: "finance.debts.manage",
+      permissions: {
+        CREATE: "finance.debts.manage",
+        UPDATE: "finance.debts.manage",
+        DELETE: "finance.debts.manage",
+      },
+      fields: ["accountId", "type", "amount", "transactionDate", "reference", "notes"],
+      auditModule: "finance.debts",
+      allowDelete: true,
+    },
+  }),
+  resource("SalaryAdvance", ["finance.salary_advances.view"], {
+    write: {
+      permission: "finance.salary_advances.create",
+      permissions: {
+        CREATE: "finance.salary_advances.create",
+        UPDATE: "finance.salary_advances.create",
+        DELETE: "finance.salary_advances.create",
+      },
+      fields: [
+        "employeeId",
+        "amount",
+        "recoveryMonths",
+        "requestDate",
+        "purpose",
+        "status",
+        "paidAt",
+        "paymentReference",
+      ],
+      auditModule: "finance.salary_advances",
+      allowDelete: false,
+    },
+  }),
   resource("SalaryAdvanceRecovery", ["finance.salary_advances.view"]),
-  resource("PayrollRun", ["finance.payroll.view"]),
-  resource("PayrollItem", ["finance.payroll.view"]),
+  resource("PayrollRun", ["finance.payroll.view"], {
+    write: {
+      permission: "finance.payroll.create",
+      permissions: {
+        CREATE: "finance.payroll.create",
+        UPDATE: "finance.payroll.create",
+        DELETE: "finance.payroll.create",
+      },
+      fields: ["year", "month", "notes", "status", "submittedAt"],
+      auditModule: "finance.payroll",
+      allowDelete: false,
+    },
+  }),
+  resource("PayrollItem", ["finance.payroll.view"], {
+    write: {
+      permission: "finance.payroll.create",
+      permissions: {
+        CREATE: "finance.payroll.create",
+        UPDATE: "finance.payroll.create",
+        DELETE: "finance.payroll.create",
+      },
+      fields: ["runId", "employeeId"],
+      auditModule: "finance.payroll",
+      allowDelete: true,
+    },
+  }),
   resource("PayrollTaxBand", ["finance.payroll.view"]),
   resource("FinanceSetting", [], { superAdminOnly: true }),
   resource("CompanyTaxProfile", ["finance.tax.view"]),
   resource("CompanyTaxRule", ["finance.tax.view"]),
-  resource("CompanyTaxCalculation", ["finance.tax.view"]),
-  resource("FinanceClearance", ["finance.clearance.view"]),
+  resource("CompanyTaxCalculation", ["finance.tax.view"], {
+    write: {
+      permission: "finance.tax.assess",
+      permissions: {
+        CREATE: "finance.tax.create",
+        UPDATE: "finance.tax.assess",
+        DELETE: "finance.tax.assess",
+      },
+      fields: ["assessedAmount", "paidAmount", "paidAt", "status"],
+      auditModule: "finance.tax",
+      allowDelete: false,
+    },
+  }),
+  resource("FinanceClearance", ["finance.clearance.view"], {
+    write: {
+      permission: "finance.clearance.view",
+      permissions: {
+        CREATE: "finance.clearance.view",
+        UPDATE: "finance.clearance.act",
+        DELETE: "finance.clearance.act",
+      },
+      fields: [
+        "sourceType",
+        "sourceId",
+        "departmentCode",
+        "description",
+        "amount",
+        "status",
+        "decisionNote",
+      ],
+      auditModule: "finance.clearance",
+      allowDelete: false,
+    },
+  }),
   resource("FinanceClearanceEvent", ["finance.clearance.view"]),
   // Management-level financial ledger: Super Administrator only.
   resource("FinanceLedgerEntry", [], { superAdminOnly: true }),
@@ -411,6 +672,7 @@ export const DESKTOP_SYNC_RESOURCES: readonly DesktopSyncResource[] = [
   resource("Supplier", ["procurement.suppliers.view"], {
     write: {
       permission: "procurement.suppliers.manage",
+      operations: ["CREATE"],
       fields: [
         "name",
         "contactName",
@@ -427,24 +689,251 @@ export const DESKTOP_SYNC_RESOURCES: readonly DesktopSyncResource[] = [
       allowDelete: false,
     },
   }),
-  resource("Requisition", ["procurement.requisitions.view"]),
+  resource("Requisition", ["procurement.requisitions.view"], {
+    write: {
+      permission: "procurement.requisitions.create",
+      operations: ["CREATE", "UPDATE"],
+      permissions: {
+        CREATE: "procurement.requisitions.create",
+        UPDATE: "procurement.requisitions.approve",
+      },
+      fields: [
+        "requestDate",
+        "neededBy",
+        "departmentId",
+        "purpose",
+        "justification",
+        "priority",
+        "estimatedTotal",
+        "notes",
+        "status",
+        "decidedById",
+        "decidedAt",
+        "decisionNote",
+      ],
+      derive: (user) => ({ createdById: user.id }),
+      auditModule: "procurement.requisitions",
+      allowDelete: false,
+    },
+  }),
+  // Lines travel inside their requisition, where the totals are recomputed.
   resource("RequisitionLine", ["procurement.requisitions.view"]),
-  resource("Rfq", ["procurement.rfq.view"]),
-  resource("Quotation", ["procurement.quotations.view"]),
+  // Sourcing: one RFQ per approved requisition, quotations per supplier, and
+  // the award that turns the selected quotation into a purchase order.
+  resource("Rfq", ["procurement.rfq.view"], {
+    write: {
+      permission: "procurement.rfq.create",
+      operations: ["CREATE"],
+      permissions: { CREATE: "procurement.rfq.create" },
+      fields: ["requisitionId", "issuedAt", "deadline", "status", "notes"],
+      derive: (user) => ({ createdById: user.id }),
+      auditModule: "procurement.rfq",
+      allowDelete: false,
+    },
+  }),
+  resource("Quotation", ["procurement.quotations.view"], {
+    write: {
+      permission: "procurement.quotations.submit",
+      operations: ["CREATE"],
+      permissions: { CREATE: "procurement.quotations.submit" },
+      fields: ["rfqId", "supplierId", "receivedAt", "total", "status", "notes"],
+      auditModule: "procurement.quotations",
+      allowDelete: false,
+    },
+  }),
   resource("QuotationLine", ["procurement.quotations.view"]),
-  resource("PurchaseOrder", ["procurement.purchase_orders.view"]),
+  // A purchase order is only ever created by awarding a quotation; its approval
+  // is decided in the Finance clearance queue, never by editing the order.
+  resource("PurchaseOrder", ["procurement.purchase_orders.view"], {
+    write: {
+      permission: "procurement.purchase_orders.create",
+      operations: ["CREATE"],
+      permissions: { CREATE: "procurement.purchase_orders.create" },
+      fields: [
+        "quotationId",
+        "rfqId",
+        "requisitionId",
+        "supplierId",
+        "orderDate",
+        "expectedDate",
+        "status",
+        "subtotal",
+        "total",
+        "notes",
+      ],
+      derive: (user) => ({ createdById: user.id }),
+      auditModule: "procurement.purchase_orders",
+      allowDelete: false,
+    },
+  }),
   resource("PurchaseOrderLine", ["procurement.purchase_orders.view"]),
-  resource("GoodsReceipt", ["procurement.receipts.view"]),
+  // Receipts are recorded against an approved order and then posted by a second
+  // officer after inspection; posting is the only field-level update allowed.
+  resource("GoodsReceipt", ["procurement.receipts.view"], {
+    write: {
+      permission: "procurement.receipts.create",
+      operations: ["CREATE", "UPDATE"],
+      permissions: {
+        CREATE: "procurement.receipts.create",
+        UPDATE: "procurement.receipts.post",
+      },
+      fields: [
+        "poId",
+        "receivedAt",
+        "deliveryNoteRef",
+        "status",
+        "inspectionNote",
+        "notes",
+      ],
+      derive: (user) => ({ createdById: user.id }),
+      auditModule: "procurement.receipts",
+      allowDelete: false,
+    },
+  }),
   resource("GoodsReceiptLine", ["procurement.receipts.view"]),
-  resource("SupplierInvoice", ["procurement.invoices.view"]),
+  // Invoices are submitted against receipts; approval comes from Finance and
+  // the invoice is only marked paid from the desktop.
+  resource("SupplierInvoice", ["procurement.invoices.view"], {
+    write: {
+      permission: "procurement.invoices.create",
+      operations: ["CREATE", "UPDATE"],
+      permissions: {
+        CREATE: "procurement.invoices.create",
+        UPDATE: "procurement.invoices.pay",
+      },
+      fields: [
+        "poId",
+        "invoiceNumber",
+        "invoiceDate",
+        "amount",
+        "status",
+        "notes",
+        "paymentMethod",
+        "paymentReference",
+      ],
+      derive: (user) => ({ submittedById: user.id }),
+      auditModule: "procurement.invoices",
+      allowDelete: false,
+    },
+  }),
 
   // Gold unit
-  resource("SellerKyc", ["gold.kyc.view"]),
-  resource("GoldPurchase", ["gold.purchases.view"]),
+  resource("SellerKyc", ["gold.kyc.view"], {
+    write: {
+      permission: "gold.kyc.create",
+      operations: ["CREATE", "UPDATE"],
+      permissions: {
+        CREATE: "gold.kyc.create",
+        UPDATE: "gold.kyc.verify",
+      },
+      fields: [
+        "legalName",
+        "sellerType",
+        "idType",
+        "idNumber",
+        "phone",
+        "email",
+        "address",
+        "beneficialOwner",
+        "licenceRef",
+        "sourceNotes",
+        "riskRating",
+        "pepStatus",
+        "sanctionsChecked",
+        "status",
+        "notes",
+        "reviewNote",
+      ],
+      derive: (user) => ({ createdById: user.id }),
+      auditModule: "gold",
+      allowDelete: false,
+    },
+  }),
+  resource("GoldPurchase", ["gold.purchases.view"], {
+    write: {
+      permission: "gold.purchases.create",
+      operations: ["CREATE", "UPDATE"],
+      permissions: {
+        CREATE: "gold.purchases.create",
+        UPDATE: "gold.purchases.receive",
+      },
+      fields: [
+        "purchaseDate",
+        "kycId",
+        "grossWeight",
+        "purity",
+        "unitPriceTzs",
+        "deductions",
+        "paymentMethod",
+        "paymentReference",
+        "status",
+        "notes",
+        "custodyLocationId",
+        "custodyNote",
+      ],
+      derive: (user) => ({ createdById: user.id }),
+      auditModule: "gold",
+      allowDelete: false,
+    },
+  }),
   resource("GoldLot", ["gold.inventory.view"]),
-  resource("GoldSale", ["gold.sales.view"]),
-  resource("GoldTransfer", ["gold.transfers.view"]),
+  resource("GoldSale", ["gold.sales.view"], {
+    write: {
+      permission: "gold.sales.create",
+      operations: ["CREATE"],
+      fields: [
+        "saleDate",
+        "buyerName",
+        "buyerContact",
+        "locationId",
+        "grossWeight",
+        "purity",
+        "unitPriceTzs",
+        "paymentMethod",
+        "paymentReference",
+        "status",
+        "notes",
+      ],
+      derive: (user) => ({ createdById: user.id }),
+      auditModule: "gold",
+      allowDelete: false,
+    },
+  }),
+  resource("GoldTransfer", ["gold.transfers.view"], {
+    write: {
+      permission: "gold.transfers.create",
+      operations: ["CREATE", "UPDATE"],
+      permissions: {
+        CREATE: "gold.transfers.create",
+        UPDATE: "gold.transfers.receive",
+      },
+      fields: [
+        "transferDate",
+        "fromLocationId",
+        "toLocationId",
+        "grossWeight",
+        "purity",
+        "status",
+        "notes",
+        "receiveNote",
+      ],
+      derive: (user) => ({ createdById: user.id }),
+      auditModule: "gold",
+      allowDelete: false,
+    },
+  }),
   resource("GoldMovement", ["gold.register.view"]),
+
+  // System administration (the Super Administrator's governance surface).
+  // Accounts, role profiles and the permission catalogue are replicated so
+  // the desktop shows and edits the same records as the website. Passwords
+  // never leave the server; role membership travels through the dedicated
+  // /api/desktop-sync/membership feed because the join table has no id of its
+  // own. The hand-over rules (super-admin exclusivity, the last active super
+  // administrator, self-guards) live in ./system-write.ts.
+  resource("Permission", ["users.manage", "roles.manage"]),
+  resource("Role", ["users.manage", "roles.manage"]),
+  resource("User", ["users.manage"], { denyFields: ["passwordHash"] }),
 ];
 
 const RESOURCE_INDEX = new Map(DESKTOP_SYNC_RESOURCES.map((entry) => [entry.name, entry]));
@@ -485,6 +974,7 @@ export function canWrite(
   operation: "CREATE" | "UPDATE" | "DELETE",
 ): boolean {
   if (!definition.write) return false;
+  if (definition.write.operations && !definition.write.operations.includes(operation)) return false;
   if (isSuperAdmin(user)) {
     return operation !== "DELETE" || definition.write.allowDelete !== false;
   }

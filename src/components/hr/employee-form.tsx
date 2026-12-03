@@ -6,6 +6,7 @@ import { useState } from "react";
 import { createEmployeeAction, updateEmployeeAction } from "@/app/(app)/management/actions";
 import { initialHrState, type HrActionState } from "@/lib/hr/form-state";
 import { desktopBridge } from "@/lib/desktop/bridge";
+import { useOfflineSaveNotice } from "./use-offline-save";
 import type { Dictionary } from "@/i18n";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
@@ -58,6 +59,7 @@ export function EmployeeForm({
   cancelHref: string;
 }) {
   const router = useRouter();
+  const confirmOfflineSave = useOfflineSaveNotice(t.management.savedOffline);
   const [state, setState] = useState<HrActionState>(initialHrState);
   const [pending, setPending] = useState(false);
   const errors = state.fieldErrors ?? {};
@@ -112,6 +114,7 @@ export function EmployeeForm({
       setPending(true);
       try {
         await bridge.saveEmployee(formInput(formData));
+        if (await confirmOfflineSave()) return;
         // The list is always cached by the desktop shell, so this works even
         // when the profile page itself has not been opened on this computer.
         router.push("/management/employees");

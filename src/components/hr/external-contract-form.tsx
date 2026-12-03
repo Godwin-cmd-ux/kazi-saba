@@ -15,6 +15,7 @@ import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
 import { desktopBridge } from "@/lib/desktop/bridge";
+import { useOfflineSaveNotice } from "./use-offline-save";
 
 export type ExternalContractFormValues = {
   id?: string;
@@ -51,6 +52,7 @@ export function ExternalContractForm({
   cancelHref: string;
 }) {
   const router = useRouter();
+  const confirmOfflineSave = useOfflineSaveNotice(t.management.savedOffline);
   const action = mode === "create" ? createExternalContractAction : updateExternalContractAction;
   const [state, formAction] = useActionState<HrActionState, FormData>(action, initialHrState);
   const [localState, setLocalState] = useState<HrActionState>(initialHrState);
@@ -92,6 +94,7 @@ export function ExternalContractForm({
         valueTzs: valueTzs ? Number(valueTzs) : null,
         terms: value("terms") || null,
       });
+      if (await confirmOfflineSave()) return;
       router.push(cancelHref);
     } catch (error) {
       setLocalState({ status: "error", message: messageOf(error) });

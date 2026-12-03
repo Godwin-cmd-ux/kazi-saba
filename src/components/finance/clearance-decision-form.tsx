@@ -1,27 +1,52 @@
 "use client";
 
-import { useActionState, useId } from "react";
+import { useId } from "react";
+import { useRouter } from "next/navigation";
 import { decideClearanceAction } from "@/app/(app)/finance/clearance/actions";
 import type { Dictionary } from "@/i18n";
-import type { FinanceActionState } from "@/lib/finance/form-state";
-import { initialFinanceState } from "@/lib/finance/form-state";
 import { Field, Textarea } from "@/components/ui/field";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
+import { desktopBridge } from "@/lib/desktop/bridge";
+import { useFinanceAction } from "./use-finance-action";
 
-export function ClearanceDecisionForm({ t, clearanceId, returnTo }: { t: Dictionary; clearanceId: string; returnTo?: string }) {
-  const [state, formAction] = useActionState<FinanceActionState, FormData>(
-    decideClearanceAction,
-    initialFinanceState,
-  );
+export function ClearanceDecisionForm({
+  t,
+  clearanceId,
+  returnTo,
+}: {
+  t: Dictionary;
+  clearanceId: string;
+  returnTo?: string;
+}) {
+  const router = useRouter();
+  const { state, pending, submit } = useFinanceAction(decideClearanceAction);
   const x = t.finance.clearance;
   const noteId = useId();
 
   return (
-    <form action={formAction} className="space-y-4">
+    <form
+      onSubmit={(event) => {
+        const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+        const decision = submitter?.value === "REJECTED" ? "REJECTED" : "CLEARED";
+        void submit(event, async (form) => {
+          const note = form.get("note");
+          await desktopBridge()!.decideClearance({
+            id: clearanceId,
+            decision,
+            note: typeof note === "string" && note.trim() ? note.trim() : null,
+          });
+          router.push(
+            returnTo || `/finance/clearance?saved=${decision === "REJECTED" ? "rejected" : "cleared"}`,
+          );
+        });
+      }}
+      className="space-y-4"
+    >
       <input type="hidden" name="clearanceId" value={clearanceId} />
       <input type="hidden" name="returnTo" value={returnTo ?? ""} />
-      <ActionErrorToast message={state.message} />
+      <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
+      {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
       <Field label={x.decisionNote} htmlFor={noteId} error={state.fieldErrors?.note?.[0]}>
         <Textarea id={noteId} name="note" rows={3} maxLength={500} />
       </Field>

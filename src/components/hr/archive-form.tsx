@@ -11,6 +11,7 @@ import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
 import { desktopBridge } from "@/lib/desktop/bridge";
+import { useOfflineSaveNotice } from "./use-offline-save";
 
 export function ArchiveEmployeeForm({
   t,
@@ -22,6 +23,7 @@ export function ArchiveEmployeeForm({
   backHref: string;
 }) {
   const router = useRouter();
+  const confirmOfflineSave = useOfflineSaveNotice(t.management.savedOffline);
   const [state, setState] = useState<HrActionState>(initialHrState);
   const errors = state.fieldErrors ?? {};
 
@@ -33,6 +35,7 @@ export function ArchiveEmployeeForm({
       const reason = String(formData.get("archiveReason") ?? "").trim();
       try {
         await bridge.archiveEmployee({ id: employeeId, reason });
+        if (await confirmOfflineSave()) return;
         router.push("/management/employees");
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);

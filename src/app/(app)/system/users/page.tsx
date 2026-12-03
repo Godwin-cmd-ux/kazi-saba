@@ -15,6 +15,7 @@ import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess } from "@/lib/hr/access";
 import { assignableRoleOptions } from "@/lib/system/roles";
+import { DesktopUsersPanel } from "@/components/system/desktop-admin";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -93,7 +94,7 @@ export default async function UsersPage({
     `${u.allStatuses}: ${statusParam ? u.statuses[statusParam] : t.common.all}`,
   ];
 
-  return (
+  const content = (
     <div className="mx-auto max-w-[1200px] space-y-5">
       <ReportPageHeader
         eyebrow={t.system.eyebrow}
@@ -248,5 +249,11 @@ export default async function UsersPage({
         ) : null}
       </section>
     </div>
+  );
+
+  // The desktop client renders the same screen from its local snapshot; the
+  // website (no bridge) keeps this server-rendered page unchanged.
+  return (
+    <DesktopUsersPanel t={t} locale={locale} fallback={content} />
   );
 }

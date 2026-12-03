@@ -1,15 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useRouter } from "next/navigation";
 import { createExpenseAction, payExpenseAction } from "@/app/(app)/finance/actions";
-import { initialFinanceState, type FinanceActionState } from "@/lib/finance/form-state";
+import type { FinanceActionState } from "@/lib/finance/form-state";
 import type { Dictionary } from "@/i18n";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
 import { toDateInput, todayUtc } from "@/lib/hr/format";
+import { desktopBridge } from "@/lib/desktop/bridge";
+import { useFinanceAction } from "./use-finance-action";
 
 const CATEGORIES = [
   "OFFICE",
@@ -37,14 +39,34 @@ export function ExpenseForm({
   departments: { id: string; label: string }[];
   cancelHref: string;
 }) {
-  const [state, formAction] = useActionState<FinanceActionState, FormData>(
-    createExpenseAction,
-    initialFinanceState,
-  );
+  const router = useRouter();
+  const { state, pending, submit } = useFinanceAction(createExpenseAction);
   const errors = state.fieldErrors ?? {};
 
   return (
-    <form action={formAction} className="space-y-5" noValidate>
+    <form
+      onSubmit={(event) =>
+        void submit(event, async (form) => {
+          function value(key: string): string {
+            const entry = form.get(key);
+            return typeof entry === "string" ? entry.trim() : "";
+          }
+          const { id } = await desktopBridge()!.saveExpense({
+            expenseDate: value("expenseDate"),
+            category: value("category") || "OFFICE",
+            payee: value("payee"),
+            description: value("description"),
+            amount: Number(value("amount")),
+            supportingRef: value("supportingRef") || null,
+            departmentId: value("departmentId") || null,
+          });
+          router.push(`/finance/expenses/${id}?saved=expense`);
+        })
+      }
+      className="space-y-5"
+      noValidate
+    >
+      <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
       <ErrorAlert state={state} />
       <section className="card">
         <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
@@ -130,17 +152,33 @@ export function ExpenseWorkflow({
   expenseId: string;
   canPay: boolean;
 }) {
-  const [payState, payAction] = useActionState<FinanceActionState, FormData>(
-    payExpenseAction,
-    initialFinanceState,
-  );
+  const router = useRouter();
+  const { state, pending, submit } = useFinanceAction(payExpenseAction);
 
   if (!canPay) return null;
 
   return (
-    <form action={payAction} className="space-y-3">
+    <form
+      onSubmit={(event) =>
+        void submit(event, async (form) => {
+          function value(key: string): string {
+            const entry = form.get(key);
+            return typeof entry === "string" ? entry.trim() : "";
+          }
+          await desktopBridge()!.payExpense({
+            id: expenseId,
+            paymentMethod: value("paymentMethod") || "BANK_TRANSFER",
+            paymentReference: value("paymentReference") || null,
+            paidOn: value("paidOn"),
+          });
+          router.push(`/finance/expenses/${expenseId}?saved=expensePaid`);
+        })
+      }
+      className="space-y-3"
+    >
       <input type="hidden" name="expenseId" value={expenseId} />
-      <ErrorAlert state={payState} />
+      <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
+      <ErrorAlert state={state} />
       <h3 className="section-title">{t.finance.expenses.payTitle}</h3>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={t.finance.expenses.paidOn} htmlFor="expense-paid-on" required>

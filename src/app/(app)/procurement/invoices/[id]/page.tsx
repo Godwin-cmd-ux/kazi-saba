@@ -1,40 +1,16 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { notFound } from "next/navigation";
-import type { ReactNode } from "react";
-import { Receipt, Scale, Truck } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
-import { Badge, StatusBadge } from "@/components/ui/badge";
-import { FormAlert } from "@/components/ui/alert";
-import { FlashToast } from "@/components/ui/flash-toast";
-import { ClearanceStatusCard } from "@/components/finance/clearance-status";
-import { SupplierInvoicePayForm } from "@/components/procurement/supplier-invoice-pay-form";
+import { SupplierInvoiceDetailView } from "@/components/procurement/supplier-invoice-detail-view";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess, canDo } from "@/lib/hr/access";
-import { formatDay, formatDayTime, formatTzs } from "@/lib/hr/format";
 import { poMatchSnapshot } from "@/lib/procurement/match";
-import {
-  procurementStatusKey,
-  purchaseOrderNumber,
-  supplierInvoiceNumber,
-} from "@/lib/procurement/format";
-import { PrintReportButton, ReportPrintHeader } from "@/components/ui/print-report-button";
+import { purchaseOrderNumber } from "@/lib/procurement/format";
 import { sourceClearance } from "@/lib/finance/clearance";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
   return { title: t.procurement.invoices.title };
-}
-
-function Detail({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">{label}</dt>
-      <dd className="mt-0.5 break-words text-[13px] font-medium text-ink">{value || "—"}</dd>
-    </div>
-  );
 }
 
 export default async function SupplierInvoiceDetailPage({
@@ -62,10 +38,9 @@ export default async function SupplierInvoiceDetailPage({
       paidBy: { select: { fullName: true } },
     },
   });
-  if (!invoice) notFound();
 
-  const snapshot = await poMatchSnapshot(prisma, invoice.poId);
-  const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
+  const snapshot = invoice ? await poMatchSnapshot(prisma, invoice.poId) : null;
+  const clearance = invoice ? await sourceClearance(prisma, "supplier_invoice", invoice.id) : null;
   const n = t.procurement.invoices;
   const savedMessage =
     query.saved === "created"
@@ -77,150 +52,70 @@ export default async function SupplierInvoiceDetailPage({
           : query.saved === "paid"
             ? n.savedPaid
             : null;
-  const clearance = await sourceClearance(prisma, "supplier_invoice", invoice.id);
-  const canPay =
-    invoice.status === "APPROVED" &&
-    clearance?.status === "CLEARED" &&
-    canDo(user, "procurement.invoices.pay");
 
   return (
-    <div className="mx-auto max-w-[1100px] space-y-5">
-      <ReportPrintHeader
-        title={supplierInvoiceNumber(invoice.seq)}
-        filters={[invoice.invoiceNumber, invoice.supplier.name, n.statuses[invoice.status]]}
-      />
-      <div className="print-hidden">
-        <PageHeader
-          eyebrow={t.procurement.eyebrow}
-          title={invoice.invoiceNumber}
-          description={`${supplierInvoiceNumber(invoice.seq)} · ${invoice.supplier.name}`}
-          backHref="/procurement/invoices"
-          backLabel={n.backToList}
-          actions={<PrintReportButton label={t.common.print} />}
-        />
-      </div>
-
-      {savedMessage ? <FlashToast>{savedMessage}</FlashToast> : null}
-
-      <div className="grid gap-5 lg:grid-cols-3">
-        <div className="space-y-5 lg:col-span-2">
-          <section className="card">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
-              <div>
-                <h2 className="section-title">{n.number}</h2>
-                <p className="mt-0.5 font-mono text-[11.5px] text-muted">{supplierInvoiceNumber(invoice.seq)}</p>
-              </div>
-              <StatusBadge status={procurementStatusKey(invoice.status)} label={n.statuses[invoice.status]} />
-            </div>
-            <dl className="grid gap-x-6 gap-y-4 p-5 sm:grid-cols-2 sm:p-6">
-              <Detail
-                label={n.po}
-                value={
-                  <Link
-                    href={`/procurement/purchase-orders/${invoice.po.id}`}
-                    className="font-mono text-[12px] text-navy hover:text-orange-700 hover:underline"
-                  >
-                    {purchaseOrderNumber(invoice.po.seq, invoice.po.orderDate)}
-                  </Link>
-                }
-              />
-              <Detail label={n.supplier} value={invoice.supplier.name} />
-              <Detail label={n.invoiceNumber} value={invoice.invoiceNumber} />
-              <Detail label={n.invoiceDate} value={formatDay(invoice.invoiceDate, localeKey)} />
-              <Detail label={n.amount} value={formatTzs(invoice.amount)} />
-              <Detail label={n.submittedBy} value={invoice.submittedBy.fullName} />
-              <Detail label={n.notes} value={invoice.notes} />
-            </dl>
-          </section>
-
-          <section className="card">
-            <div className="border-b border-line px-5 py-4 sm:px-6">
-              <div className="flex items-center gap-2">
-                <Scale className="h-4 w-4 text-orange-600" aria-hidden />
-                <h2 className="section-title">{n.matchTitle}</h2>
-              </div>
-              <p className="mt-1 text-[12.5px] leading-5 text-muted">{n.matchBody}</p>
-            </div>
-            <div className="space-y-3 p-5 sm:p-6">
-              <dl className="grid gap-3 sm:grid-cols-2">
-                <Detail label={n.poTotal} value={formatTzs(snapshot?.poTotal ?? 0)} />
-                <Detail label={n.receivedValue} value={formatTzs(snapshot?.receivedValue ?? 0)} />
-                <Detail label={n.invoicedSoFar} value={formatTzs(snapshot?.invoicedSoFar ?? 0)} />
-                <Detail label={n.availableToInvoice} value={formatTzs(snapshot?.available ?? 0)} />
-              </dl>
-              {snapshot?.hasPostedReceipt ? (
-                <Badge tone={(snapshot?.available ?? 0) >= -0.005 ? "success" : "danger"} dot>
-                  {n.matchOk}
-                </Badge>
-              ) : (
-                <FormAlert tone="error">{n.receiptsNeeded}</FormAlert>
-              )}
-            </div>
-          </section>
-
-          <section className="card">
-            <div className="border-b border-line px-5 py-4 sm:px-6">
-              <div className="flex items-center gap-2">
-                <Receipt className="h-4 w-4 text-navy" aria-hidden />
-                <h2 className="section-title">{n.payTitle}</h2>
-              </div>
-              <p className="mt-1 text-[12px] leading-5 text-muted">{n.payBody}</p>
-            </div>
-            <dl className="grid gap-x-6 gap-y-4 p-5 sm:grid-cols-2 sm:p-6">
-              <Detail label={n.approvedBy} value={invoice.approvedBy?.fullName} />
-              <Detail
-                label={n.approvedOn}
-                value={invoice.approvedAt ? formatDayTime(invoice.approvedAt, localeKey) : null}
-              />
-              <Detail label={n.paymentMethod} value={invoice.paymentMethod ? n.paymentMethods[invoice.paymentMethod] : null} />
-              <Detail label={n.paymentReference} value={invoice.paymentReference} />
-              <Detail label={n.paidBy} value={invoice.paidBy?.fullName} />
-              <Detail label={n.paidAt} value={invoice.paidAt ? formatDayTime(invoice.paidAt, localeKey) : null} />
-              <Detail label={n.rejectionNote} value={invoice.rejectionNote} />
-            </dl>
-          </section>
-        </div>
-
-        <aside className="space-y-5">
-          {clearance ? (
-            <ClearanceStatusCard
-              clearance={clearance}
-              t={t}
-              locale={locale}
-              canOpen={canDo(user, "finance.clearance.view")}
-            />
-          ) : (
-            <section className="card p-5">
-              <FormAlert tone="error">{t.procurement.validation.notAllowed}</FormAlert>
-            </section>
-          )}
-
-          <section className="card print-hidden">
-            <div className="border-b border-line px-5 py-4">
-              <div className="flex items-center gap-2">
-                <Truck className="h-4 w-4 text-navy" aria-hidden />
-                <h2 className="section-title">{n.payTitle}</h2>
-              </div>
-              <p className="mt-1 text-[12px] leading-5 text-muted">{n.payBody}</p>
-            </div>
-            <div className="space-y-3 p-5">
-              {invoice.status === "PAID" ? (
-                <Badge tone="success" dot>
-                  {n.statuses.PAID}
-                </Badge>
-              ) : invoice.status === "APPROVED" ? (
-                canPay ? (
-                  <SupplierInvoicePayForm t={t} invoiceId={invoice.id} />
-                ) : (
-                  <p className="text-[12.5px] text-muted">{t.procurement.validation.notAllowed}</p>
-                )
-              ) : (
-                <p className="text-[12.5px] text-muted">{n.approveBody}</p>
-              )}
-            </div>
-          </section>
-        </aside>
-      </div>
-    </div>
+    <SupplierInvoiceDetailView
+      t={t}
+      locale={locale}
+      savedMessage={savedMessage}
+      canPay={canDo(user, "procurement.invoices.pay")}
+      canOpenClearance={canDo(user, "finance.clearance.view")}
+      initialMatch={
+        snapshot
+          ? {
+              poTotal: snapshot.poTotal,
+              receivedValue: snapshot.receivedValue,
+              invoicedSoFar: snapshot.invoicedSoFar,
+              available: snapshot.available,
+              hasPostedReceipt: snapshot.hasPostedReceipt,
+            }
+          : null
+      }
+      initialClearance={
+        clearance
+          ? {
+              id: clearance.id,
+              seq: clearance.seq,
+              status: clearance.status,
+              requestedAt: clearance.requestedAt.toISOString(),
+              requestedByName: clearance.requestedBy.fullName,
+              decidedAt: clearance.decidedAt ? clearance.decidedAt.toISOString() : null,
+              decidedByName: clearance.decidedBy?.fullName ?? null,
+              decisionNote: clearance.decisionNote,
+              events: clearance.events.map((event) => ({
+                id: event.id,
+                action: event.action,
+                note: event.note,
+                createdAt: event.createdAt.toISOString(),
+                actorName: event.actor.fullName,
+              })),
+            }
+          : null
+      }
+      initialInvoice={
+        invoice
+          ? {
+              id: invoice.id,
+              seq: invoice.seq,
+              poId: invoice.po.id,
+              poLabel: purchaseOrderNumber(invoice.po.seq, invoice.po.orderDate),
+              supplierName: invoice.supplier.name,
+              invoiceNumber: invoice.invoiceNumber,
+              invoiceDate: invoice.invoiceDate.toISOString(),
+              amount: invoice.amount.toString(),
+              notes: invoice.notes,
+              status: invoice.status,
+              submittedByName: invoice.submittedBy.fullName,
+              approvedByName: invoice.approvedBy?.fullName ?? null,
+              approvedAt: invoice.approvedAt ? invoice.approvedAt.toISOString() : null,
+              rejectionNote: invoice.rejectionNote,
+              paymentMethod: invoice.paymentMethod,
+              paymentReference: invoice.paymentReference,
+              paidByName: invoice.paidBy?.fullName ?? null,
+              paidAt: invoice.paidAt ? invoice.paidAt.toISOString() : null,
+            }
+          : null
+      }
+    />
   );
 }

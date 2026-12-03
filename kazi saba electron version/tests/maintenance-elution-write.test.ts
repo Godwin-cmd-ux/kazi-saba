@@ -6,6 +6,7 @@ import {
   MaintenanceWriteError,
   parseWorkOrderActionInput,
   parseWorkOrderInput,
+  workOrderCompletionPatch,
   workOrderRowFromInput,
 } from "../src/desktop/maintenance-write.js";
 import {
@@ -72,6 +73,28 @@ test("completing a work order needs a resolution and a payee when a cost is ente
   assert.equal(parsed.costTzs, 1_200_000);
   assert.equal(parsed.payee, "Kilimanjaro Engineering");
   assert.throws(() => parseWorkOrderActionInput({ id: "w", action: "approve" }), MaintenanceWriteError);
+});
+
+test("completing a work order carries the payee with the outbox operation", () => {
+  const parsed = parseWorkOrderActionInput({
+    id: "workorder-1234",
+    action: "complete",
+    resolution: "Replaced the discharge-end liner.",
+    costTzs: "1200000",
+    payee: "Kilimanjaro Engineering",
+  });
+  const completion = workOrderCompletionPatch(parsed);
+  assert.equal(completion.row.status, "COMPLETED");
+  assert.equal(completion.row.resolution, "Replaced the discharge-end liner.");
+  assert.equal(completion.row.costTzs, "1200000");
+  assert.equal(completion.serverPayload?.payee, "Kilimanjaro Engineering");
+
+  const free = parseWorkOrderActionInput({
+    id: "workorder-1234",
+    action: "complete",
+    resolution: "Tightened the drive belt.",
+  });
+  assert.equal(workOrderCompletionPatch(free).serverPayload, undefined);
 });
 
 test("an offline request uploads as one CREATE carrying the later transitions", () => {

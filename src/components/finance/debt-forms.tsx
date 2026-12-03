@@ -1,23 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import {
-  createDebtorAccountAction,
   createDebtTransactionAction,
-  deleteDebtorAccountAction,
+  createDebtorAccountAction,
   deleteDebtTransactionAction,
-  updateDebtorAccountAction,
+  deleteDebtorAccountAction,
   updateDebtTransactionAction,
+  updateDebtorAccountAction,
 } from "@/app/(app)/finance/actions";
-import { initialFinanceState, type FinanceActionState } from "@/lib/finance/form-state";
+import type { FinanceActionState } from "@/lib/finance/form-state";
 import type { Dictionary } from "@/i18n";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
 import { toDateInput, todayUtc } from "@/lib/hr/format";
+import { desktopBridge, desktopIsOffline } from "@/lib/desktop/bridge";
+import { useToast } from "@/components/ui/toast";
+import { useFinanceAction } from "./use-finance-action";
 
 const ACCOUNT_TYPES = ["MINER", "CUSTOMER", "SUPPLIER", "OTHER"] as const;
 const TRANSACTION_TYPES = ["ADVANCE", "CHARGE", "REPAYMENT", "CREDIT"] as const;
@@ -25,6 +29,11 @@ const TRANSACTION_TYPES = ["ADVANCE", "CHARGE", "REPAYMENT", "CREDIT"] as const;
 function ErrorAlert({ state }: { state: FinanceActionState }) {
   if (state.status !== "error" || !state.message) return null;
   return <ActionErrorToast message={state.message} />;
+}
+
+/** The register an account or transaction belongs to, taken from a detail link. */
+function basePathFrom(href: string): string {
+  return href.split("?")[0].replace(/\/[^/]+$/, "");
 }
 
 export type EditableDebtorAccount = {
@@ -47,15 +56,58 @@ export function DebtorAccountForm({
   cancelHref: string;
   account?: EditableDebtorAccount;
 }) {
-  const [state, formAction] = useActionState<FinanceActionState, FormData>(
+  const router = useRouter();
+  const pathname = usePathname();
+  const { state, pending, submit } = useFinanceAction(
     account ? updateDebtorAccountAction : createDebtorAccountAction,
-    initialFinanceState,
   );
   const errors = state.fieldErrors ?? {};
+  const { toast } = useToast();
 
   return (
-    <form action={formAction} className="space-y-5" noValidate>
+    <form
+      onSubmit={(event) =>
+        void submit(event, async (form) => {
+          function value(key: string): string {
+            const entry = form.get(key);
+            return typeof entry === "string" ? entry.trim() : "";
+          }
+          if (account) {
+            await desktopBridge()!.updateDebtorAccount({
+              accountId: account.id,
+              name: value("name"),
+              phone: value("phone"),
+              email: value("email"),
+              notes: value("notes"),
+            });
+            if (await desktopIsOffline()) {
+              toast("success", t.finance.saved.offline);
+              return;
+            }
+            router.push(`${pathname}?saved=debtorUpdated`);
+            return;
+          }
+          const type = fixedType ?? value("type") ?? "OTHER";
+          const { id } = await desktopBridge()!.saveDebtorAccount({
+            type,
+            name: value("name"),
+            phone: value("phone"),
+            email: value("email"),
+            notes: value("notes"),
+          });
+          if (await desktopIsOffline()) {
+            toast("success", t.finance.saved.offline);
+            return;
+          }
+          const base = type === "MINER" ? "/finance/miner-advances" : "/finance/debts";
+          router.push(`${base}/${id}?saved=debtor`);
+        })
+      }
+      className="space-y-5"
+      noValidate
+    >
       {account ? <input type="hidden" name="accountId" value={account.id} /> : null}
+      <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
       <ErrorAlert state={state} />
       <section className="card">
         <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
@@ -119,10 +171,9 @@ export function DebtorAccountActions({
   canDelete: boolean;
   deleteBlockedNote?: string;
 }) {
-  const [state, formAction] = useActionState<FinanceActionState, FormData>(
-    deleteDebtorAccountAction,
-    initialFinanceState,
-  );
+  const router = useRouter();
+  const { state, pending, submit } = useFinanceAction(deleteDebtorAccountAction);
+  const { toast } = useToast();
 
   return (
     <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4 print-hidden">
@@ -132,13 +183,24 @@ export function DebtorAccountActions({
       </Link>
       {canDelete ? (
         <form
-          action={formAction}
           aria-label={t.finance.debts.deleteAccount}
           onSubmit={(event) => {
-            if (!window.confirm(t.finance.debts.deleteAccountConfirm)) event.preventDefault();
+            if (!window.confirm(t.finance.debts.deleteAccountConfirm)) {
+              event.preventDefault();
+              return;
+            }
+            void submit(event, async () => {
+              await desktopBridge()!.deleteDebtorAccount({ accountId });
+              if (await desktopIsOffline()) {
+                toast("success", t.finance.saved.offline);
+                return;
+              }
+              router.push(`${basePathFrom(editHref)}?saved=debtorDeleted`);
+            });
           }}
         >
           <input type="hidden" name="accountId" value={accountId} />
+          <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
           <ActionErrorToast message={state.message} />
           <SubmitButton pendingLabel={t.common.loading} variant="danger" className="h-8 w-auto px-3 text-[13px]">
             <Trash2 className="h-3.5 w-3.5" aria-hidden />
@@ -146,9 +208,7 @@ export function DebtorAccountActions({
           </SubmitButton>
         </form>
       ) : null}
-      {!canDelete && deleteBlockedNote ? (
-        <p className="text-hint text-muted">{deleteBlockedNote}</p>
-      ) : null}
+      {!canDelete && deleteBlockedNote ? <p className="text-hint text-muted">{deleteBlockedNote}</p> : null}
     </div>
   );
 }
@@ -173,17 +233,60 @@ export function DebtTransactionForm({
   defaultType?: (typeof TRANSACTION_TYPES)[number];
   transaction?: EditableDebtTransaction;
 }) {
-  const [state, formAction] = useActionState<FinanceActionState, FormData>(
+  const router = useRouter();
+  const pathname = usePathname();
+  const { state, pending, submit } = useFinanceAction(
     transaction ? updateDebtTransactionAction : createDebtTransactionAction,
-    initialFinanceState,
   );
   const errors = state.fieldErrors ?? {};
+  const { toast } = useToast();
   const [type, setType] = useState<string>(transaction?.type ?? defaultType);
 
   return (
-    <form action={formAction} className="space-y-3">
+    <form
+      onSubmit={(event) =>
+        void submit(event, async (form) => {
+          function value(key: string): string {
+            const entry = form.get(key);
+            return typeof entry === "string" ? entry.trim() : "";
+          }
+          if (transaction) {
+            await desktopBridge()!.updateDebtTransaction({
+              transactionId: transaction.id,
+              accountId,
+              type,
+              amount: Number(value("amount")),
+              transactionDate: value("transactionDate"),
+              reference: value("reference"),
+              notes: value("notes"),
+            });
+            if (await desktopIsOffline()) {
+              toast("success", t.finance.saved.offline);
+              return;
+            }
+            router.push(`${pathname}?saved=transactionUpdated`);
+            return;
+          }
+          await desktopBridge()!.saveDebtTransaction({
+            accountId,
+            type,
+            amount: Number(value("amount")),
+            transactionDate: value("transactionDate"),
+            reference: value("reference"),
+            notes: value("notes"),
+          });
+          if (await desktopIsOffline()) {
+            toast("success", t.finance.saved.offline);
+            return;
+          }
+          router.push(`${pathname}?saved=transaction`);
+        })
+      }
+      className="space-y-3"
+    >
       <input type="hidden" name="accountId" value={accountId} />
       {transaction ? <input type="hidden" name="transactionId" value={transaction.id} /> : null}
+      <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
       <ErrorAlert state={state} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label={t.finance.debts.transactionType} htmlFor="debt-type" required>
@@ -227,9 +330,7 @@ export function DebtTransactionForm({
       <p className="text-hint text-muted">
         {type === "REPAYMENT" || type === "CREDIT" ? t.finance.debts.outstandingNote : t.finance.debts.advanceNote}
       </p>
-      {transaction ? (
-        <p className="text-hint text-muted">{t.finance.debts.resubmitNote}</p>
-      ) : null}
+      {transaction ? <p className="text-hint text-muted">{t.finance.debts.resubmitNote}</p> : null}
       <SubmitButton pendingLabel={t.common.loading} variant="navy">
         {transaction ? t.common.save : t.finance.debts.newTransaction}
       </SubmitButton>
@@ -248,10 +349,9 @@ export function DebtTransactionActions({
   editHref: string;
   deleteConfirm?: string;
 }) {
-  const [state, formAction] = useActionState<FinanceActionState, FormData>(
-    deleteDebtTransactionAction,
-    initialFinanceState,
-  );
+  const router = useRouter();
+  const { state, pending, submit } = useFinanceAction(deleteDebtTransactionAction);
+  const { toast } = useToast();
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -260,12 +360,23 @@ export function DebtTransactionActions({
         {t.common.edit}
       </Link>
       <form
-        action={formAction}
         onSubmit={(event) => {
-          if (!window.confirm(deleteConfirm ?? t.finance.debts.deleteConfirm)) event.preventDefault();
+          if (!window.confirm(deleteConfirm ?? t.finance.debts.deleteConfirm)) {
+            event.preventDefault();
+            return;
+          }
+          void submit(event, async () => {
+            await desktopBridge()!.deleteDebtTransaction({ transactionId });
+            if (await desktopIsOffline()) {
+              toast("success", t.finance.saved.offline);
+              return;
+            }
+            router.push(`${basePathFrom(editHref)}?saved=transactionDeleted`);
+          });
         }}
       >
         <input type="hidden" name="transactionId" value={transactionId} />
+        <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
         <ActionErrorToast message={state.message} />
         <SubmitButton pendingLabel={t.common.loading} variant="danger" className="h-8 w-auto px-3 text-[13px]">
           <Trash2 className="h-3.5 w-3.5" aria-hidden />

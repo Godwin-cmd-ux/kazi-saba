@@ -3,15 +3,50 @@
 Offline-first Windows desktop client for the KAZI SABA COMPANY LIMITED Integrated
 Management System.
 
-**Current phase: Phase 5C complete — production reports and safety.**
-Phases 1–4 and 5A–5C are complete, so the whole Engineering module now works
-offline. Phase 5A brought the machinery register online; Phase 5B added the
-maintenance work order list and its raise/approve/cancel/start/complete
-workflow, plus the elution job list with job recording and output verification;
-Phase 5C adds the daily production report list with its tonnage and gold totals
-and the safety inspection list with logging and closing. Every list is rebuilt
-from the local snapshot, every write is queued in the outbox with the website's
-rules, and the server re-applies them on synchronization (see `PROGRESS.md`).
+**Current state: Phases 1–9 complete — the whole Procurement Unit works offline,
+including Finance decisions on purchase orders and supplier invoices (an
+invoice is checked against the goods actually received before it clears), and
+the Gold Dealing Unit works offline end to end: seller registration and review,
+purchases and custody, transfers and receipt, sales, and every register and
+detail panel (sales, transfers, inventory, movement ledger) reading from the
+local snapshot. Phase 10 (integration/QA) and Phase 11 (installer) are recorded
+in `PROGRESS.md`; the Windows installer is built with `npm run dist` and
+documented in `DESKTOP-OPERATIONS.md`.**
+**Phase 8 — the whole Procurement Unit works offline:
+the supplier, requisition, RFQ, purchase-order, goods-receipt and supplier
+invoice registers read from the local snapshot, a supplier can be registered, a
+requisition raised and decided, an RFQ issued, a quotation recorded and awarded,
+a goods receipt recorded and posted, and a supplier invoice submitted and paid —
+all without a connection.**
+Phase 7 is complete: the whole chemical store works offline — the registers,
+stock and movement ledgers read from the local snapshot, a chemical can be
+registered, a goods receipt recorded and posted, a stock adjustment requested,
+approved or rejected, an issue requested and decided, and a sale recorded with
+its Finance sale and clearance request.
+Phases 5 and 6 are reviewed and hardened, so the whole Engineering and Finance
+modules work offline.
+Phases 1–4 and 5 are complete, so the whole Engineering module works offline.
+Phase 6 has started with Finance: the office expense, sales and debtor registers
+read from the local snapshot, a claim, a multi-line invoice, a debtor account or
+an advance, charge, repayment or credit can be raised offline, a salary advance
+can be requested and, once cleared, paid offline, the clearance queue rebuilds
+itself and a Finance officer can clear or reject a claim with no connection, and
+an invoice payment can be submitted offline for clearance, a payroll run can be
+generated, recalculated, submitted and posted offline, a TRA tax assessment and
+payment can be recorded offline, and the transaction ledger and Finance overview
+rebuild themselves from the local snapshot. Every list is rebuilt from the local snapshot,
+every write is queued in the outbox with the website's rules, and the server
+re-applies them — recomputed totals, the clearance a claim raises, the source
+transition a decision causes, and the ledger entries payments book — on
+synchronization (see `PROGRESS.md`).
+
+A fresh-eyes review of Phases 5–6 found and fixed four defects that stopped
+offline records from reaching the cloud (invoice lines and the maintenance payee
+never travelled with their operations, the expense payment date used the wrong
+column, and machine payloads were validated as whole rows), plus a clearance
+requester that could be spoofed, the missing department gates and a locally
+over-counted advance balance. New contract tests assert each payload the server
+reads.
 
 The desktop application reuses the existing website as its frontend. Nothing in
 this folder is a second frontend, and the website does not depend on Electron.
@@ -439,8 +474,10 @@ batch schema limits.
 
 ## 11. Next phase
 
-Phase 5 (Engineering) is complete: machinery, maintenance, production,
-safety and elution all read and write through the offline layer. The next
-increment covers the following module in the workplan. Phase 5C is awaiting
-acceptance; per the workplan, work stops after each increment and waits for the
-owner's explicit **CONTINUE**.
+Phase 5 (Engineering) is complete. Phase 6 (Finance) has begun: 6A covers the
+office expense register, 6B the clearance queue, 6C the sales register with
+invoices and invoice payments, 6D the debtor register with debt transactions,
+6E the salary-advance register with requests and payments, 6F payroll, and 6G the
+transaction ledger, the company-tax workflow and the Finance overview.
+Phase 6G is awaiting acceptance; per the workplan, work stops after each
+increment and waits for the owner's explicit **CONTINUE**.

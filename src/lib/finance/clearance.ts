@@ -6,6 +6,8 @@ import { hasPermission } from "@/lib/rbac";
 type Db = PrismaClient | Prisma.TransactionClient;
 
 export type ClearanceRequest = {
+  /** Desktop-raised claims supply their own id so the decision can be queued. */
+  id?: string;
   sourceType: string;
   sourceId: string;
   departmentCode: string;
@@ -28,6 +30,7 @@ export async function ensureFinanceClearance(db: Db, data: ClearanceRequest) {
 
   if (!existing) {
     const created = await db.financeClearance.create({ data: request });
+
     await db.financeClearanceEvent.create({
       data: { clearanceId: created.id, actorId: request.requestedById, action: "REQUESTED" },
     });

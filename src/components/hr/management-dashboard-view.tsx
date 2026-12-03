@@ -91,7 +91,10 @@ export function ManagementDashboardView({
     const bridge = desktopBridge();
     if (!bridge) return;
     let cancelled = false;
-    void (async () => {
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    let attempt = 0;
+
+    const readLocal = async (): Promise<void> => {
       try {
         const [employees, casualRows, contracts, reports, leaveRows, departmentRows, eventRows] =
           await Promise.all([
@@ -104,6 +107,16 @@ export function ManagementDashboardView({
             bridge.listRecords({ resource: "EmploymentEvent", limit: 5000 }),
           ]);
         if (cancelled) return;
+
+        // Before the first snapshot lands the local mirror is empty. Replacing
+        // the server-rendered figures with those zeros is what made the
+        // overview read 0/0 on a fresh install, so keep the server data and
+        // keep checking until the local copy catches up.
+        if (employees.length === 0 && initial.totalEmployees > 0 && attempt < 100) {
+          attempt += 1;
+          retry = setTimeout(() => void readLocal(), 3000);
+          return;
+        }
 
         const today = todayUtc();
         const todayKey = today.toISOString().slice(0, 10);
@@ -200,11 +213,14 @@ export function ManagementDashboardView({
       } catch {
         // Keep the server-rendered snapshot if the local profile is closed.
       }
-    })();
+    };
+
+    void readLocal();
     return () => {
       cancelled = true;
+      if (retry) clearTimeout(retry);
     };
-  }, [localeKey]);
+  }, [localeKey, initial.totalEmployees]);
 
   const reportingDepts = new Set(data.reportingDeptIds);
   const workforceItems = data.departments.map((department) => ({

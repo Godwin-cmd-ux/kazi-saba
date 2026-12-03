@@ -4,12 +4,12 @@ import { recordAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/rbac";
 import { hasSuperAdminRole } from "@/lib/roles";
-import { canUseEmployeeWorkflows } from "@/lib/hr/access";
-import { OTHER_DEPARTMENT_CODE } from "@/lib/hr/departments";
+import { canRecordForEmployee, canUseEmployeeWorkflows } from "@/lib/hr/access";
 import { inclusiveDays, todayUtc } from "@/lib/hr/format";
 import type { DesktopOperation, DesktopOperationResult } from "./protocol";
 import { serializeRow } from "./models";
-import { readableSelectFor, resourceDefinition, writableFieldsFor } from "./resources";
+import { readableSelectFor, resourceDefinition } from "./resources";
+import { pickWritable } from "./payload";
 
 type Validate = (
   definition: NonNullable<ReturnType<typeof resourceDefinition>>,
@@ -20,19 +20,6 @@ type Validate = (
 const LEAVE_STATUSES = ["PENDING", "APPROVED", "REJECTED", "CANCELLED"] as const;
 const PERFORMANCE_STATUSES = ["DRAFT", "SUBMITTED", "REVIEWED", "APPROVED", "RETURNED"] as const;
 const REVIEW_STATUSES = ["REVIEWED", "RETURNED"] as const;
-
-function pickWritable(
-  definition: NonNullable<ReturnType<typeof resourceDefinition>>,
-  payload: unknown,
-): unknown {
-  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return payload;
-  const allowed = new Set(writableFieldsFor(definition));
-  return Object.fromEntries(
-    Object.entries(payload as Record<string, unknown>).filter(
-      ([key, value]) => key === "id" || (allowed.has(key) && value !== undefined),
-    ),
-  );
-}
 
 function rejected(operation: DesktopOperation, code: string, error: string): DesktopOperationResult {
   return { id: operation.id, status: "rejected", error, code };
@@ -148,11 +135,11 @@ async function applyLeaveCreate(
     if (!hasPermission(user, "management.leave.request")) {
       return rejected(operation, "FORBIDDEN", "You are not allowed to request leave.");
     }
-    if (employee.department.code !== OTHER_DEPARTMENT_CODE) {
+    if (!canRecordForEmployee(user, employee.department.code)) {
       return rejected(
         operation,
         "DEPARTMENT_SCOPE",
-        "Management leave requests are limited to employees of the Other department.",
+        "You may only record leave for employees of your own department.",
       );
     }
   }
@@ -349,11 +336,11 @@ async function applyPerformanceCreate(
     if (!hasPermission(user, "management.performance.submit")) {
       return rejected(operation, "FORBIDDEN", "You are not allowed to record daily performance.");
     }
-    if (employee.department.code !== OTHER_DEPARTMENT_CODE) {
+    if (!canRecordForEmployee(user, employee.department.code)) {
       return rejected(
         operation,
         "DEPARTMENT_SCOPE",
-        "Management performance reports are limited to employees of the Other department.",
+        "You may only record daily performance for employees of your own department.",
       );
     }
   }

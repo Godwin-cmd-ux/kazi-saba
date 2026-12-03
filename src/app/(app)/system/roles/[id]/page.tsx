@@ -12,6 +12,7 @@ import { getDictionary } from "@/lib/locale";
 import { assertPageAccess } from "@/lib/hr/access";
 import { permissionGroups } from "@/lib/system/roles";
 import { deleteRoleAction } from "../actions";
+import { DesktopRoleEditor } from "@/components/system/desktop-admin";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -47,7 +48,7 @@ export default async function EditRolePage({
   if (!role) notFound();
   const locked = role.key === "super_admin";
 
-  return (
+  const content = (
     <div className="mx-auto max-w-[1000px] space-y-5">
       <PageHeader
         eyebrow={t.system.eyebrow}
@@ -103,5 +104,9 @@ export default async function EditRolePage({
         </section>
       ) : null}
     </div>
+  );
+
+  return (
+    <DesktopRoleEditor t={t} mode="edit" roleId={role.id} fallback={content} />
   );
 }

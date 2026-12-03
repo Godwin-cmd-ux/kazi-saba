@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { createIssueAction } from "@/app/(app)/chemicals/actions";
@@ -12,6 +13,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
+import { desktopBridge } from "@/lib/desktop/bridge";
 
 type BatchOption = {
   id: string;
@@ -35,7 +37,11 @@ export function IssueForm({
     createIssueAction,
     initialChemState,
   );
-  const errors = state.fieldErrors ?? {};
+  const router = useRouter();
+  const [offlineState, setOfflineState] = useState<ChemActionState>(initialChemState);
+  const errors = offlineState.fieldErrors ?? state.fieldErrors ?? {};
+  const message =
+    offlineState.status === "error" ? offlineState.message : state.status === "error" ? state.message : undefined;
   const [rows, setRows] = useState<Row[]>([{ key: 1, batchId: "" }]);
   const [nextKey, setNextKey] = useState(2);
 
@@ -50,9 +56,44 @@ export function IssueForm({
     setRows((prev) => prev.map((row) => (row.key === key ? { ...row, batchId } : row)));
   };
 
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    const bridge = desktopBridge();
+    if (!bridge) return;
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const value = (key: string) => {
+      const entry = form.get(key);
+      return typeof entry === "string" ? entry.trim() : "";
+    };
+    const batchIds = form.getAll("lineBatchId");
+    const quantities = form.getAll("lineQuantity");
+    const lineAt = (list: FormDataEntryValue[], index: number) => {
+      const entry = list[index];
+      return typeof entry === "string" ? entry.trim() : "";
+    };
+    try {
+      await bridge.saveChemicalIssue({
+        issueDate: value("issueDate"),
+        requestedFor: value("requestedFor"),
+        purpose: value("purpose") || null,
+        notes: value("notes") || null,
+        lines: batchIds.map((_, index) => ({
+          batchId: lineAt(batchIds, index),
+          quantity: Number(lineAt(quantities, index)),
+        })),
+      });
+      // The issue register is rebuilt from the local snapshot.
+      router.push("/chemicals/issues");
+    } catch (error) {
+      const text = error instanceof Error ? error.message : String(error);
+      const marker = text.lastIndexOf("Error: ");
+      setOfflineState({ status: "error", message: marker >= 0 ? text.slice(marker + 7) : text });
+    }
+  }
+
   return (
-    <form action={formAction} className="space-y-5" noValidate>
-      {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
+    <form action={formAction} onSubmit={onSubmit} className="space-y-5" noValidate>
+      {message ? <ActionErrorToast message={message} /> : null}
 
       <section className="card">
         <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">

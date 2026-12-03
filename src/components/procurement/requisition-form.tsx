@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { createRequisitionAction } from "@/app/(app)/procurement/actions";
@@ -11,6 +12,13 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
+import { desktopBridge } from "@/lib/desktop/bridge";
+
+function errorMessage(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error);
+  const marker = text.lastIndexOf("Error: ");
+  return marker >= 0 ? text.slice(marker + 7) : text;
+}
 
 type Row = { key: number; description: string; quantity: string; unit: string; unitPrice: string };
 
@@ -52,10 +60,51 @@ export function RequisitionForm({
     setRows((prev) => prev.map((row) => (row.key === key ? { ...row, [field]: value } : row)));
   };
   const total = rows.reduce((sum, row) => sum + lineTotal(row), 0);
+  const router = useRouter();
+  const [offlineMessage, setOfflineMessage] = useState<string | null>(null);
 
   return (
-    <form action={formAction} className="space-y-5" noValidate>
+    <form
+      action={formAction}
+      className="space-y-5"
+      noValidate
+      onSubmit={(event) => {
+        const bridge = desktopBridge();
+        if (!bridge) return;
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        const value = (key: string) => {
+          const entry = data.get(key);
+          return typeof entry === "string" ? entry : "";
+        };
+        void (async () => {
+          try {
+            const created = await bridge.saveRequisition({
+              requestDate: value("requestDate"),
+              neededBy: value("neededBy"),
+              departmentId: value("departmentId"),
+              purpose: value("purpose"),
+              justification: value("justification"),
+              priority: value("priority") === "URGENT" ? "URGENT" : "NORMAL",
+              notes: value("notes"),
+              lines: rows
+                .filter((row) => row.description.trim() || row.quantity || row.unitPrice)
+                .map((row) => ({
+                  description: row.description,
+                  quantity: Number(row.quantity),
+                  unit: row.unit,
+                  unitPrice: Number(row.unitPrice),
+                })),
+            });
+            router.push(`/procurement/requisitions/${created.id}`);
+          } catch (error) {
+            setOfflineMessage(errorMessage(error));
+          }
+        })();
+      }}
+    >
       {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
+      {offlineMessage ? <ActionErrorToast message={offlineMessage} /> : null}
 
       <section className="card">
         <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">

@@ -46,6 +46,47 @@ export type DesktopBridge = {
   }): Promise<{ id: string }>;
   saveMachine(input: Record<string, unknown>): Promise<{ id: string }>;
   setMachineStatus(input: { id: string; status: string }): Promise<{ id: string }>;
+  saveChemical(input: Record<string, unknown>): Promise<{ id: string }>;
+  saveChemicalReceipt(input: Record<string, unknown>): Promise<{ id: string }>;
+  postChemicalReceipt(input: { receiptId: string }): Promise<{ id: string }>;
+  saveChemicalAdjustment(input: Record<string, unknown>): Promise<{ id: string }>;
+  decideChemicalAdjustment(input: {
+    id: string;
+    decision: "approve" | "reject";
+    note?: string | null;
+  }): Promise<{ id: string }>;
+  saveChemicalIssue(input: Record<string, unknown>): Promise<{ id: string }>;
+  decideChemicalIssue(input: {
+    id: string;
+    decision: "approve" | "reject";
+    note?: string | null;
+  }): Promise<{ id: string }>;
+  saveChemicalSale(input: Record<string, unknown>): Promise<{ id: string }>;
+  saveSupplier(input: Record<string, unknown>): Promise<{ id: string }>;
+  saveRequisition(input: Record<string, unknown>): Promise<{ id: string }>;
+  decideRequisition(input: {
+    id: string;
+    decision: "approve" | "reject";
+    note?: string | null;
+  }): Promise<{ id: string }>;
+  saveRfq(input: Record<string, unknown>): Promise<{ id: string }>;
+  saveQuotation(input: Record<string, unknown>): Promise<{ id: string }>;
+  awardQuotation(input: Record<string, unknown>): Promise<{ id: string }>;
+  saveGoodsReceipt(input: Record<string, unknown>): Promise<{ id: string }>;
+  postGoodsReceipt(input: Record<string, unknown>): Promise<{ id: string }>;
+  saveSupplierInvoice(input: Record<string, unknown>): Promise<{ id: string }>;
+  paySupplierInvoice(input: Record<string, unknown>): Promise<{ id: string }>;
+  saveKyc(input: Record<string, unknown>): Promise<{ id: string }>;
+  decideKyc(input: {
+    id: string;
+    decision: "verify" | "reject";
+    note?: string | null;
+  }): Promise<{ id: string }>;
+  saveGoldPurchase(input: Record<string, unknown>): Promise<{ id: string }>;
+  receiveGoldPurchase(input: Record<string, unknown>): Promise<{ id: string }>;
+  saveGoldTransfer(input: Record<string, unknown>): Promise<{ id: string }>;
+  receiveGoldTransfer(input: Record<string, unknown>): Promise<{ id: string }>;
+  saveGoldSale(input: Record<string, unknown>): Promise<{ id: string }>;
   saveWorkOrder(input: Record<string, unknown>): Promise<{ id: string }>;
   actOnWorkOrder(input: Record<string, unknown>): Promise<{ id: string }>;
   saveElutionJob(input: Record<string, unknown>): Promise<{ id: string }>;
@@ -53,6 +94,36 @@ export type DesktopBridge = {
   saveProductionReport(input: Record<string, unknown>): Promise<{ id: string }>;
   saveSafetyInspection(input: Record<string, unknown>): Promise<{ id: string }>;
   closeSafetyInspection(input: { id: string; closeNote?: string | null }): Promise<{ id: string }>;
+  saveExpense(input: Record<string, unknown>): Promise<{ id: string }>;
+  payExpense(input: Record<string, unknown>): Promise<{ id: string }>;
+  saveSale(input: Record<string, unknown>): Promise<{ id: string }>;
+  saveSalePayment(input: Record<string, unknown>): Promise<{ id: string }>;
+  saveDebtorAccount(input: Record<string, unknown>): Promise<{ id: string }>;
+  updateDebtorAccount(input: Record<string, unknown>): Promise<{ id: string }>;
+  deleteDebtorAccount(input: { accountId: string }): Promise<{ id: string }>;
+  saveDebtTransaction(input: Record<string, unknown>): Promise<{ id: string }>;
+  updateDebtTransaction(input: Record<string, unknown>): Promise<{ id: string }>;
+  deleteDebtTransaction(input: { transactionId: string }): Promise<{ id: string }>;
+  saveSalaryAdvance(input: Record<string, unknown>): Promise<{ id: string }>;
+  paySalaryAdvance(input: Record<string, unknown>): Promise<{ id: string }>;
+  generatePayrollRun(input: Record<string, unknown>): Promise<{ id: string }>;
+  recalculatePayrollRun(input: { runId: string }): Promise<{ id: string }>;
+  submitPayrollRun(input: { runId: string }): Promise<{ id: string }>;
+  postPayrollRun(input: { runId: string }): Promise<{ id: string }>;
+  recordTaxAssessment(input: Record<string, unknown>): Promise<{ id: string }>;
+  recordTaxPayment(input: Record<string, unknown>): Promise<{ id: string }>;
+  decideClearance(input: {
+    id: string;
+    decision: "CLEARED" | "REJECTED";
+    note?: string | null;
+  }): Promise<{ id: string }>;
+  listSystemMembership(): Promise<{
+    userRoles: Array<{ userId: string; roleId: string }>;
+    rolePermissions: Array<{ roleId: string; permissionId: string }>;
+  }>;
+  saveSystemUser(input: Record<string, unknown>): Promise<{ id: string }>;
+  saveSystemRole(input: Record<string, unknown>): Promise<{ id: string }>;
+  deleteSystemRole(input: { id: string }): Promise<{ id: string }>;
   syncNow(): Promise<unknown>;
   onStatus(listener: (status: unknown) => void): () => void;
 };
@@ -71,4 +142,20 @@ export function desktopBridge(): DesktopBridge | null {
 
 export function isDesktopClient(): boolean {
   return desktopBridge() !== null;
+}
+
+/**
+ * Whether the desktop client currently has no working connection. Offline, a
+ * client-side navigation would ask the server for a page it cannot deliver, so
+ * forms confirm the save in place instead of redirecting.
+ */
+export async function desktopIsOffline(): Promise<boolean> {
+  const bridge = desktopBridge();
+  if (!bridge) return false;
+  try {
+    const { connectivity } = await bridge.getStatus();
+    return connectivity === "offline";
+  } catch {
+    return typeof navigator !== "undefined" && navigator.onLine === false;
+  }
 }

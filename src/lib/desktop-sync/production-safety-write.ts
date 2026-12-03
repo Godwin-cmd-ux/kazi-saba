@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { recordAudit } from "@/lib/audit";
 import type { SessionUser } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/rbac";
+import { hasDepartmentAccess } from "@/lib/hr/access";
 import { serializeRow } from "./models";
 import type { DesktopOperation, DesktopOperationResult } from "./protocol";
 import { readableSelectFor, resourceDefinition } from "./resources";
@@ -70,6 +71,9 @@ export async function applyProductionOperation(
   const definition = resourceDefinition("ProductionReport");
   if (!definition?.write) {
     return rejected(operation, "READ_ONLY_RESOURCE", "Production writes are unavailable.");
+  }
+  if (!hasDepartmentAccess(user, "engineering")) {
+    return rejected(operation, "FORBIDDEN", "You are not allowed to submit production reports.");
   }
   if (!hasPermission(user, "engineering.production.create")) {
     return rejected(operation, "FORBIDDEN", "You are not allowed to submit production reports.");
@@ -187,6 +191,9 @@ export async function applySafetyOperation(
   const definition = resourceDefinition("SafetyInspection");
   if (!definition?.write) {
     return rejected(operation, "READ_ONLY_RESOURCE", "Safety writes are unavailable.");
+  }
+  if (!hasDepartmentAccess(user, "engineering")) {
+    return rejected(operation, "FORBIDDEN", "You are not allowed to manage safety inspections.");
   }
   if (operation.type === "DELETE") {
     return rejected(operation, "DELETE_NOT_SUPPORTED", "Safety inspections are closed, not deleted.");

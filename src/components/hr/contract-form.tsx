@@ -7,6 +7,7 @@ import { createContractAction, renewContractAction } from "@/app/(app)/managemen
 import { initialHrState, type HrActionState } from "@/lib/hr/form-state";
 import type { Dictionary } from "@/i18n";
 import { desktopBridge } from "@/lib/desktop/bridge";
+import { useOfflineSaveNotice } from "./use-offline-save";
 import { employeeNumber } from "@/lib/hr/format";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
@@ -43,6 +44,7 @@ export function ContractForm({
   onSaved?: () => void;
 }) {
   const router = useRouter();
+  const confirmOfflineSave = useOfflineSaveNotice(t.management.savedOffline);
   const [state, setState] = useState<HrActionState>(initialHrState);
   const [pending, setPending] = useState(false);
   const [employees, setEmployees] = useState(initialEmployees);
@@ -113,6 +115,7 @@ export function ContractForm({
           onSaved();
           return;
         }
+        if (await confirmOfflineSave()) return;
         router.push("/management/contracts");
         return;
       }

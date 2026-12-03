@@ -12,6 +12,7 @@ import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess } from "@/lib/hr/access";
 import { deleteRoleAction } from "./actions";
+import { DesktopRolesPanel } from "@/components/system/desktop-admin";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -36,7 +37,7 @@ export default async function RolesPage({
     orderBy: [{ isSystem: "desc" }, { name: "asc" }],
   });
 
-  return (
+  const content = (
     <div className="mx-auto max-w-[1100px] space-y-5">
       <ReportPageHeader
         eyebrow={t.system.eyebrow}
@@ -163,5 +164,9 @@ export default async function RolesPage({
 
       <p className="print-hidden text-[12px] text-muted">{r.deleteHint}</p>
     </div>
+  );
+
+  return (
+    <DesktopRolesPanel t={t} locale={locale} fallback={content} />
   );
 }

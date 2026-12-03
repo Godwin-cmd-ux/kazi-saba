@@ -15,16 +15,14 @@ import { salePaymentIdempotencyKey } from "@/lib/finance/idempotency";
 import { assertDepartmentAccess } from "@/lib/hr/access";
 import type { FinanceActionState } from "@/lib/finance/form-state";
 import {
-  computeNssf,
-  computePaye,
   debtorRepaymentCapacity,
   monthEnd,
   postLedgerEntry,
   salaryAdvanceBalance,
   syncDebtTransactionLedgerEntry,
-  taxBandsFor,
   withSerializable,
 } from "@/lib/finance/ledger";
+import { buildPayrollItems, NoPayrollEmployeesError } from "@/lib/finance/payroll";
 import { debtorNumber, roundMoney, toAmount } from "@/lib/finance/format";
 import { ensureFinanceClearance, requireSourceClearance, reviseFinanceClearance } from "@/lib/finance/clearance";
 import { canManageDebtorAccount, canModifyDebtTransaction } from "@/lib/finance/visibility";
@@ -1279,85 +1277,6 @@ export async function paySalaryAdvanceAction(
 
 // ─── Payroll ────────────────────────────────────────────────────────────────
 
-async function buildPayrollItems(
-  tx: Parameters<Parameters<typeof withSerializable>[0]>[0],
-  runId: string,
-  year: number,
-  month: number,
-) {
-  const employees = await tx.employee.findMany({
-    where: { status: "ACTIVE", basicSalaryTzs: { not: null } },
-    select: { id: true, basicSalaryTzs: true },
-    orderBy: { seq: "asc" },
-  });
-  if (employees.length === 0) throw new FinanceWorkflowError("NO_EMPLOYEES");
-
-  const bands = await taxBandsFor(tx, monthEnd(year, month));
-  const settings = await tx.financeSetting.findMany({
-    where: { key: { in: ["NSSF_EMPLOYEE_RATE", "NSSF_EMPLOYER_RATE"] } },
-  });
-  const settingValue = (key: string, fallback: number) =>
-    Number(settings.find((setting) => setting.key === key)?.value ?? fallback);
-  const employeeRate = settingValue("NSSF_EMPLOYEE_RATE", 0.1);
-  const employerRate = settingValue("NSSF_EMPLOYER_RATE", 0.1);
-
-  for (const employee of employees) {
-    const basic = roundMoney(Number(employee.basicSalaryTzs));
-    const advances = await tx.salaryAdvance.findMany({
-      where: { employeeId: employee.id, status: { in: ["PAID", "CLOSED"] } },
-      include: {
-        recoveries: {
-          where: { payrollItem: { run: { status: "POSTED" } } },
-          select: { amount: true },
-        },
-      },
-      orderBy: { requestDate: "asc" },
-    });
-
-    let advanceId: string | null = null;
-    let recovery = 0;
-    for (const advance of advances) {
-      const recovered = advance.recoveries.reduce((sum, row) => sum + Number(row.amount), 0);
-      const outstanding = roundMoney(Number(advance.amount) - recovered);
-      if (outstanding <= 0.005) continue;
-      const installment = roundMoney(Number(advance.amount) / Math.max(1, advance.recoveryMonths));
-      recovery = Math.min(installment, outstanding);
-      advanceId = advance.id;
-      break;
-    }
-
-    const paye = computePaye(basic, bands);
-    const nssfEmployee = computeNssf(basic, employeeRate);
-    const nssfEmployer = computeNssf(basic, employerRate);
-    let net = roundMoney(basic - paye - nssfEmployee - recovery);
-    if (net < 0) {
-      recovery = roundMoney(Math.max(0, recovery + net));
-      net = roundMoney(basic - paye - nssfEmployee - recovery);
-    }
-
-    await tx.payrollItem.create({
-      data: {
-        runId,
-        employeeId: employee.id,
-        basicSalary: String(basic),
-        grossSalary: String(basic),
-        paye: String(paye),
-        nssfEmployee: String(nssfEmployee),
-        nssfEmployer: String(nssfEmployer),
-        advanceRecovery: String(recovery),
-        netSalary: String(net),
-        employerCost: String(roundMoney(basic + nssfEmployer)),
-        recoveries:
-          advanceId && recovery > 0
-            ? { create: [{ advanceId, amount: String(recovery) }] }
-            : undefined,
-      },
-    });
-  }
-
-  return employees.length;
-}
-
 export async function generatePayrollAction(
   _prev: FinanceActionState,
   formData: FormData,
@@ -1401,7 +1320,7 @@ export async function generatePayrollAction(
       return run.id;
     });
   } catch (error) {
-    if (error instanceof FinanceWorkflowError) {
+    if (error instanceof FinanceWorkflowError || error instanceof NoPayrollEmployeesError) {
       return failure(error.message === "NO_EMPLOYEES" ? t.finance.validation.noEmployees : error.message);
     }
     return failure(t.chemicals.validation.concurrency);
@@ -1442,7 +1361,7 @@ export async function recalculatePayrollAction(
       await buildPayrollItems(tx, run.id, run.year, run.month);
     });
   } catch (error) {
-    if (error instanceof FinanceWorkflowError) {
+    if (error instanceof FinanceWorkflowError || error instanceof NoPayrollEmployeesError) {
       return failure(error.message === "NO_EMPLOYEES" ? t.finance.validation.noEmployees : error.message);
     }
     return failure(t.chemicals.validation.concurrency);

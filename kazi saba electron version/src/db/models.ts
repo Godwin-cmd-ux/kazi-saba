@@ -34,6 +34,7 @@ type GeneratedMetadata = {
   generatedFrom: string;
   enums: string[];
   models: Record<string, ModelMeta>;
+  withheldFields?: Record<string, string[]>;
 };
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -49,6 +50,13 @@ const generated = JSON.parse(fs.readFileSync(metadataPath, "utf8")) as Generated
 
 export const MODEL_META: Record<string, ModelMeta> = generated.models;
 export const GENERATED_FROM: string = generated.generatedFrom;
+
+/**
+ * Columns the cloud never sends to a desktop (the server registry's
+ * `denyFields`). Their local columns are nullable, and an older database that
+ * was created before that rule is migrated on open.
+ */
+export const WITHHELD_FIELDS: Record<string, string[]> = generated.withheldFields ?? {};
 
 export function hasModel(resource: string): boolean {
   return Object.prototype.hasOwnProperty.call(MODEL_META, resource);

@@ -46,7 +46,7 @@ export type SyncReport = {
 
 export type SyncEngineOptions = {
   store: LocalStore;
-  client: Pick<SyncClient, "manifest" | "snapshotPage" | "submitOperations">;
+  client: Pick<SyncClient, "manifest" | "snapshotPage" | "submitOperations" | "membership">;
   deviceId: string;
   batchSize?: number;
   maxBackoffMs?: number;
@@ -77,7 +77,10 @@ function isUnsupported(error: unknown): boolean {
  */
 export class SyncEngine {
   private readonly store: LocalStore;
-  private readonly client: Pick<SyncClient, "manifest" | "snapshotPage" | "submitOperations">;
+  private readonly client: Pick<
+    SyncClient,
+    "manifest" | "snapshotPage" | "submitOperations" | "membership"
+  >;
   private readonly deviceId: string;
   private readonly batchSize: number;
   private readonly maxBackoffMs: number;
@@ -298,10 +301,30 @@ export class SyncEngine {
       allowedResources: manifest.resources.map((resource) => resource.name),
     });
 
+    // Role membership has composite keys and no `id`, so it travels through a
+    // dedicated feed. It is only requested when this user may administer
+    // accounts or roles; a failure must not invalidate the snapshot.
+    const mayAdminister = manifest.resources.some(
+      (resource) => resource.name === "User" || resource.name === "Role",
+    );
+    if (mayAdminister) {
+      try {
+        const membership = await this.client.membership();
+        this.store.replaceMembership(membership);
+      } catch (error) {
+        if (error instanceof SyncAuthError) throw error;
+        this.logger("membership refresh skipped", { error: String(error) });
+      }
+    }
+
     const completedAt = this.now().toISOString();
     this.store.setMeta("snapshot.lastAt", completedAt);
     if (full) this.store.setMeta("snapshot.lastFullAt", completedAt);
-    this.logger("snapshot applied", { mode: full ? "full" : "incremental", rows: applied.rowCount });
+    this.logger("snapshot applied", {
+      mode: full ? "full" : "incremental",
+      rows: applied.rowCount,
+      skipped: applied.failedResources.map((entry) => entry.resource),
+    });
     return applied.rowCount;
   }
 
