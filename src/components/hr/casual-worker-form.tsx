@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { createCasualWorkerAction } from "@/app/(app)/management/actions";
-import { initialHrState, type HrActionState } from "@/lib/hr/form-state";
 import type { Dictionary } from "@/i18n";
 import { desktopBridge } from "@/lib/desktop/bridge";
 import { useOfflineSaveNotice } from "./use-offline-save";
+import { useHrAction } from "./use-hr-action";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
@@ -24,10 +23,9 @@ export function CasualWorkerForm({
   defaultDepartmentId: string;
   cancelHref: string;
 }) {
-  const router = useRouter();
   const confirmOfflineSave = useOfflineSaveNotice(t.management.savedOffline);
-  const [state, setState] = useState<HrActionState>(initialHrState);
-  const [pending, setPending] = useState(false);
+  const action = useHrAction(createCasualWorkerAction);
+  const { state, pending } = action;
   const [departments, setDepartments] = useState(initialDepartments);
   const errors = state.fieldErrors ?? {};
   const fields = t.management.fields;
@@ -62,16 +60,14 @@ export function CasualWorkerForm({
   }, []);
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    const bridge = desktopBridge();
-    const value = (key: string) => {
-      const entry = formData.get(key);
-      return typeof entry === "string" ? entry.trim() : "";
-    };
-    setPending(true);
-    try {
-      if (bridge) {
+    await action.submit(event, {
+      local: async (formData) => {
+        const bridge = desktopBridge();
+        if (!bridge) return false;
+        const value = (key: string) => {
+          const entry = formData.get(key);
+          return typeof entry === "string" ? entry.trim() : "";
+        };
         await bridge.saveCasualWorker({
           fullName: value("fullName"),
           phone: value("phone"),
@@ -82,19 +78,10 @@ export function CasualWorkerForm({
           startDate: value("startDate"),
           notes: value("notes") || null,
         });
-        if (await confirmOfflineSave()) return;
-        router.push("/management/casual-workers");
-        return;
-      }
-      const result = await createCasualWorkerAction(initialHrState, formData);
-      if (result.status === "error") setState(result);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const marker = message.lastIndexOf("Error: ");
-      setState({ status: "error", message: marker >= 0 ? message.slice(marker + 7) : message });
-    } finally {
-      setPending(false);
-    }
+        return confirmOfflineSave();
+      },
+      next: "/management/casual-workers",
+    });
   }
 
   return (
