@@ -89,6 +89,31 @@ function ageBucket(days: number): number {
   return 4;
 }
 
+/** Whether the server-rendered overview carries any figure worth keeping. */
+function hasServerFigures(data: FinanceOverviewData): boolean {
+  const pending =
+    data.pending.sales +
+    data.pending.expenses +
+    data.pending.debts +
+    data.pending.salaryAdvances +
+    data.pending.payroll;
+  if (pending > 0 || data.recentSales.length > 0 || data.recentExpenses.length > 0) return true;
+  const management = data.management;
+  if (!management) return false;
+  return (
+    management.revenue > 0.005 ||
+    management.expenses > 0.005 ||
+    management.collections > 0.005 ||
+    management.outstandingDebts > 0.005 ||
+    management.minerAdvances > 0.005 ||
+    management.salaryOutstanding > 0.005 ||
+    management.payrollDue > 0.005 ||
+    management.recentLedger.length > 0 ||
+    management.collectionTrend.some((row) => row.value > 0.005) ||
+    management.ageingItems.some((row) => row.value > 0)
+  );
+}
+
 function sortDesc(rows: Row[], dateKey: string, createdKey = "createdAt"): Row[] {
   return [...rows].sort((a, b) => {
     const aDate = asString(a[dateKey]).slice(0, 10);
@@ -322,8 +347,15 @@ export function FinanceOverviewView({
   useEffect(() => {
     const bridge = desktopBridge();
     if (!bridge) return;
+    // An empty local mirror (a profile whose snapshot has not arrived yet)
+    // must not replace the server's figures with zeros, so the page keeps the
+    // server rows and looks again until the mirror fills.
+    const keepServerRows = hasServerFigures(serverData);
     let cancelled = false;
-    void (async () => {
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const load = async () => {
       try {
         const [
           sales,
@@ -349,33 +381,36 @@ export function FinanceOverviewView({
           bridge.listRecords({ resource: "FinanceLedgerEntry", limit: 200 }),
         ]);
         if (cancelled) return;
-        setData(
-          buildOverview(
-            t,
-            localeKey,
-            {
-              sales,
-              salePayments,
-              expenses,
-              debtAccounts,
-              debtTransactions,
-              salaryAdvances,
-              advanceRecoveries,
-              payrollRuns,
-              payrollItems,
-              ledger,
-            },
-            serverData.management !== null,
-          ),
-        );
+        const tables = {
+          sales,
+          salePayments,
+          expenses,
+          debtAccounts,
+          debtTransactions,
+          salaryAdvances,
+          advanceRecoveries,
+          payrollRuns,
+          payrollItems,
+          ledger,
+        };
+        const localRows = Object.values(tables).reduce((sum, rows) => sum + rows.length, 0);
+        if (localRows === 0 && keepServerRows) {
+          attempts += 1;
+          if (attempts < 100) timer = setTimeout(() => void load(), 3000);
+          return;
+        }
+        setData(buildOverview(t, localeKey, tables, serverData.management !== null));
       } catch {
         // The server-rendered overview stays visible if the local profile is closed.
       }
-    })();
+    };
+
+    void load();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, [t, localeKey, serverData.management]);
+  }, [t, localeKey, serverData]);
 
   const management = data.management;
   const pendingTotal =
