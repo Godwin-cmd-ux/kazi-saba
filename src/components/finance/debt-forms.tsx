@@ -88,7 +88,7 @@ export function DebtorAccountForm({
             return;
           }
           const type = fixedType ?? value("type") ?? "OTHER";
-          const { id } = await desktopBridge()!.saveDebtorAccount({
+          await desktopBridge()!.saveDebtorAccount({
             type,
             name: value("name"),
             phone: value("phone"),
@@ -99,8 +99,11 @@ export function DebtorAccountForm({
             toast("success", t.finance.saved.offline);
             return;
           }
+          // The account lives only in the local profile until it synchronizes,
+          // while the detail page reads the cloud, so return to the register:
+          // it renders the local rows and already shows the new account.
           const base = type === "MINER" ? "/finance/miner-advances" : "/finance/debts";
-          router.push(`${base}/${id}?saved=debtor`);
+          router.push(base);
         })
       }
       className="space-y-5"

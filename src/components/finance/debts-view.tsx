@@ -92,24 +92,40 @@ export function DebtsView({
   useEffect(() => {
     const bridge = desktopBridge();
     if (!bridge) return;
+    // An empty local mirror (a profile whose snapshot has not arrived yet)
+    // must not replace the server's accounts with an empty register, so the
+    // server rows stay and the mirror is read again until it fills.
+    const keepServerRows = initialAccounts.length > 0;
     let cancelled = false;
-    void (async () => {
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const load = async () => {
       try {
         const [accounts, transactions] = await Promise.all([
           bridge.listRecords({ resource: "DebtorAccount", limit: 5000 }),
           bridge.listRecords({ resource: "DebtTransaction", limit: 20000 }),
         ]);
         if (cancelled) return;
-        setRows(buildLocalRows(accounts, transactions));
+        const localRows = buildLocalRows(accounts, transactions);
+        if (localRows.length === 0 && keepServerRows) {
+          attempts += 1;
+          if (attempts < 100) timer = setTimeout(() => void load(), 3000);
+          return;
+        }
+        setRows(localRows);
         setLocal(true);
       } catch {
         // The server-rendered data remains visible if the local profile is closed.
       }
-    })();
+    };
+
+    void load();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [initialAccounts.length]);
 
   const filtered = useMemo(() => (local ? applyDebtFilters(rows, typeFilter) : rows), [
     rows,
@@ -150,7 +166,7 @@ export function DebtsView({
         />
       </div>
 
-      {savedDeleted && !local ? (
+      {savedDeleted ? (
         <p className="card px-4 py-3 text-[12.5px] font-medium text-success">{t.finance.saved.debtorDeleted}</p>
       ) : null}
 
