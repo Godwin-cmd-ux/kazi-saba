@@ -79,6 +79,7 @@ export default async function SalaryAdvancesPage({
       initialTotal={total}
       initialPage={page}
       canCreate={canDo(user, "finance.salary_advances.create")}
+      printMode={printing}
     />
   );
 }

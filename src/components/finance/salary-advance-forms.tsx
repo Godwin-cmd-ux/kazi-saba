@@ -33,14 +33,17 @@ export function SalaryAdvanceForm({
             const entry = form.get(key);
             return typeof entry === "string" ? entry.trim() : "";
           }
-          const { id } = await desktopBridge()!.saveSalaryAdvance({
+          await desktopBridge()!.saveSalaryAdvance({
             employeeId: value("employeeId"),
             amount: Number(value("amount")),
             recoveryMonths: Number(value("recoveryMonths")),
             requestDate: value("requestDate"),
             purpose: value("purpose"),
           });
-          router.push(`/finance/salary-advances/${id}?saved=salaryAdvance`);
+          // The advance lives only in the local profile until it synchronizes,
+          // while the detail page reads the cloud, so return to the register:
+          // it renders the local rows and already shows the new advance.
+          router.push("/finance/salary-advances");
         })
       }
       className="space-y-5"

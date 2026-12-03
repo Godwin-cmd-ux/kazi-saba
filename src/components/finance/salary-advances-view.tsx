@@ -116,6 +116,7 @@ export function SalaryAdvancesView({
   initialTotal,
   initialPage,
   canCreate,
+  printMode,
 }: {
   t: Dictionary;
   localeKey: string;
@@ -124,6 +125,7 @@ export function SalaryAdvancesView({
   initialTotal: number;
   initialPage: number;
   canCreate: boolean;
+  printMode: boolean;
 }) {
   const [statusFilter, setStatusFilter] = useState(initialStatus);
   const [rows, setRows] = useState(initialRows);
@@ -133,8 +135,15 @@ export function SalaryAdvancesView({
   useEffect(() => {
     const bridge = desktopBridge();
     if (!bridge) return;
+    // An empty local mirror (a profile whose snapshot has not arrived yet)
+    // must not replace the server's advances with an empty register, so the
+    // server rows stay and the mirror is read again until it fills.
+    const keepServerRows = initialRows.length > 0 || initialTotal > 0;
     let cancelled = false;
-    void (async () => {
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const load = async () => {
       try {
         const [advances, recoveries, employees, items, runs] = await Promise.all([
           bridge.listRecords({ resource: "SalaryAdvance", limit: 5000 }),
@@ -144,24 +153,36 @@ export function SalaryAdvancesView({
           bridge.listRecords({ resource: "PayrollRun", limit: 500 }),
         ]);
         if (cancelled) return;
-        setRows(buildLocalRows(advances, recoveries, employees, items, runs));
+        const localRows = buildLocalRows(advances, recoveries, employees, items, runs);
+        if (localRows.length === 0 && keepServerRows) {
+          attempts += 1;
+          if (attempts < 100) timer = setTimeout(() => void load(), 3000);
+          return;
+        }
+        setRows(localRows);
         setLocal(true);
       } catch {
         // The server-rendered page stays visible if the local profile is closed.
       }
-    })();
+    };
+
+    void load();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, [localeKey]);
+  }, [initialRows.length, initialTotal]);
 
   const filtered = useMemo(
     () => (local ? filterSalaryAdvances(rows, statusFilter) : rows),
     [rows, statusFilter, local],
   );
   const totalPages = Math.max(1, Math.ceil((local ? filtered.length : initialTotal) / PAGE_SIZE));
+  // A printed register is the whole filtered list, not one screen of it.
   const visible = local
-    ? filtered.slice((Math.min(page, totalPages) - 1) * PAGE_SIZE, Math.min(page, totalPages) * PAGE_SIZE)
+    ? printMode
+      ? filtered
+      : filtered.slice((Math.min(page, totalPages) - 1) * PAGE_SIZE, Math.min(page, totalPages) * PAGE_SIZE)
     : filtered;
 
   return (
