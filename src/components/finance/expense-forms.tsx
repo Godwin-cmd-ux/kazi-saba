@@ -51,7 +51,7 @@ export function ExpenseForm({
             const entry = form.get(key);
             return typeof entry === "string" ? entry.trim() : "";
           }
-          const { id } = await desktopBridge()!.saveExpense({
+          await desktopBridge()!.saveExpense({
             expenseDate: value("expenseDate"),
             category: value("category") || "OFFICE",
             payee: value("payee"),
@@ -60,7 +60,10 @@ export function ExpenseForm({
             supportingRef: value("supportingRef") || null,
             departmentId: value("departmentId") || null,
           });
-          router.push(`/finance/expenses/${id}?saved=expense`);
+          // The expense lives only in the local profile until it synchronizes,
+          // while the detail page reads the cloud, so return to the register:
+          // it renders the local rows and already shows the new expense.
+          router.push("/finance/expenses");
         })
       }
       className="space-y-5"

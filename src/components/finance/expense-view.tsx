@@ -105,8 +105,15 @@ export function ExpenseView({
   useEffect(() => {
     const bridge = desktopBridge();
     if (!bridge) return;
+    // An empty local mirror (a profile whose snapshot has not arrived yet)
+    // must not replace the server's expenses with an empty register, so the
+    // server rows stay and the mirror is read again until it fills.
+    const keepServerRows = initialExpenses.length > 0 || initialTotal > 0;
     let cancelled = false;
-    void (async () => {
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const load = async () => {
       try {
         const [expenses, departments, users] = await Promise.all([
           bridge.listRecords({ resource: "Expense", limit: 5000 }),
@@ -114,16 +121,25 @@ export function ExpenseView({
           bridge.listRecords({ resource: "User", limit: 2000 }),
         ]);
         if (cancelled) return;
-        setRows(buildLocalRows(expenses, departments, users));
+        const localRows = buildLocalRows(expenses, departments, users);
+        if (localRows.length === 0 && keepServerRows) {
+          attempts += 1;
+          if (attempts < 100) timer = setTimeout(() => void load(), 3000);
+          return;
+        }
+        setRows(localRows);
         setLocal(true);
       } catch {
         // The server-rendered data remains visible if the local profile is closed.
       }
-    })();
+    };
+
+    void load();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [initialExpenses.length, initialTotal]);
 
   const filtered = useMemo(
     () => (local ? applyExpenseFilters(rows, statusFilter) : rows),
