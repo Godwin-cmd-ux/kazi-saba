@@ -119,23 +119,37 @@ export function ContractsView({
     const bridge = desktopBridge();
     if (!bridge) return;
     let cancelled = false;
-    void (async () => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let attempt = 0;
+
+    // The mirror is filled after the page renders. Replacing the server rows
+    // with an empty mirror showed "no results" for a register that has rows.
+    async function readLocal() {
       try {
         const [contracts, employees] = await Promise.all([
-          bridge.listRecords({ resource: "EmploymentContract", limit: 5000 }),
-          bridge.listRecords({ resource: "Employee", limit: 5000 }),
+          bridge!.listRecords({ resource: "EmploymentContract", limit: 5000 }),
+          bridge!.listRecords({ resource: "Employee", limit: 5000 }),
         ]);
         if (cancelled) return;
-        setRows(buildLocalRows(contracts, employees));
+        const next = buildLocalRows(contracts, employees);
+        if (next.length === 0 && initialTotal > 0 && attempt < 100) {
+          attempt += 1;
+          timer = setTimeout(() => void readLocal(), 3000);
+          return;
+        }
+        setRows(next);
         setLocal(true);
       } catch {
         // Keep server-rendered rows if the local profile is unavailable.
       }
-    })();
+    }
+
+    void readLocal();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [initialTotal]);
 
   const filtered = useMemo(
     () => (local ? applyContractFilters(rows, filters) : rows),

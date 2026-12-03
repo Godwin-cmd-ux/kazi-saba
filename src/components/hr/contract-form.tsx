@@ -1,24 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { createContractAction, renewContractAction } from "@/app/(app)/management/actions";
-import { initialHrState, type HrActionState } from "@/lib/hr/form-state";
 import type { Dictionary } from "@/i18n";
 import { desktopBridge } from "@/lib/desktop/bridge";
 import { useOfflineSaveNotice } from "./use-offline-save";
+import { useHrAction } from "./use-hr-action";
 import { employeeNumber } from "@/lib/hr/format";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
-
-function messageOf(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  const marker = message.lastIndexOf("Error: ");
-  return marker >= 0 ? message.slice(marker + 7) : message;
-}
 
 export function ContractForm({
   t,
@@ -43,10 +36,9 @@ export function ContractForm({
   cancelHref: string;
   onSaved?: () => void;
 }) {
-  const router = useRouter();
   const confirmOfflineSave = useOfflineSaveNotice(t.management.savedOffline);
-  const [state, setState] = useState<HrActionState>(initialHrState);
-  const [pending, setPending] = useState(false);
+  const action = useHrAction(mode === "create" ? createContractAction : renewContractAction);
+  const { state, pending } = action;
   const [employees, setEmployees] = useState(initialEmployees);
   const [isDesktop, setIsDesktop] = useState(false);
   const errors = state.fieldErrors ?? {};
@@ -94,16 +86,14 @@ export function ContractForm({
   }, [mode]);
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    const bridge = desktopBridge();
-    const value = (key: string) => {
-      const entry = formData.get(key);
-      return typeof entry === "string" ? entry.trim() : "";
-    };
-    setPending(true);
-    try {
-      if (bridge) {
+    await action.submit(event, {
+      local: async (formData) => {
+        const bridge = desktopBridge();
+        if (!bridge) return false;
+        const value = (key: string) => {
+          const entry = formData.get(key);
+          return typeof entry === "string" ? entry.trim() : "";
+        };
         await bridge.saveContract({
           employeeId: value("employeeId") || "",
           startDate: value("startDate"),
@@ -113,20 +103,12 @@ export function ContractForm({
         });
         if (onSaved) {
           onSaved();
-          return;
+          return true;
         }
-        if (await confirmOfflineSave()) return;
-        router.push("/management/contracts");
-        return;
-      }
-      const action = mode === "create" ? createContractAction : renewContractAction;
-      const result = await action(initialHrState, formData);
-      if (result.status === "error") setState(result);
-    } catch (error) {
-      setState({ status: "error", message: messageOf(error) });
-    } finally {
-      setPending(false);
-    }
+        return confirmOfflineSave();
+      },
+      next: "/management/contracts",
+    });
   }
 
   return (
