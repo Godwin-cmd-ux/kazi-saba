@@ -780,6 +780,42 @@ export class LocalStore {
     return Number(result.changes);
   }
 
+  /**
+   * Operations the cloud refused only because the payload carried a column the
+   * server owns (`createdAt`, `createdById`, ...) were rejected by a validator
+   * that has since learned to ignore those columns, so they are queued once
+   * more at startup. A refusal for any other reason is left alone.
+   */
+  requeueServerStampRejections(): number {
+    const stamps = [
+      "seq",
+      "createdAt",
+      "updatedAt",
+      "createdById",
+      "updatedById",
+      "requestedById",
+      "submittedById",
+      "paidById",
+      "decidedById",
+      "reviewedById",
+      "approvedById",
+      "reportedById",
+    ];
+    const clauses = stamps.map(() => "last_error LIKE ?").join(" OR ");
+    // A partial employee edit (an archive, for example) used to be refused for
+    // a department it never carried; that check now reads the stored row.
+    const partialEmployeeEdit =
+      "(resource = 'Employee' AND operation = 'UPDATE' AND last_error = 'Select a valid department.')";
+    const result = this.db
+      .prepare(
+        `UPDATE "_ks_outbox" SET status = 'PENDING', attempts = 0, next_attempt_at = NULL,
+           last_error = NULL, updated_at = ?
+         WHERE status = 'REJECTED' AND (${clauses} OR ${partialEmployeeEdit})`,
+      )
+      .run(this.nowIso(), ...stamps.map((key) => `%.${key} is not writable%`));
+    return Number(result.changes);
+  }
+
   markInFlight(ids: string[]): void {
     if (ids.length === 0) return;
     const now = this.nowIso();

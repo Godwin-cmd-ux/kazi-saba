@@ -154,7 +154,9 @@ export class SyncEngine {
 
   /** Called once at startup: operations interrupted by a crash become pending. */
   recover(): number {
-    return this.store.recoverInterruptedOperations();
+    return (
+      this.store.recoverInterruptedOperations() + this.store.requeueServerStampRejections()
+    );
   }
 
   private backoffMs(attempts: number): number {
