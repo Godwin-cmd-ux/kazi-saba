@@ -86,23 +86,39 @@ export function PayrollView({
   useEffect(() => {
     const bridge = desktopBridge();
     if (!bridge) return;
+    // An empty local mirror (a profile whose snapshot has not arrived yet)
+    // must not replace the server's runs with an empty register, so the server
+    // rows stay and the mirror is read again until it fills.
+    const keepServerRows = initialRuns.length > 0;
     let cancelled = false;
-    void (async () => {
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const load = async () => {
       try {
         const [localRuns, items] = await Promise.all([
           bridge.listRecords({ resource: "PayrollRun", limit: 500 }),
           bridge.listRecords({ resource: "PayrollItem", limit: 20000 }),
         ]);
         if (cancelled) return;
-        setRuns(buildPayrollRows(localRuns, items));
+        const localRows = buildPayrollRows(localRuns, items);
+        if (localRows.length === 0 && keepServerRows) {
+          attempts += 1;
+          if (attempts < 100) timer = setTimeout(() => void load(), 3000);
+          return;
+        }
+        setRuns(localRows);
       } catch {
         // The server-rendered register stays visible if the profile is closed.
       }
-    })();
+    };
+
+    void load();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [initialRuns.length]);
 
   const visible = runs;
 

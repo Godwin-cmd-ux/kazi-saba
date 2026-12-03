@@ -40,12 +40,15 @@ export function PayrollGenerateForm({
             const entry = form.get(key);
             return typeof entry === "string" ? entry.trim() : "";
           }
-          const { id } = await desktopBridge()!.generatePayrollRun({
+          await desktopBridge()!.generatePayrollRun({
             year: Number(value("year")),
             month: Number(value("month")),
             notes: value("notes"),
           });
-          router.push(`/finance/payroll/${id}?saved=payroll`);
+          // The run exists only in the local profile until it synchronizes,
+          // while the run page reads the cloud, so return to the register: it
+          // renders the local runs and already lists the new period.
+          router.push("/finance/payroll");
         })
       }
       className="space-y-5"
