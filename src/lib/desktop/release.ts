@@ -79,7 +79,52 @@ export async function latestDesktopRelease(
   };
 }
 
-/** Resolves a stored download location against this request's origin. */
+function isRoutableHost(hostname: string): boolean {
+  if (!hostname) return false;
+  if (hostname === "0.0.0.0" || hostname === "::" || hostname === "localhost") return false;
+  if (/^127\./.test(hostname) || hostname === "::1" || hostname === "[::1]") return false;
+  return true;
+}
+
+/**
+ * The origin a client outside the hosting network can actually reach.
+ *
+ * Behind Render the request URL carries the internal bind address
+ * (`0.0.0.0:10000`), so the public URL is taken from APP_URL, then from the
+ * proxy's forwarding headers, then from the Host header.
+ */
+export function publicOrigin(request: Request): string {
+  const configured = process.env.APP_URL?.trim();
+  if (configured) {
+    try {
+      const url = new URL(configured);
+      if (url.protocol === "https:" || url.protocol === "http:") return url.origin;
+    } catch {
+      // Fall through to the request headers.
+    }
+  }
+
+  const first = (header: string | null): string =>
+    (header ?? "").split(",")[0]?.trim() ?? "";
+  const forwardedHost = first(request.headers.get("x-forwarded-host"));
+  const forwardedProto = first(request.headers.get("x-forwarded-proto"));
+  const host = forwardedHost || first(request.headers.get("host"));
+  const url = new URL(request.url);
+
+  if (host) {
+    const hostname = host.replace(/^\[/, "").split("]")[0].split(":")[0];
+    if (isRoutableHost(hostname)) {
+      const proto = forwardedProto === "http" || forwardedProto === "https"
+        ? forwardedProto
+        : url.protocol.replace(":", "");
+      return `${proto}://${host}`;
+    }
+  }
+
+  return url.origin;
+}
+
+/** Resolves a stored download location against the public origin. */
 export function absoluteReleaseUrl(downloadUrl: string, origin: string): string {
   if (/^https?:\/\//i.test(downloadUrl)) return downloadUrl;
   const path = downloadUrl.startsWith("/") ? downloadUrl : `/${downloadUrl}`;

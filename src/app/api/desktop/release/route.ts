@@ -1,4 +1,10 @@
-import { absoluteReleaseUrl, DESKTOP_RELEASE_CHANNEL, DESKTOP_RELEASE_PLATFORM, latestDesktopRelease } from "@/lib/desktop/release";
+import {
+  absoluteReleaseUrl,
+  DESKTOP_RELEASE_CHANNEL,
+  DESKTOP_RELEASE_PLATFORM,
+  latestDesktopRelease,
+  publicOrigin,
+} from "@/lib/desktop/release";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -36,7 +42,7 @@ export async function GET(request: Request): Promise<Response> {
       sha256: release.sha256,
       bytes: release.bytes,
       fileName: release.fileName,
-      url: absoluteReleaseUrl(release.url, url.origin),
+      url: absoluteReleaseUrl(release.url, publicOrigin(request)),
       publishedAt: release.publishedAt,
     },
     {
