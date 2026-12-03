@@ -137,7 +137,10 @@ export function EmployeesView({
     const bridge = desktopBridge();
     if (!bridge) return;
     let cancelled = false;
-    void (async () => {
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    let attempt = 0;
+
+    const readLocal = async (): Promise<void> => {
       try {
         const [employees, departmentRows, positionRows] = await Promise.all([
           bridge.listRecords({ resource: "Employee", limit: 5000 }),
@@ -145,16 +148,27 @@ export function EmployeesView({
           bridge.listRecords({ resource: "Position", limit: 500 }),
         ]);
         if (cancelled) return;
+        // An empty mirror is what a desktop has before its first snapshot
+        // arrives. Treating it as the register would report "no results" for
+        // a company that has employees, so keep the server rows and retry.
+        if (employees.length === 0 && initialTotal > 0 && attempt < 100) {
+          attempt += 1;
+          retry = setTimeout(() => void readLocal(), 3000);
+          return;
+        }
         setRows(buildLocalRows(employees, departmentRows, positionRows));
         setLocal(true);
       } catch {
         // The server-rendered data remains visible if the local profile is closed.
       }
-    })();
+    };
+
+    void readLocal();
     return () => {
       cancelled = true;
+      if (retry) clearTimeout(retry);
     };
-  }, []);
+  }, [initialTotal]);
 
   useEffect(() => {
     if (!local) return;

@@ -1,12 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
 import { createEmployeeAction, updateEmployeeAction } from "@/app/(app)/management/actions";
-import { initialHrState, type HrActionState } from "@/lib/hr/form-state";
 import { desktopBridge } from "@/lib/desktop/bridge";
 import { useOfflineSaveNotice } from "./use-offline-save";
+import { useHrAction } from "./use-hr-action";
 import type { Dictionary } from "@/i18n";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
@@ -58,10 +56,9 @@ export function EmployeeForm({
   defaultValues: EmployeeFormValues;
   cancelHref: string;
 }) {
-  const router = useRouter();
   const confirmOfflineSave = useOfflineSaveNotice(t.management.savedOffline);
-  const [state, setState] = useState<HrActionState>(initialHrState);
-  const [pending, setPending] = useState(false);
+  const action = useHrAction(mode === "create" ? createEmployeeAction : updateEmployeeAction);
+  const { state, pending } = action;
   const errors = state.fieldErrors ?? {};
   const values = defaultValues;
   const fields = t.management.fields;
@@ -100,39 +97,16 @@ export function EmployeeForm({
     };
   }
 
-  function errorMessage(error: unknown): string {
-    const message = error instanceof Error ? error.message : String(error);
-    const marker = message.lastIndexOf("Error: ");
-    return marker >= 0 ? message.slice(marker + 7) : message;
-  }
-
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    const bridge = desktopBridge();
-    if (bridge) {
-      setPending(true);
-      try {
+    await action.submit(event, {
+      local: async (formData) => {
+        const bridge = desktopBridge();
+        if (!bridge) return false;
         await bridge.saveEmployee(formInput(formData));
-        if (await confirmOfflineSave()) return;
-        // The list is always cached by the desktop shell, so this works even
-        // when the profile page itself has not been opened on this computer.
-        router.push("/management/employees");
-      } catch (error) {
-        setState({ status: "error", message: errorMessage(error) });
-      } finally {
-        setPending(false);
-      }
-      return;
-    }
-    setPending(true);
-    try {
-      const action = mode === "create" ? createEmployeeAction : updateEmployeeAction;
-      const result = await action(initialHrState, formData);
-      if (result.status === "error") setState(result);
-    } finally {
-      setPending(false);
-    }
+        return confirmOfflineSave();
+      },
+      next: "/management/employees",
+    });
   }
 
   return (
