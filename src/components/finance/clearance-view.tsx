@@ -128,24 +128,40 @@ export function ClearanceView({
   useEffect(() => {
     const bridge = desktopBridge();
     if (!bridge) return;
+    // An empty local mirror (a profile whose snapshot has not arrived yet)
+    // must not replace the server's claims with an empty register, so the
+    // server rows stay and the mirror is read again until it fills.
+    const keepServerRows = initialRows.length > 0 || initialPending > 0;
     let cancelled = false;
-    void (async () => {
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const load = async () => {
       try {
         const [clearances, users] = await Promise.all([
           bridge.listRecords({ resource: "FinanceClearance", limit: 5000 }),
           bridge.listRecords({ resource: "User", limit: 2000 }),
         ]);
         if (cancelled) return;
-        setRows(buildLocalRows(clearances, users));
+        const localRows = buildLocalRows(clearances, users);
+        if (localRows.length === 0 && keepServerRows) {
+          attempts += 1;
+          if (attempts < 100) timer = setTimeout(() => void load(), 3000);
+          return;
+        }
+        setRows(localRows);
         setLocal(true);
       } catch {
         // The server-rendered data remains visible if the local profile is closed.
       }
-    })();
+    };
+
+    void load();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [initialRows.length, initialPending]);
 
   const filtered = useMemo(() => (local ? applyClearanceFilters(rows, filters) : rows), [
     rows,
