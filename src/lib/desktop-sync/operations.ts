@@ -117,15 +117,18 @@ export function validateWritePayload(
   const allowed = new Set(writableFieldsFor(definition));
   const body = payload as Record<string, unknown>;
   for (const key of Object.keys(body)) {
-    if (key === "id") continue;
-    if (!allowed.has(key)) {
-      return invalid("UNKNOWN_FIELD", `${definition.name}.${key} is not writable`);
-    }
+    if (key === "id" || allowed.has(key)) continue;
+    // The desktop outbox stores whole rows, so the server-stamped bookkeeping
+    // columns (`seq`, `createdAt`, `createdById`, `requestedById`, ...) travel
+    // with every payload. They are the server's to stamp, so they are ignored
+    // rather than treated as an error that blocks the whole operation.
+    if (isServerStampedField(key)) continue;
+    return invalid("UNKNOWN_FIELD", `${definition.name}.${key} is not writable`);
   }
 
   const data: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(body)) {
-    if (key === "id" || value === undefined) continue;
+    if (key === "id" || value === undefined || !allowed.has(key)) continue;
     const field = fieldOf(definition.name, key);
     if (!field) return invalid("UNKNOWN_FIELD", `${definition.name}.${key} does not exist`);
 
@@ -205,6 +208,15 @@ export function validateWritePayload(
   }
 
   return { ok: true, data };
+}
+
+/**
+ * Columns stamped by the server when it applies a write. A desktop payload is
+ * a whole local row, so these arrive with it and must not be sent to Prisma or
+ * rejected as unknown; nothing else outside `write.fields` is tolerated.
+ */
+function isServerStampedField(key: string): boolean {
+  return key === "seq" || key === "createdAt" || key === "updatedAt" || key.endsWith("ById");
 }
 
 function rejected(code: string, error: string): DesktopOperationResult {

@@ -262,6 +262,13 @@ test("a whole local row is narrowed to writable fields before validation", () =>
   assert.equal("seq" in picked, false);
   assert.equal(picked.id, "machine-1234");
   assert.equal(validateWritePayload(machine, picked, "CREATE").ok, true);
+
+  // An unpicked whole row is accepted too: the columns the server stamps are
+  // ignored rather than failing the operation with "createdAt is not writable".
+  assert.equal(validateWritePayload(machine, row, "CREATE").ok, true);
+  const businessValue = validateWritePayload(machine, { ...row, passwordHash: "x" }, "CREATE");
+  assert.equal(businessValue.ok, false);
+  assert.equal(businessValue.ok === false && businessValue.code, "UNKNOWN_FIELD");
 });
 
 test("the chemical register is created from the desktop and never deleted", () => {

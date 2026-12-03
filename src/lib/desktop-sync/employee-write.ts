@@ -322,7 +322,10 @@ export async function applyEmployeeOperation(
       return rejected(operation, "FORBIDDEN", "You are not allowed to archive employees.");
     }
 
-    const merged = { ...data, fullName: data.fullName ?? existing.fullName, phone: data.phone ?? existing.phone };
+    // A partial edit (an archive, for example) carries only the changed
+    // columns, so the stored values fill the rest: otherwise the department
+    // check would fail on an update that never touched the department.
+    const merged = { ...existing, ...data };
     const referenceError = await validateReferences(merged);
     if (referenceError) return rejected(operation, "VALIDATION", referenceError);
     if (await findDuplicate(merged, existing.id)) {
