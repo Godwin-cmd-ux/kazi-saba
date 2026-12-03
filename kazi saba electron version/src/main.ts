@@ -3410,6 +3410,43 @@ function isSuperAdminSession(): boolean {
   return cachedSession?.roles.includes("super_admin") ?? false;
 }
 
+const ROLE_DEPARTMENT_GATES: Record<string, string> = {
+  management_officer: "MGMT",
+  engineering_officer: "ENG",
+  finance_officer: "FIN",
+  chemical_store_officer: "CHEM",
+  procurement_officer: "PMU",
+  gold_dealing_officer: "GOLD",
+};
+
+/**
+ * Mirrors recordableDepartmentCodes in the website's src/lib/hr/access.ts: the
+ * departments this session administers, plus "Other" for any HR officer who
+ * may record management leave or daily performance. Management entry used to be
+ * limited to "Other", which holds no employees, so those forms could never be
+ * submitted from the desktop.
+ */
+function recordableDepartmentCodes(permissions: Set<string>, roles: Set<string>): string[] {
+  const codes = new Set<string>();
+  if (roles.has("super_admin")) {
+    for (const code of Object.values(ROLE_DEPARTMENT_GATES)) codes.add(code);
+  }
+  for (const role of roles) {
+    const gate = ROLE_DEPARTMENT_GATES[role];
+    if (gate) codes.add(gate);
+  }
+  const ownDepartment = cachedSession?.departmentCode;
+  if (ownDepartment) codes.add(ownDepartment);
+  if (
+    permissions.has("management.leave.request") ||
+    permissions.has("management.performance.submit") ||
+    roles.has("super_admin")
+  ) {
+    codes.add("OTHER");
+  }
+  return [...codes];
+}
+
 function saveLeaveRequestLocally(input: unknown): { id: string } {
   const { permissions, userId } = requireWritableProfile();
   if (!runtime) throw new Error("No local profile is open.");
@@ -3485,7 +3522,7 @@ function decideLeaveRequestLocally(input: unknown): { id: string } {
 }
 
 function savePerformanceReportLocally(input: unknown): { id: string } {
-  const { permissions, userId } = requireWritableProfile();
+  const { permissions, roles, userId } = requireWritableProfile();
   if (!runtime) throw new Error("No local profile is open.");
   const parsed = parsePerformanceReportInput(input);
 
@@ -3500,10 +3537,10 @@ function savePerformanceReportLocally(input: unknown): { id: string } {
     requireLocalPermission(permissions, "workflows.performance.submit");
   } else {
     requireLocalPermission(permissions, "management.performance.submit");
-    if (employeeDepartmentCode(employee) !== "OTHER") {
+    if (!recordableDepartmentCodes(permissions, roles).includes(employeeDepartmentCode(employee))) {
       throw new HrWriteError(
-        "Management performance reports are limited to employees of the Other department.",
-        { employeeId: ["Select an Other department employee."] },
+        "Choose an employee from a department you can record for.",
+        { employeeId: ["Choose an employee from a department you can record for."] },
       );
     }
   }
