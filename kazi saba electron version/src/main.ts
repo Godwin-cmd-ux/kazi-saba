@@ -3448,7 +3448,7 @@ function recordableDepartmentCodes(permissions: Set<string>, roles: Set<string>)
 }
 
 function saveLeaveRequestLocally(input: unknown): { id: string } {
-  const { permissions, userId } = requireWritableProfile();
+  const { permissions, roles, userId } = requireWritableProfile();
   if (!runtime) throw new Error("No local profile is open.");
   const parsed = parseLeaveRequestInput(input);
 
@@ -3465,10 +3465,10 @@ function saveLeaveRequestLocally(input: unknown): { id: string } {
     }
   } else {
     requireLocalPermission(permissions, "management.leave.request");
-    if (employeeDepartmentCode(employee) !== "OTHER") {
+    if (!recordableDepartmentCodes(permissions, roles).includes(employeeDepartmentCode(employee))) {
       throw new HrWriteError(
-        "Management leave requests are limited to employees of the Other department.",
-        { employeeId: ["Select an Other department employee."] },
+        "Choose an employee from a department you can record for.",
+        { employeeId: ["Choose an employee from a department you can record for."] },
       );
     }
   }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { CalendarPlus, CalendarRange, Inbox } from "lucide-react";
 import type { Dictionary } from "@/i18n";
@@ -96,6 +96,7 @@ export function LeaveRequestsView({
   const [status, setStatus] = useState<"" | LeaveStatus>(initialStatus);
   const [page, setPage] = useState(initialPage);
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
+  const attemptRef = useRef(0);
 
   const reload = useCallback(async () => {
     const bridge = desktopBridge();
@@ -134,6 +135,12 @@ export function LeaveRequestsView({
           decisionNote: nullableString(row.decisionNote),
         };
       });
+      // The mirror fills after the page renders. Replacing the server rows with
+      // an empty mirror showed "no requests" for a register that has requests.
+      if (mapped.length === 0 && initialTotal > 0 && attemptRef.current < 100) {
+        attemptRef.current += 1;
+        return;
+      }
       mapped.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       setRows(mapped);
       setPendingRows(
@@ -146,15 +153,22 @@ export function LeaveRequestsView({
     } catch {
       // Keep the server-rendered data when no local profile is open.
     }
-  }, [currentUserId, currentUserName]);
+  }, [currentUserId, currentUserName, initialTotal]);
 
   useEffect(() => {
     void reload();
     const bridge = desktopBridge();
-    if (!bridge || !canApprove) return;
-    const timer = window.setInterval(() => void reload(), 8000);
-    return () => window.clearInterval(timer);
-  }, [reload, canApprove]);
+    if (!bridge) return;
+    const retry =
+      !local && initialTotal > 0
+        ? window.setInterval(() => void reload(), 3000)
+        : null;
+    const approval = canApprove ? window.setInterval(() => void reload(), 8000) : null;
+    return () => {
+      if (retry) window.clearInterval(retry);
+      if (approval) window.clearInterval(approval);
+    };
+  }, [reload, canApprove, local, initialTotal]);
 
   const filtered = useMemo(
     () => (local && status ? rows.filter((row) => row.status === status) : rows),
