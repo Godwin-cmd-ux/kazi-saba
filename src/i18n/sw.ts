@@ -133,6 +133,8 @@ export const sw: Dictionary = {
       compliance: "Uzingatiaji",
       signIn: "Ingia",
       getStarted: "Anza",
+      download: "Pakua programu",
+      downloadHint: "Kisakinishi cha Windows",
     },
     hero: {
       badge: "Mfumo Shirikishi wa Usimamizi",

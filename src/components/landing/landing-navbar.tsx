@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Menu, X } from "lucide-react";
+import { Download, Menu, X } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { buttonClasses } from "@/components/ui/button";
 import { LanguageSwitcher } from "@/components/i18n/language-switcher";
@@ -12,10 +12,13 @@ export function LandingNavbar({
   t,
   locale,
   signedIn,
+  download,
 }: {
   t: Dictionary;
   locale: Locale;
   signedIn: boolean;
+  /** Published Windows installer, when one is registered. */
+  download: { href: string; version: string } | null;
 }) {
   const [open, setOpen] = useState(false);
   const links = [
@@ -45,6 +48,16 @@ export function LandingNavbar({
         </nav>
 
         <div className="ml-auto flex items-center gap-2.5">
+          {download ? (
+            <a
+              href={download.href}
+              className={buttonClasses({ size: "sm", className: "hidden sm:inline-flex" })}
+              title={`${t.landing.nav.downloadHint} · v${download.version}`}
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden />
+              {t.landing.nav.download}
+            </a>
+          ) : null}
           <div className="hidden sm:block">
             <LanguageSwitcher locale={locale} label={t.locale.switchTo} />
           </div>
@@ -80,6 +93,17 @@ export function LandingNavbar({
                 {link.label}
               </a>
             ))}
+            {download ? (
+              <a
+                href={download.href}
+                onClick={() => setOpen(false)}
+                className={buttonClasses({ size: "sm", className: "mt-2 w-full" })}
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden />
+                {t.landing.nav.download}
+                <span className="font-medium opacity-70">· v{download.version}</span>
+              </a>
+            ) : null}
             <div className="flex items-center gap-2.5 border-t border-line pt-4">
               <LanguageSwitcher locale={locale} label={t.locale.switchTo} />
               <Link

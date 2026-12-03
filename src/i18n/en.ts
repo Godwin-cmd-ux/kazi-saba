@@ -131,6 +131,8 @@ export const en = {
       compliance: "Compliance",
       signIn: "Sign in",
       getStarted: "Get started",
+      download: "Download app",
+      downloadHint: "Windows installer",
     },
     hero: {
       badge: "Integrated Management System",
