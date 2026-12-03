@@ -10662,6 +10662,157 @@
         }
       }
     },
+    "DesktopRelease": {
+      "primaryKey": [
+        "id"
+      ],
+      "versionField": "updatedAt",
+      "fields": {
+        "id": {
+          "type": "String",
+          "isEnum": false,
+          "isList": false,
+          "optional": false,
+          "hasDefault": true,
+          "isId": true,
+          "isUpdatedAt": false,
+          "autoincrement": false,
+          "sqlType": "TEXT"
+        },
+        "version": {
+          "type": "String",
+          "isEnum": false,
+          "isList": false,
+          "optional": false,
+          "hasDefault": false,
+          "isId": false,
+          "isUpdatedAt": false,
+          "autoincrement": false,
+          "sqlType": "TEXT"
+        },
+        "channel": {
+          "type": "String",
+          "isEnum": false,
+          "isList": false,
+          "optional": false,
+          "hasDefault": true,
+          "isId": false,
+          "isUpdatedAt": false,
+          "autoincrement": false,
+          "sqlType": "TEXT"
+        },
+        "platform": {
+          "type": "String",
+          "isEnum": false,
+          "isList": false,
+          "optional": false,
+          "hasDefault": true,
+          "isId": false,
+          "isUpdatedAt": false,
+          "autoincrement": false,
+          "sqlType": "TEXT"
+        },
+        "fileName": {
+          "type": "String",
+          "isEnum": false,
+          "isList": false,
+          "optional": false,
+          "hasDefault": false,
+          "isId": false,
+          "isUpdatedAt": false,
+          "autoincrement": false,
+          "sqlType": "TEXT"
+        },
+        "bytes": {
+          "type": "Int",
+          "isEnum": false,
+          "isList": false,
+          "optional": false,
+          "hasDefault": false,
+          "isId": false,
+          "isUpdatedAt": false,
+          "autoincrement": false,
+          "sqlType": "INTEGER"
+        },
+        "sha256": {
+          "type": "String",
+          "isEnum": false,
+          "isList": false,
+          "optional": false,
+          "hasDefault": false,
+          "isId": false,
+          "isUpdatedAt": false,
+          "autoincrement": false,
+          "sqlType": "TEXT"
+        },
+        "notes": {
+          "type": "String",
+          "isEnum": false,
+          "isList": false,
+          "optional": true,
+          "hasDefault": false,
+          "isId": false,
+          "isUpdatedAt": false,
+          "autoincrement": false,
+          "sqlType": "TEXT"
+        },
+        "mandatory": {
+          "type": "Boolean",
+          "isEnum": false,
+          "isList": false,
+          "optional": false,
+          "hasDefault": true,
+          "isId": false,
+          "isUpdatedAt": false,
+          "autoincrement": false,
+          "sqlType": "INTEGER"
+        },
+        "downloadUrl": {
+          "type": "String",
+          "isEnum": false,
+          "isList": false,
+          "optional": false,
+          "hasDefault": false,
+          "isId": false,
+          "isUpdatedAt": false,
+          "autoincrement": false,
+          "sqlType": "TEXT"
+        },
+        "publishedAt": {
+          "type": "DateTime",
+          "isEnum": false,
+          "isList": false,
+          "optional": true,
+          "hasDefault": false,
+          "isId": false,
+          "isUpdatedAt": false,
+          "autoincrement": false,
+          "sqlType": "TEXT"
+        },
+        "createdAt": {
+          "type": "DateTime",
+          "isEnum": false,
+          "isList": false,
+          "optional": false,
+          "hasDefault": true,
+          "isId": false,
+          "isUpdatedAt": false,
+          "autoincrement": false,
+          "sqlType": "TEXT"
+        },
+        "updatedAt": {
+          "type": "DateTime",
+          "isEnum": false,
+          "isList": false,
+          "optional": false,
+          "hasDefault": false,
+          "isId": false,
+          "isUpdatedAt": true,
+          "autoincrement": false,
+          "sqlType": "TEXT"
+        }
+      }
+    },
     "GoldMovement": {
       "primaryKey": [
         "id"

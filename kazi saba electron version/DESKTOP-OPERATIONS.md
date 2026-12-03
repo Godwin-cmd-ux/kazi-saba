@@ -7,8 +7,8 @@ system of record and is unchanged.
 
 | Item | Value |
 | --- | --- |
-| Application | KAZISABA IMS Desktop 1.0.0 |
-| Installer | `release/KAZISABA-IMS-Desktop-Setup-1.0.0.exe` (NSIS, per-user), rebuilt 2 Dec 2026 with the gold registers and offline purchase-order / supplier-invoice clearance; unsigned |
+| Application | KAZISABA IMS Desktop 1.1.0 |
+| Installer | `release/KAZISABA-IMS-Desktop-Setup-1.1.0.exe` (NSIS, per-user), unsigned |
 | Architecture | Windows x64 |
 | Bundled runtime | Electron (its own Chromium and Node) |
 | Local store | SQLite database + synchronization queue |
@@ -26,7 +26,53 @@ npm run dist       # build, then package the NSIS installer into release/
 one-click install, the user may choose the directory, desktop and start-menu
 shortcuts, uninstall never deletes application data).
 
-## 2. Installing
+## 2. In-app updates
+
+Version 1.1.0 introduces self-updating. The mechanism has three parts:
+
+| Part | Where |
+| --- | --- |
+| Release registry | `DesktopRelease` table in the website database (Supabase) |
+| Release feed | `GET /api/desktop/release` (public, read-only) |
+| Client | `src/updater.ts` + the update dialog in `src/desktop/preload.ts` |
+
+**What the client does.** Five seconds after the window loads, and every six
+hours after that, the client asks the feed for the newest published version. An
+offline check, a 404 or a malformed answer is silent and never blocks the
+application. When the published version is newer than the installed one, a modal
+opens with the version pair, the release notes and an **Update now** button; the
+sync indicator also carries an **Update x.y.z** pill until it is installed.
+
+**What the button does.** The installer is downloaded to
+`%TEMP%\kazisaba-updates`, checked against the byte count and SHA-256 stored in
+the registry, and only then executed. Any saved offline work is uploaded first.
+The app then closes, a detached batch file runs the NSIS installer silently over
+the current installation and reopens the application on the new version. The
+SQLite database, profiles and outbox live in `%APPDATA%\Kazisaba IMS Desktop`
+and are untouched by the install.
+
+**"Later"** hides that exact version for seven days (`update-prefs.json` in the
+profile). A newer release, or one published with `--mandatory`, is offered again
+immediately.
+
+### Publishing a build
+
+```bash
+cd "kazi saba electron version"
+npm run dist                       # produces release/KAZISABA-IMS-Desktop-Setup-1.1.0.exe
+cd ..
+npm run release:publish -- \
+  --file "kazi saba electron version/release/KAZISABA-IMS-Desktop-Setup-1.1.0.exe" \
+  --version 1.1.0 --notes "In-app updates"
+```
+
+The command hashes the installer, uploads it to Cloudinary raw storage when the
+Cloudinary variables are configured (otherwise it copies it to
+`storage/releases/` for the website to serve) and writes the registry row. An
+already hosted installer can be registered with `--url https://…`. Publishing
+needs no deployment: installed clients pick the version up on their next check.
+
+## 3. Installing
 
 1. Copy `KAZISABA-IMS-Desktop-Setup-1.0.0.exe` to the computer.
 2. Run it. Windows SmartScreen may warn because the build is not code-signed;

@@ -6,6 +6,7 @@ import type {
   DesktopStatusPayload,
   DesktopSyncReportPayload,
   DesktopSystemMembershipPayload,
+  DesktopUpdatePayload,
   KazisabaDesktopApi,
 } from "./types.js";
 import { listAllPages, MAX_PAGE_SIZE } from "./list-paging.js";
@@ -145,6 +146,41 @@ const STYLE = `
 }
 `;
 
+const UPDATE_STYLE = `
+.update-pill {
+  position: fixed; right: 18px; bottom: 56px;
+  display: inline-flex; align-items: center; gap: 7px;
+  margin: 0; padding: 7px 13px 7px 11px;
+  border-radius: 999px; border: 1px solid #F3D3B4;
+  background: #FDF3E9; color: #8A4B12;
+  box-shadow: 0 4px 6px -2px rgba(16, 24, 40, 0.06), 0 12px 16px -4px rgba(16, 24, 40, 0.12);
+  font: 600 12px/18px Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  cursor: pointer; pointer-events: auto; z-index: 2147483000;
+}
+.update-pill[hidden] { display: none; }
+.update-pill:hover { background: #FBE9D8; }
+.update-pill:focus-visible { outline: 2px solid #DC7824; outline-offset: 2px; }
+.update-pill .spark { width: 8px; height: 8px; border-radius: 999px; background: #DC7824; animation: ks-update-pulse 2.4s ease-out infinite; }
+@keyframes ks-update-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(220, 120, 36, 0.5); }
+  70% { box-shadow: 0 0 0 7px rgba(220, 120, 36, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(220, 120, 36, 0); }
+}
+.version-line { margin: 12px 0 0; font: 600 12px/18px Inter, system-ui, sans-serif; color: #253041; }
+.version-line b { font-weight: 800; }
+.arrow { color: #DC7824; padding: 0 4px; }
+.notes {
+  margin: 10px 0 0; padding: 10px 12px; max-height: 132px; overflow: auto;
+  border-radius: 8px; border: 1px solid #E5E8ED; background: #F8F9FA;
+  font-size: 12.5px; line-height: 19px; color: #253041; white-space: pre-wrap;
+}
+.notes[hidden] { display: none; }
+.hint { margin: 12px 0 0; font-size: 11.5px; line-height: 17px; color: #748091; }
+.actions button[disabled] { opacity: 0.55; cursor: default; }
+@media (max-width: 520px) { .update-pill { right: 12px; bottom: 50px; } }
+@media (prefers-reduced-motion: reduce) { .update-pill .spark { animation: none !important; } }
+`;
+
 type ShellRefs = {
   host: HTMLDivElement;
   indicator: HTMLButtonElement;
@@ -164,6 +200,21 @@ type ShellRefs = {
   continueButton: HTMLButtonElement;
   done: HTMLButtonElement;
   close: HTMLButtonElement;
+  updatePill: HTMLButtonElement;
+  updatePillLabel: HTMLSpanElement;
+  updateBackdrop: HTMLDivElement;
+  updateTitle: HTMLHeadingElement;
+  updateBody: HTMLParagraphElement;
+  updateVersions: HTMLParagraphElement;
+  updateNotes: HTMLParagraphElement;
+  updateProgress: HTMLDivElement;
+  updateProgressLabel: HTMLDivElement;
+  updateBar: HTMLSpanElement;
+  updatePercent: HTMLSpanElement;
+  updateError: HTMLParagraphElement;
+  updateHint: HTMLParagraphElement;
+  updateLater: HTMLButtonElement;
+  updateInstall: HTMLButtonElement;
 };
 
 const api: KazisabaDesktopApi = {
@@ -263,6 +314,20 @@ const api: KazisabaDesktopApi = {
   savePerformanceReport: (input) => ipcRenderer.invoke("desktop:hr:performance:save", input),
   reviewPerformanceReport: (input) => ipcRenderer.invoke("desktop:hr:performance:review", input),
   openWebsite: () => ipcRenderer.invoke("desktop:website:reload") as Promise<void>,
+  getUpdate: () => ipcRenderer.invoke("desktop:update:get") as Promise<DesktopUpdatePayload>,
+  checkForUpdate: () => ipcRenderer.invoke("desktop:update:check") as Promise<DesktopUpdatePayload>,
+  applyUpdate: () => ipcRenderer.invoke("desktop:update:apply") as Promise<DesktopUpdatePayload>,
+  deferUpdate: () => ipcRenderer.invoke("desktop:update:defer") as Promise<DesktopUpdatePayload>,
+  onUpdate: (listener) => {
+    if (typeof listener !== "function") return () => {};
+    const handler = (_event: IpcRendererEvent, next: DesktopUpdatePayload) => {
+      listener(next);
+    };
+    ipcRenderer.on("desktop:update", handler);
+    return () => {
+      ipcRenderer.removeListener("desktop:update", handler);
+    };
+  },
   onStatus: (listener) => {
     if (typeof listener !== "function") return () => {};
     const handler = (_event: IpcRendererEvent, status: DesktopStatusPayload) => {
@@ -294,6 +359,11 @@ let previousConnectivity: DesktopStatusPayload["connectivity"] | null = null;
 let autoCloseTimer: number | null = null;
 let unsubscribe: (() => void) | null = null;
 let refs: ShellRefs | null = null;
+let update: DesktopUpdatePayload | null = null;
+let updateOpen = false;
+let updateDismissed = false;
+let updateBusy = false;
+let unsubscribeUpdate: (() => void) | null = null;
 
 function query<T extends Element>(root: ParentNode, selector: string): T {
   const element = root.querySelector(selector);
@@ -310,16 +380,20 @@ function createShell(): ShellRefs {
   const shadow = host.attachShadow({ mode: "closed" });
   try {
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync(STYLE);
+    sheet.replaceSync(STYLE + UPDATE_STYLE);
     shadow.adoptedStyleSheets = [sheet];
   } catch {
     const style = document.createElement("style");
-    style.textContent = STYLE;
+    style.textContent = STYLE + UPDATE_STYLE;
     shadow.appendChild(style);
   }
 
   const wrapper = document.createElement("div");
   wrapper.innerHTML = `
+    <button type="button" class="update-pill" data-role="update-pill" hidden>
+      <span class="spark" aria-hidden="true"></span>
+      <span data-role="update-pill-label">Update available</span>
+    </button>
     <button type="button" class="indicator offline" data-role="indicator" aria-live="polite"
       aria-label="Connection status">
       <span class="dot" aria-hidden="true"></span>
@@ -348,6 +422,24 @@ function createShell(): ShellRefs {
         </div>
       </div>
     </div>
+    <div class="backdrop" data-role="update-backdrop" hidden>
+      <div class="card" role="dialog" aria-modal="true" aria-labelledby="ks-update-title">
+        <h2 id="ks-update-title" data-role="update-title">A new version is ready</h2>
+        <p data-role="update-body">KAZISABA IMS Desktop can update itself now. Your data stays where it is.</p>
+        <p class="version-line" data-role="update-versions"></p>
+        <p class="notes" data-role="update-notes" hidden></p>
+        <div class="progress" data-role="update-progress" hidden><span data-role="update-bar"></span></div>
+        <div class="progress-label" data-role="update-progress-label" hidden>
+          <span data-role="update-percent">0%</span><span>Downloading the installer</span>
+        </div>
+        <p class="error" data-role="update-error" hidden></p>
+        <p class="hint" data-role="update-hint">The application closes, installs and opens again on the new version. Work saved offline is uploaded first.</p>
+        <div class="actions">
+          <button type="button" class="ghost" data-role="update-later">Later</button>
+          <button type="button" class="primary" data-role="update-install">Update now</button>
+        </div>
+      </div>
+    </div>
   `;
   shadow.appendChild(wrapper);
 
@@ -371,6 +463,21 @@ function createShell(): ShellRefs {
     continueButton: query(shadow, '[data-role="continue"]'),
     done: query(shadow, '[data-role="done"]'),
     close: query(shadow, '[data-role="close"]'),
+    updatePill: query(shadow, '[data-role="update-pill"]'),
+    updatePillLabel: query(shadow, '[data-role="update-pill-label"]'),
+    updateBackdrop: query(shadow, '[data-role="update-backdrop"]'),
+    updateTitle: query(shadow, '[data-role="update-title"]'),
+    updateBody: query(shadow, '[data-role="update-body"]'),
+    updateVersions: query(shadow, '[data-role="update-versions"]'),
+    updateNotes: query(shadow, '[data-role="update-notes"]'),
+    updateProgress: query(shadow, '[data-role="update-progress"]'),
+    updateProgressLabel: query(shadow, '[data-role="update-progress-label"]'),
+    updateBar: query(shadow, '[data-role="update-bar"]'),
+    updatePercent: query(shadow, '[data-role="update-percent"]'),
+    updateError: query(shadow, '[data-role="update-error"]'),
+    updateHint: query(shadow, '[data-role="update-hint"]'),
+    updateLater: query(shadow, '[data-role="update-later"]'),
+    updateInstall: query(shadow, '[data-role="update-install"]'),
   };
 
   refs.continueButton.addEventListener("click", () => hideModal());
@@ -385,6 +492,24 @@ function createShell(): ShellRefs {
       openModalForPending();
       void api.syncNow().catch(() => {});
     }
+  });
+
+  refs.updatePill.addEventListener("click", () => openUpdateModal());
+  refs.updateLater.addEventListener("click", () => {
+    updateDismissed = true;
+    updateOpen = false;
+    renderUpdate();
+    void api.deferUpdate().catch(() => {});
+  });
+  refs.updateInstall.addEventListener("click", () => {
+    if (updateBusy) return;
+    updateBusy = true;
+    updateOpen = true;
+    renderUpdate();
+    void api.applyUpdate().catch(() => {
+      updateBusy = false;
+      renderUpdate();
+    });
   });
 
   document.body.appendChild(host);
@@ -499,6 +624,116 @@ function renderModal(): void {
   }
 }
 
+function formatBytes(value: number | null): string {
+  if (!value || value <= 0) return "";
+  const megabytes = value / (1024 * 1024);
+  return megabytes >= 1 ? `${megabytes.toFixed(1)} MB` : `${Math.max(1, Math.round(value / 1024))} KB`;
+}
+
+function openUpdateModal(): void {
+  if (!update) return;
+  updateOpen = true;
+  updateDismissed = false;
+  renderUpdate();
+}
+
+/**
+ * The update dialog. It is opened by the main process's silent launch check,
+ * never by the website, so it appears even on the local offline page.
+ */
+function renderUpdate(): void {
+  if (!refs) return;
+  const current = update;
+  if (!current) return;
+
+  const downloadable =
+    current.available || current.phase === "downloading" || current.phase === "installing";
+  refs.updatePill.hidden = !(current.available && !updateDismissed);
+  if (current.latestVersion) {
+    refs.updatePillLabel.textContent = `Update ${current.latestVersion}`;
+  }
+
+  const visible = updateOpen && (downloadable || current.phase === "error");
+  refs.updateBackdrop.hidden = !visible;
+  if (!visible) return;
+
+  const installing = current.phase === "installing";
+  const downloading = current.phase === "downloading";
+
+  refs.updateTitle.textContent = installing
+    ? "Installing the update"
+    : downloading
+      ? "Downloading the update"
+      : "A new version is ready";
+  refs.updateBody.textContent = installing
+    ? "The application will close and open again by itself. Do not reopen it manually for a moment."
+    : downloading
+      ? "Keep the application open while the installer downloads; your data is not touched."
+      : "A newer version of KAZISABA IMS Desktop is available. Updating keeps all local records and the synchronization queue intact.";
+
+  const currentVersion = current.currentVersion;
+  const latestVersion = current.latestVersion ?? currentVersion;
+  refs.updateVersions.innerHTML = `Installed <b>${currentVersion}</b><span class="arrow">→</span>Latest <b>${latestVersion}</b>${current.mandatory ? " · required" : ""}`;
+
+  if (current.notes) {
+    refs.updateNotes.hidden = false;
+    refs.updateNotes.textContent = current.notes;
+  } else {
+    refs.updateNotes.hidden = true;
+    refs.updateNotes.textContent = "";
+  }
+
+  const showProgress = downloading || installing;
+  refs.updateProgress.hidden = !showProgress;
+  refs.updateProgressLabel.hidden = !showProgress;
+  if (showProgress) {
+    const percent = installing ? 100 : Math.max(0, Math.min(100, current.progress));
+    refs.updateBar.style.width = `${percent}%`;
+    const size = formatBytes(current.totalBytes);
+    const received = formatBytes(current.downloadedBytes);
+    refs.updatePercent.textContent = installing
+      ? "100%"
+      : size
+        ? `${percent}% · ${received || "0 MB"} of ${size}`
+        : `${percent}%`;
+  }
+
+  if (current.error) {
+    refs.updateError.hidden = false;
+    refs.updateError.textContent = current.error;
+  } else {
+    refs.updateError.hidden = true;
+    refs.updateError.textContent = "";
+  }
+
+  refs.updateHint.hidden = downloading || installing;
+  refs.updateLater.classList.toggle("visible", !current.mandatory && !downloading && !installing);
+  refs.updateInstall.classList.toggle("visible", !downloading && !installing);
+  refs.updateInstall.textContent = current.error ? "Try again" : "Update now";
+  refs.updateInstall.disabled = updateBusy;
+  if (updateBusy && !downloading && !installing) {
+    refs.updateInstall.textContent = "Starting…";
+  }
+}
+
+function applyUpdate(next: DesktopUpdatePayload): void {
+  const previous = update;
+  update = next;
+  if (next.phase !== "downloading" && next.phase !== "installing") updateBusy = false;
+
+  const becameAvailable =
+    next.available && (!previous || !previous.available || previous.latestVersion !== next.latestVersion);
+  if (becameAvailable && !next.deferred) {
+    // The launch check found a new version: show it without being asked.
+    updateOpen = true;
+    updateDismissed = false;
+  }
+  if (!next.available && !next.deferred) {
+    updateDismissed = false;
+  }
+  renderUpdate();
+}
+
 function applyStatus(next: DesktopStatusPayload): void {
   status = next;
   renderIndicator(next);
@@ -545,11 +780,28 @@ function mount(): void {
     }
   });
 
+  // The main process checks the release feed on launch and pushes the result;
+  // reading it once here covers a shell that mounted after the check finished.
+  void api
+    .getUpdate()
+    .then((initial) => applyUpdate(initial))
+    .catch(() => {});
+
+  unsubscribeUpdate = api.onUpdate((next) => {
+    try {
+      applyUpdate(next);
+    } catch (error) {
+      console.error("[KAZISABA desktop] update rendering failed", error);
+    }
+  });
+
   window.addEventListener(
     "pagehide",
     () => {
       unsubscribe?.();
       unsubscribe = null;
+      unsubscribeUpdate?.();
+      unsubscribeUpdate = null;
       refs = null;
     },
     { once: true },

@@ -1,4 +1,5 @@
 import path from "node:path";
+import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
   app,
@@ -236,8 +237,21 @@ import type {
   DesktopAuthSnapshot,
   DesktopInfoPayload,
   DesktopStatusPayload,
+  DesktopUpdatePayload,
   SessionState,
 } from "./desktop/types.js";
+import {
+  downloadInstaller,
+  fetchLatestRelease,
+  installerFileName,
+  isNewerVersion,
+  readUpdatePreferences,
+  shouldPromptForUpdate,
+  writeRelaunchScript,
+  writeUpdatePreferences,
+  UPDATE_DEFER_MS,
+  type ReleaseManifest,
+} from "./updater.js";
 import {
   buildCachedSession,
   evaluateSessionState,
@@ -273,6 +287,38 @@ let statusPushTimer: NodeJS.Timeout | null = null;
 let syncTimer: NodeJS.Timeout | null = null;
 let syncInterval: NodeJS.Timeout | null = null;
 const SYNC_INTERVAL_MS = 60_000;
+
+// ---------------------------------------------------------------------------
+// In-app updates
+// --------------------------------------------------------------------------
+
+const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const UPDATE_FIRST_CHECK_DELAY_MS = 5_000;
+const UPDATE_RETRY_AFTER_MS = 10 * 60 * 1000;
+
+let updateCheckTimer: NodeJS.Timeout | null = null;
+let updateCheckInFlight: Promise<void> | null = null;
+let updateApplying = false;
+let updateAttemptedAt = 0;
+let updateState: {
+  phase: DesktopUpdatePayload["phase"];
+  manifest: ReleaseManifest | null;
+  checkedAt: string | null;
+  error: string | null;
+  deferred: boolean;
+  progress: number;
+  downloadedBytes: number;
+  totalBytes: number | null;
+} = {
+  phase: "idle",
+  manifest: null,
+  checkedAt: null,
+  error: null,
+  deferred: false,
+  progress: 0,
+  downloadedBytes: 0,
+  totalBytes: null,
+};
 
 app.setName("KAZISABA IMS Desktop");
 app.setAppUserModelId("tz.co.kazisaba.ims.desktop");
@@ -1076,6 +1122,207 @@ function deleteSystemRoleLocally(input: unknown): { id: string } {
   return { id };
 }
 
+function updatePreferencesFile(): string {
+  return path.join(config.dataDirectory, "update-prefs.json");
+}
+
+function updatePayload(): DesktopUpdatePayload {
+  const manifest = updateState.manifest;
+  const currentVersion = app.getVersion();
+  return {
+    currentVersion,
+    latestVersion: manifest?.version ?? null,
+    notes: manifest?.notes ?? null,
+    mandatory: manifest?.mandatory === true,
+    available: Boolean(
+      manifest && isNewerVersion(manifest.version, currentVersion) && !updateState.deferred,
+    ),
+    deferred: updateState.deferred,
+    phase: updateState.phase,
+    progress: updateState.progress,
+    downloadedBytes: updateState.downloadedBytes,
+    totalBytes: updateState.totalBytes,
+    error: updateState.error,
+    checkedAt: updateState.checkedAt,
+  };
+}
+
+/** Pushes the update state to the shell; silently does nothing before the window exists. */
+function pushUpdate(): void {
+  const window = mainWindow;
+  if (!window || window.isDestroyed()) return;
+  window.webContents.send("desktop:update", updatePayload());
+}
+
+/**
+ * Asks the website for the newest published build and compares it with the
+ * installed version. Runs silently on launch and every few hours; a failure is
+ * never surfaced as an error dialog and never blocks the application.
+ */
+function checkForUpdateNow(options: { silent?: boolean; force?: boolean } = {}): Promise<void> {
+  if (updateApplying) return Promise.resolve();
+  if (updateCheckInFlight) return updateCheckInFlight;
+  if (!options.force && !options.silent && Date.now() - updateAttemptedAt < 5_000) return Promise.resolve();
+  updateAttemptedAt = Date.now();
+
+  const task = (async () => {
+    updateState.phase = "checking";
+    pushUpdate();
+    const result = await fetchLatestRelease({
+      apiBaseUrl: config.apiBaseUrl,
+      timeoutMs: 15_000,
+    });
+    updateState.checkedAt = new Date().toISOString();
+
+    if (!result.manifest) {
+      updateState.phase = "idle";
+      updateState.error = options.silent ? null : result.error;
+      pushUpdate();
+      return;
+    }
+
+    const preferences = await readUpdatePreferences(updatePreferencesFile());
+    preferences.lastCheckedAt = updateState.checkedAt;
+    await writeUpdatePreferences(updatePreferencesFile(), preferences).catch(() => {});
+
+    updateState.manifest = result.manifest;
+    updateState.error = null;
+    if (!isNewerVersion(result.manifest.version, app.getVersion())) {
+      updateState.deferred = false;
+      updateState.phase = "up-to-date";
+    } else {
+      updateState.deferred = !shouldPromptForUpdate(result.manifest, preferences);
+      updateState.phase = "available";
+    }
+    pushUpdate();
+    if (updateState.phase === "available" && !updateState.deferred) {
+      console.info(
+        `[KAZISABA desktop] update available: ${app.getVersion()} → ${result.manifest.version}`,
+      );
+    }
+  })()
+    .catch((error: unknown) => {
+      updateState.phase = "idle";
+      updateState.error = options.silent
+        ? null
+        : error instanceof Error
+          ? error.message
+          : String(error);
+      pushUpdate();
+    })
+    .finally(() => {
+      updateCheckInFlight = null;
+    });
+
+  updateCheckInFlight = task;
+  return task;
+}
+
+/**
+ * Downloads the published installer, verifies it and hands it to a detached
+ * script that installs it after this process exits, then relaunches the app.
+ * The local database and the outbox live in %APPDATA% and are not touched.
+ */
+async function applyUpdateNow(): Promise<DesktopUpdatePayload> {
+  if (updateApplying) throw new Error("An update is already being installed.");
+  const manifest = updateState.manifest;
+  if (!manifest || !isNewerVersion(manifest.version, app.getVersion())) {
+    throw new Error("There is no newer version to install.");
+  }
+  if (!app.isPackaged) {
+    throw new Error("Updates can only be installed in the installed application, not the development copy.");
+  }
+  if (process.platform !== "win32") {
+    throw new Error("This update is a Windows installer and cannot be applied on this computer.");
+  }
+
+  updateApplying = true;
+  try {
+    // Anything already saved offline is uploaded first, so closing the app for
+    // the upgrade does not delay it to the next launch.
+    if (runtime && monitor?.isOnline) {
+      await Promise.race([
+        runtime.engine.syncNow().catch(() => null),
+        new Promise((resolve) => setTimeout(resolve, 15_000).unref?.()),
+      ]);
+    }
+
+    updateState.phase = "downloading";
+    updateState.progress = 0;
+    updateState.downloadedBytes = 0;
+    updateState.totalBytes = manifest.bytes ?? null;
+    updateState.error = null;
+    pushUpdate();
+
+    const directory = path.join(app.getPath("temp"), "kazisaba-updates");
+    const destination = path.join(directory, installerFileName(manifest));
+    await downloadInstaller({
+      url: manifest.url,
+      destination,
+      expectedSha256: manifest.sha256,
+      expectedBytes: manifest.bytes,
+      timeoutMs: 20 * 60_000,
+      onProgress: (progress) => {
+        updateState.progress = progress.percent;
+        updateState.downloadedBytes = progress.downloaded;
+        updateState.totalBytes = progress.total;
+        pushUpdate();
+      },
+    });
+
+    updateState.phase = "installing";
+    updateState.progress = 100;
+    pushUpdate();
+
+    const script = await writeRelaunchScript(directory, destination, app.getPath("exe"));
+    const installer = spawn("cmd.exe", ["/d", "/c", script], {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    installer.unref();
+    console.info(`[KAZISABA desktop] installing ${manifest.version} from ${destination}`);
+    setTimeout(() => app.quit(), 500).unref?.();
+    return updatePayload();
+  } catch (error) {
+    updateState.phase = "error";
+    updateState.error = error instanceof Error ? error.message : String(error);
+    pushUpdate();
+    throw error;
+  } finally {
+    updateApplying = false;
+  }
+}
+
+/** "Later" postpones exactly this version; a mandatory or newer build is offered again. */
+async function deferUpdateNow(): Promise<DesktopUpdatePayload> {
+  const manifest = updateState.manifest;
+  if (manifest) {
+    const preferences = await readUpdatePreferences(updatePreferencesFile());
+    await writeUpdatePreferences(updatePreferencesFile(), {
+      ...preferences,
+      deferredVersion: manifest.version,
+      deferredUntil: new Date(Date.now() + UPDATE_DEFER_MS).toISOString(),
+    }).catch(() => {});
+    updateState.deferred = true;
+    pushUpdate();
+  }
+  return updatePayload();
+}
+
+function scheduleUpdateChecks(): void {
+  if (smokeTest) return;
+  if (updateCheckTimer) clearInterval(updateCheckTimer);
+  const first = setTimeout(() => void checkForUpdateNow({ silent: true }), UPDATE_FIRST_CHECK_DELAY_MS);
+  first.unref?.();
+  updateCheckTimer = setInterval(
+    () => void checkForUpdateNow({ silent: true }),
+    UPDATE_CHECK_INTERVAL_MS,
+  );
+  updateCheckTimer.unref?.();
+  setTimeout(() => void checkForUpdateNow({ silent: true, force: true }), 20_000).unref?.();
+}
+
 function registerIpc(): void {
   ipcMain.handle("desktop:info", (event): DesktopInfoPayload => {
     assertTrustedSender(event);
@@ -1237,6 +1484,27 @@ function registerIpc(): void {
   ipcMain.handle("desktop:website:reload", async (event) => {
     assertTrustedSender(event);
     await loadWebsite();
+  });
+
+  ipcMain.handle("desktop:update:get", (event): DesktopUpdatePayload => {
+    assertTrustedSender(event);
+    return updatePayload();
+  });
+
+  ipcMain.handle("desktop:update:check", async (event): Promise<DesktopUpdatePayload> => {
+    assertTrustedSender(event);
+    await checkForUpdateNow({ force: true });
+    return updatePayload();
+  });
+
+  ipcMain.handle("desktop:update:apply", async (event): Promise<DesktopUpdatePayload> => {
+    assertTrustedSender(event);
+    return applyUpdateNow();
+  });
+
+  ipcMain.handle("desktop:update:defer", async (event): Promise<DesktopUpdatePayload> => {
+    assertTrustedSender(event);
+    return deferUpdateNow();
   });
 }
 
@@ -3717,6 +3985,7 @@ async function bootstrap(): Promise<void> {
   createMenu();
   mainWindow = createWindow();
   monitor.start();
+  scheduleUpdateChecks();
 
   // A steady heartbeat keeps the snapshot fresh even when nothing is saved.
   if (syncInterval) clearInterval(syncInterval);
@@ -3854,6 +4123,8 @@ if (!hasSingleInstanceLock) {
     syncTimer = null;
     if (syncInterval) clearInterval(syncInterval);
     syncInterval = null;
+    if (updateCheckTimer) clearInterval(updateCheckTimer);
+    updateCheckTimer = null;
     clearExpiryTimer();
     monitor?.stop();
     stopRuntime();

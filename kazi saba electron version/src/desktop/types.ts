@@ -46,6 +46,35 @@ export type DesktopStatusPayload = {
   serverTime: string;
 };
 
+/**
+ * In-app update state. `available` is already resolved by the main process
+ * (a newer version exists and the user has not postponed this one), so the
+ * shell only renders; it never decides that an update exists.
+ */
+export type DesktopUpdatePhase =
+  | "idle"
+  | "checking"
+  | "up-to-date"
+  | "available"
+  | "downloading"
+  | "installing"
+  | "error";
+
+export type DesktopUpdatePayload = {
+  currentVersion: string;
+  latestVersion: string | null;
+  notes: string | null;
+  mandatory: boolean;
+  available: boolean;
+  deferred: boolean;
+  phase: DesktopUpdatePhase;
+  progress: number;
+  downloadedBytes: number;
+  totalBytes: number | null;
+  error: string | null;
+  checkedAt: string | null;
+};
+
 export type DesktopInfoPayload = {
   appVersion: string;
   platform: string;
@@ -773,5 +802,10 @@ export type KazisabaDesktopApi = {
   saveSystemRole(input: DesktopSystemRoleInput): Promise<{ id: string }>;
   deleteSystemRole(input: { id: string }): Promise<{ id: string }>;
   openWebsite(): Promise<void>;
+  getUpdate(): Promise<DesktopUpdatePayload>;
+  checkForUpdate(): Promise<DesktopUpdatePayload>;
+  applyUpdate(): Promise<DesktopUpdatePayload>;
+  deferUpdate(): Promise<DesktopUpdatePayload>;
+  onUpdate(listener: (update: DesktopUpdatePayload) => void): () => void;
   onStatus(listener: (status: DesktopStatusPayload) => void): () => void;
 };

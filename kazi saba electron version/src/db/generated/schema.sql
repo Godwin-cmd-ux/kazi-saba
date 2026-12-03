@@ -1330,6 +1330,24 @@ CREATE TABLE IF NOT EXISTS "SystemSetting" (
   "createdAt" TEXT
 );
 
+CREATE TABLE IF NOT EXISTS "DesktopRelease" (
+  "id" TEXT PRIMARY KEY,
+  "version" TEXT NOT NULL,
+  "channel" TEXT,
+  "platform" TEXT,
+  "fileName" TEXT NOT NULL,
+  "bytes" INTEGER NOT NULL,
+  "sha256" TEXT NOT NULL,
+  "notes" TEXT,
+  "mandatory" INTEGER,
+  "downloadUrl" TEXT NOT NULL,
+  "publishedAt" TEXT,
+  "createdAt" TEXT,
+  "updatedAt" TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "DesktopRelease_version_key" ON "DesktopRelease" ("version");
+CREATE INDEX IF NOT EXISTS "DesktopRelease_platform_channel_publishedAt_idx" ON "DesktopRelease" ("platform", "channel", "publishedAt");
+
 CREATE TABLE IF NOT EXISTS "GoldMovement" (
   "id" TEXT PRIMARY KEY,
   "seq" INTEGER,
