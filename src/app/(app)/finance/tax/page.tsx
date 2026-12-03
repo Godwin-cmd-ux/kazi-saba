@@ -86,6 +86,7 @@ export default async function CompanyTaxPage({
         to: toDate ? (params.to ?? "") : "",
       }}
       canCreate={canDo(user, "finance.tax.create")}
+      printMode={printing}
     />
   );
 }

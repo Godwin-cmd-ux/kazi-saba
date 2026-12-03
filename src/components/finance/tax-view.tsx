@@ -128,6 +128,7 @@ export function TaxView({
   initialPage,
   filters: initialFilters,
   canCreate,
+  printMode,
 }: {
   t: Dictionary;
   locale: string;
@@ -137,6 +138,7 @@ export function TaxView({
   initialPage: number;
   filters: { type: string; status: string; from: string; to: string };
   canCreate: boolean;
+  printMode: boolean;
 }) {
   const copy = t.finance.tax;
   const [filters, setFilters] = useState(initialFilters);
@@ -148,28 +150,49 @@ export function TaxView({
   useEffect(() => {
     const bridge = desktopBridge();
     if (!bridge) return;
+    // An empty local mirror (a profile whose snapshot has not arrived yet)
+    // must not replace the server's calculations with an empty register, so
+    // the server rows stay and the mirror is read again until it fills.
+    const keepServerRows = initialRows.length > 0 || initialTotal > 0;
     let cancelled = false;
-    void (async () => {
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const load = async () => {
       try {
         const records = await bridge.listRecords({ resource: "CompanyTaxCalculation", limit: 5000 });
         if (cancelled) return;
-        setRows(buildTaxRows(records));
+        const localRows = buildTaxRows(records);
+        if (localRows.length === 0 && keepServerRows) {
+          attempts += 1;
+          if (attempts < 100) timer = setTimeout(() => void load(), 3000);
+          return;
+        }
+        setRows(localRows);
         setLocal(true);
       } catch {
         // The server-rendered register stays visible if the profile is closed.
       }
-    })();
+    };
+
+    void load();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [initialRows.length, initialTotal]);
 
   const filtered = useMemo(() => (local ? filterTaxRows(rows, filters) : rows), [rows, filters, local]);
   const totals = local ? taxTotals(filtered) : null;
   const shownTotal = local ? filtered.length : total;
   const totalPages = Math.max(1, Math.ceil(shownTotal / PAGE_SIZE));
   const current = Math.min(page, totalPages);
-  const visible = local ? filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE) : rows;
+  // A printed register is the whole filtered list, not one screen of it.
+  const visible = local
+    ? printMode
+      ? filtered
+      : filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE)
+    : rows;
 
   const reportPeriod =
     filters.from || filters.to
