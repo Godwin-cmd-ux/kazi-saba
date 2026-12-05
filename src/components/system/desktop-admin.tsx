@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { KeyRound, Plus, ShieldCheck, Trash2, UserPlus, Users2 } from "lucide-react";
 import type { Dictionary, Locale } from "@/i18n";
 import { ASSIGNABLE_ROLE_KEYS, SUPER_ADMIN_ROLE_KEY } from "@/lib/roles";
@@ -385,12 +386,19 @@ export function DesktopUserEditor({
   locale,
   userId,
   fallback,
+  embedded = false,
+  returnHref,
 }: {
   t: Dictionary;
   locale: Locale;
   userId: string;
   fallback: ReactNode;
+  /** Rendered inside a dialog, where the page header would repeat the title. */
+  embedded?: boolean;
+  /** Where to go after a successful save; set by the dialog to close it. */
+  returnHref?: string;
 }) {
+  const router = useRouter();
   const bridge = desktopBridge();
   const { data, error, reload } = useLocalAdmin();
   const [saving, setSaving] = useState(false);
@@ -449,6 +457,10 @@ export function DesktopUserEditor({
     setMessage(null);
     try {
       await bridge!.saveSystemUser({ id: userId, ...fields });
+      if (returnHref) {
+        router.push(returnHref);
+        return;
+      }
       await reload();
       setMessage(u.saved);
     } catch (cause) {
@@ -459,14 +471,16 @@ export function DesktopUserEditor({
   }
 
   return (
-    <div className="mx-auto max-w-[900px] space-y-5">
-      <PageHeader
-        eyebrow={t.system.eyebrow}
-        title={user.fullName}
-        description={u.editBody}
-        backHref="/system/users"
-        backLabel={u.backToList}
-      />
+    <div className={embedded ? "space-y-5" : "mx-auto max-w-[900px] space-y-5"}>
+      {embedded ? null : (
+        <PageHeader
+          eyebrow={t.system.eyebrow}
+          title={user.fullName}
+          description={u.editBody}
+          backHref="/system/users"
+          backLabel={u.backToList}
+        />
+      )}
 
       {error ? <FormAlert tone="error">{error}</FormAlert> : null}
       {message ? <FormAlert tone="success">{message}</FormAlert> : null}
@@ -720,6 +734,8 @@ export function DesktopRoleEditor({
   roleId,
   fallback,
   mode,
+  embedded = false,
+  returnHref,
 }: {
   t: Dictionary;
   locale: Locale;
@@ -727,7 +743,12 @@ export function DesktopRoleEditor({
   roleId?: string;
   mode: "create" | "edit";
   fallback: ReactNode;
+  /** Rendered inside a dialog, where the page header would repeat the title. */
+  embedded?: boolean;
+  /** Where to go after a successful save; set by the dialog to close it. */
+  returnHref?: string;
 }) {
+  const router = useRouter();
   const bridge = desktopBridge();
   const { data, error, reload } = useLocalAdmin();
   const [saving, setSaving] = useState(false);
@@ -792,10 +813,15 @@ export function DesktopRoleEditor({
       if (mode === "create") {
         await bridge!.saveSystemRole({ ...form });
         setMessage(r.created);
-      } else {
-        await bridge!.saveSystemRole({ id: roleId, ...form });
-        setMessage(r.saved);
+        await reload();
+        return;
       }
+      await bridge!.saveSystemRole({ id: roleId, ...form });
+      if (returnHref) {
+        router.push(returnHref);
+        return;
+      }
+      setMessage(r.saved);
       await reload();
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : t.system.saveFailed);
@@ -818,21 +844,23 @@ export function DesktopRoleEditor({
   }
 
   return (
-    <div className="mx-auto max-w-[1000px] space-y-5">
-      <PageHeader
-        eyebrow={t.system.eyebrow}
-        title={mode === "create" ? r.createTitle : roleLabel(role!, locale)}
-        description={mode === "create" ? r.createBody : role?.description || r.editBody}
-        backHref="/system/roles"
-        backLabel={r.backToList}
-        actions={
-          role ? (
-            <Badge tone={role.isSystem ? "navy" : "orange"}>
-              {role.isSystem ? r.system : r.custom} · {role.userCount} {r.users}
-            </Badge>
-          ) : undefined
-        }
-      />
+    <div className={embedded ? "space-y-5" : "mx-auto max-w-[1000px] space-y-5"}>
+      {embedded ? null : (
+        <PageHeader
+          eyebrow={t.system.eyebrow}
+          title={mode === "create" ? r.createTitle : roleLabel(role!, locale)}
+          description={mode === "create" ? r.createBody : role?.description || r.editBody}
+          backHref="/system/roles"
+          backLabel={r.backToList}
+          actions={
+            role ? (
+              <Badge tone={role.isSystem ? "navy" : "orange"}>
+                {role.isSystem ? r.system : r.custom} · {role.userCount} {r.users}
+              </Badge>
+            ) : undefined
+          }
+        />
+      )}
 
       {error ? <FormAlert tone="error">{error}</FormAlert> : null}
       {message ? <FormAlert tone="success">{message}</FormAlert> : null}

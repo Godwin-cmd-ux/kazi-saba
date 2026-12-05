@@ -58,6 +58,7 @@ export function EmployeeEditView({
   initialPositions,
   initialSupervisors,
   canSeeSensitive,
+  embedded = false,
 }: {
   t: Dictionary;
   locale: "en" | "sw";
@@ -67,6 +68,8 @@ export function EmployeeEditView({
   initialPositions: Option[];
   initialSupervisors: Option[];
   canSeeSensitive: boolean;
+  /** Rendered inside a dialog, where the page header would repeat the title. */
+  embedded?: boolean;
 }) {
   const [values, setValues] = useState(initialValues);
   const [departments, setDepartments] = useState(initialDepartments);
@@ -121,14 +124,16 @@ export function EmployeeEditView({
   }, [canSeeSensitive, employeeId, locale]);
 
   return (
-    <div className="mx-auto max-w-[1000px] space-y-5">
-      <PageHeader
-        eyebrow={values.fullName}
-        title={t.management.employees.editTitle}
-        description={t.management.employees.editBody}
-        backHref={`/management/employees/${employeeId}`}
-        backLabel={t.management.employees.viewProfile}
-      />
+    <div className={embedded ? "space-y-5" : "mx-auto max-w-[1000px] space-y-5"}>
+      {embedded ? null : (
+        <PageHeader
+          eyebrow={values.fullName}
+          title={t.management.employees.editTitle}
+          description={t.management.employees.editBody}
+          backHref={`/management/employees/${employeeId}`}
+          backLabel={t.management.employees.viewProfile}
+        />
+      )}
       <EmployeeForm
         key={`${values.id ?? ""}:${values.fullName}`}
         t={t}

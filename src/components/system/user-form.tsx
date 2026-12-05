@@ -35,6 +35,7 @@ export function UserForm({
   mode,
   defaults,
   isSelf = false,
+  modal = false,
 }: {
   t: Dictionary;
   locale: Locale;
@@ -43,6 +44,8 @@ export function UserForm({
   mode: "create" | "edit";
   defaults?: UserDefaults;
   isSelf?: boolean;
+  /** The form is in a dialog, so saving returns to the register and closes it. */
+  modal?: boolean;
 }) {
   const [state, formAction] = useActionState<AdminActionState, FormData>(
     mode === "create" ? createUserAction : updateUserAction,
@@ -81,6 +84,7 @@ export function UserForm({
       {isSelf ? <FormAlert tone="success">{u.selfGuard}</FormAlert> : null}
 
       {defaults ? <input type="hidden" name="id" value={defaults.id} /> : null}
+      {modal ? <input type="hidden" name="modal" value="1" /> : null}
 
       <section className="card">
         <div className="border-b border-line px-5 py-3.5 sm:px-6">
@@ -264,7 +268,7 @@ export function UserForm({
 
       <div className="flex flex-col-reverse items-stretch justify-end gap-2 sm:flex-row sm:items-center">
         <Link
-          href={defaults ? `/system/users/${defaults.id}` : "/system/users"}
+          href="/system/users"
           className={buttonClasses({ variant: "secondary" })}
         >
           {t.common.cancel}

@@ -7,6 +7,7 @@ import { ReportPageHeader } from "@/components/ui/page-header";
 import { Badge, StatusBadge, type StatusKey } from "@/components/ui/badge";
 import { Table, Td, Th, Tr } from "@/components/ui/data-table";
 import { FlashToast } from "@/components/ui/flash-toast";
+import { Modal } from "@/components/ui/modal";
 import { ExternalContractForm } from "@/components/hr/external-contract-form";
 import { ExternalContractClaimForm, ExternalContractControls } from "@/components/hr/external-contract-controls";
 import { DocumentUploadForm } from "@/components/hr/document-upload-form";
@@ -274,13 +275,20 @@ export function ExternalContractProfileView({
         </div>
       ) : null}
 
-      {editingOpen && !archived && canEdit ? (
-        <section className="print-hidden">
-          <ExternalContractForm
-            t={t}
-            mode="edit"
-            cancelHref={`/management/external-contracts/${contract.id}`}
-            values={{
+      <Modal
+        open={editingOpen && !archived && canEdit}
+        onClose={() => setEditingOpen(false)}
+        title={x.editTitle}
+        description={x.editBody}
+        closeLabel={t.common.cancel}
+        size="lg"
+      >
+        <ExternalContractForm
+          t={t}
+          mode="edit"
+          cancelHref={`/management/external-contracts/${contract.id}`}
+          onCancel={() => setEditingOpen(false)}
+          values={{
               id: contract.id,
               title: contract.title,
               reference: contract.reference,
@@ -295,19 +303,9 @@ export function ExternalContractProfileView({
               endDate: toDateInput(contract.endDate ? new Date(contract.endDate) : null),
               valueTzs: contract.valueTzs ?? "",
               terms: contract.terms ?? "",
-            }}
-          />
-          <div className="mt-3 text-right">
-            <button
-              type="button"
-              onClick={() => setEditingOpen(false)}
-              className="text-[12.5px] font-semibold text-muted hover:text-navy"
-            >
-              {t.common.cancel}
-            </button>
-          </div>
-        </section>
-      ) : null}
+          }}
+        />
+      </Modal>
 
       <div className="grid gap-5 lg:grid-cols-3">
         <section className="card lg:col-span-2">

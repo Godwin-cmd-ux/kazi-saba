@@ -13,7 +13,14 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
+export default async function AuthenticatedLayout({
+  children,
+  modal,
+}: {
+  children: React.ReactNode;
+  /** Intercepted edit routes, shown as a centered dialog over the page. */
+  modal: React.ReactNode;
+}) {
   const [{ t, locale }, user] = await Promise.all([getDictionary(), requireUser()]);
   const employeeWorkflows = Boolean(
     user.employee?.status === "ACTIVE" &&
@@ -62,6 +69,7 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
       >
         {children}
       </AppShell>
+      {modal}
     </>
   );
 }

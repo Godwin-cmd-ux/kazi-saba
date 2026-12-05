@@ -28,12 +28,15 @@ export function RoleForm({
   groups,
   defaults,
   locked = false,
+  modal = false,
 }: {
   t: Dictionary;
   mode: "create" | "edit";
   groups: PermissionGroup[];
   defaults?: RoleDefaults;
   locked?: boolean;
+  /** The form is in a dialog, so saving returns to the register and closes it. */
+  modal?: boolean;
 }) {
   const [state, formAction] = useActionState<AdminActionState, FormData>(
     mode === "create" ? createRoleAction : updateRoleAction,
@@ -50,6 +53,7 @@ export function RoleForm({
       ) : null}
       {locked ? <FormAlert tone="success">{r.hints.locked}</FormAlert> : null}
       {defaults ? <input type="hidden" name="id" value={defaults.id} /> : null}
+      {modal ? <input type="hidden" name="modal" value="1" /> : null}
 
       <section className="card">
         <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
@@ -157,7 +161,7 @@ export function RoleForm({
 
       <div className="flex flex-col-reverse items-stretch justify-end gap-2 sm:flex-row sm:items-center">
         <Link
-          href={defaults ? `/system/roles/${defaults.id}` : "/system/roles"}
+          href="/system/roles"
           className={buttonClasses({ variant: "secondary" })}
         >
           {t.common.cancel}

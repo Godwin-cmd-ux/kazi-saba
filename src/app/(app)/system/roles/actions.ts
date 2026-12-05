@@ -212,7 +212,13 @@ export async function updateRoleAction(
   });
 
   revalidateRoles(role.id);
-  redirect(`/system/roles/${role.id}?saved=1`);
+  // A save from the register's dialog returns to the register so the dialog
+  // closes; the full editor page keeps its saved confirmation.
+  redirect(
+    text(formData, "modal") === "1"
+      ? "/system/roles?saved=1"
+      : `/system/roles/${role.id}?saved=1`,
+  );
 }
 
 export async function deleteRoleAction(formData: FormData): Promise<void> {

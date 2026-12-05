@@ -21,6 +21,7 @@ import { buttonClasses } from "@/components/ui/button";
 import { toDateInput, todayUtc } from "@/lib/hr/format";
 import { desktopBridge, desktopIsOffline } from "@/lib/desktop/bridge";
 import { useToast } from "@/components/ui/toast";
+import { Modal } from "@/components/ui/modal";
 import { useFinanceAction } from "./use-finance-action";
 
 const ACCOUNT_TYPES = ["MINER", "CUSTOMER", "SUPPLIER", "OTHER"] as const;
@@ -29,11 +30,6 @@ const TRANSACTION_TYPES = ["ADVANCE", "CHARGE", "REPAYMENT", "CREDIT"] as const;
 function ErrorAlert({ state }: { state: FinanceActionState }) {
   if (state.status !== "error" || !state.message) return null;
   return <ActionErrorToast message={state.message} />;
-}
-
-/** The register an account or transaction belongs to, taken from a detail link. */
-function basePathFrom(href: string): string {
-  return href.split("?")[0].replace(/\/[^/]+$/, "");
 }
 
 export type EditableDebtorAccount = {
@@ -50,11 +46,14 @@ export function DebtorAccountForm({
   fixedType,
   cancelHref,
   account,
+  onCancel,
 }: {
   t: Dictionary;
   fixedType?: "MINER";
   cancelHref: string;
   account?: EditableDebtorAccount;
+  /** When the form is inside a dialog, cancel closes it instead of navigating. */
+  onCancel?: () => void;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -80,6 +79,7 @@ export function DebtorAccountForm({
               email: value("email"),
               notes: value("notes"),
             });
+            onCancel?.();
             if (await desktopIsOffline()) {
               toast("success", t.finance.saved.offline);
               return;
@@ -148,9 +148,19 @@ export function DebtorAccountForm({
         </div>
       </section>
       <div className="flex flex-col-reverse items-stretch justify-end gap-2 sm:flex-row sm:items-center">
-        <Link href={cancelHref} className={buttonClasses({ variant: "secondary" })}>
-          {t.common.cancel}
-        </Link>
+        {onCancel ? (
+          <button
+            type="button"
+            onClick={onCancel}
+            className={buttonClasses({ variant: "secondary" })}
+          >
+            {t.common.cancel}
+          </button>
+        ) : (
+          <Link href={cancelHref} className={buttonClasses({ variant: "secondary" })}>
+            {t.common.cancel}
+          </Link>
+        )}
         <div className="sm:w-60">
           <SubmitButton pendingLabel={t.common.loading}>
             {account ? t.common.save : t.finance.debts.newAccount}
@@ -163,27 +173,34 @@ export function DebtorAccountForm({
 
 export function DebtorAccountActions({
   t,
-  accountId,
-  editHref,
+  account,
+  basePath,
   canDelete,
   deleteBlockedNote,
 }: {
   t: Dictionary;
-  accountId: string;
-  editHref: string;
+  account: EditableDebtorAccount;
+  /** The account's register/detail path, used after a delete. */
+  basePath: string;
   canDelete: boolean;
   deleteBlockedNote?: string;
 }) {
   const router = useRouter();
+  const [editing, setEditing] = useState(false);
   const { state, pending, submit } = useFinanceAction(deleteDebtorAccountAction);
   const { toast } = useToast();
 
   return (
     <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4 print-hidden">
-      <Link href={editHref} title={t.finance.debts.editAccount} className={buttonClasses({ variant: "secondary", size: "sm" })}>
+      <button
+        type="button"
+        onClick={() => setEditing(true)}
+        title={t.finance.debts.editAccount}
+        className={buttonClasses({ variant: "secondary", size: "sm" })}
+      >
         <Pencil className="h-3.5 w-3.5" aria-hidden />
         {t.common.edit}
-      </Link>
+      </button>
       {canDelete ? (
         <form
           aria-label={t.finance.debts.deleteAccount}
@@ -193,16 +210,16 @@ export function DebtorAccountActions({
               return;
             }
             void submit(event, async () => {
-              await desktopBridge()!.deleteDebtorAccount({ accountId });
+              await desktopBridge()!.deleteDebtorAccount({ accountId: account.id });
               if (await desktopIsOffline()) {
                 toast("success", t.finance.saved.offline);
                 return;
               }
-              router.push(`${basePathFrom(editHref)}?saved=debtorDeleted`);
+              router.push(`${basePath}?saved=debtorDeleted`);
             });
           }}
         >
-          <input type="hidden" name="accountId" value={accountId} />
+          <input type="hidden" name="accountId" value={account.id} />
           <input type="hidden" name="offlinePending" value={pending ? "1" : "0"} />
           <ActionErrorToast message={state.message} />
           <SubmitButton pendingLabel={t.common.loading} variant="danger" className="h-8 w-auto px-3 text-[13px]">
@@ -212,6 +229,20 @@ export function DebtorAccountActions({
         </form>
       ) : null}
       {!canDelete && deleteBlockedNote ? <p className="text-hint text-muted">{deleteBlockedNote}</p> : null}
+
+      <Modal
+        open={editing}
+        onClose={() => setEditing(false)}
+        title={t.finance.debts.editAccount}
+        closeLabel={t.common.cancel}
+      >
+        <DebtorAccountForm
+          t={t}
+          account={account}
+          cancelHref={basePath}
+          onCancel={() => setEditing(false)}
+        />
+      </Modal>
     </div>
   );
 }
@@ -230,11 +261,14 @@ export function DebtTransactionForm({
   accountId,
   defaultType = "ADVANCE",
   transaction,
+  onCancel,
 }: {
   t: Dictionary;
   accountId: string;
   defaultType?: (typeof TRANSACTION_TYPES)[number];
   transaction?: EditableDebtTransaction;
+  /** When the form is inside a dialog, cancel closes it instead of navigating. */
+  onCancel?: () => void;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -263,6 +297,7 @@ export function DebtTransactionForm({
               reference: value("reference"),
               notes: value("notes"),
             });
+            onCancel?.();
             if (await desktopIsOffline()) {
               toast("success", t.finance.saved.offline);
               return;
@@ -334,34 +369,58 @@ export function DebtTransactionForm({
         {type === "REPAYMENT" || type === "CREDIT" ? t.finance.debts.outstandingNote : t.finance.debts.advanceNote}
       </p>
       {transaction ? <p className="text-hint text-muted">{t.finance.debts.resubmitNote}</p> : null}
-      <SubmitButton pendingLabel={t.common.loading} variant="navy">
-        {transaction ? t.common.save : t.finance.debts.newTransaction}
-      </SubmitButton>
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        {onCancel ? (
+          <button
+            type="button"
+            onClick={onCancel}
+            className={buttonClasses({ variant: "secondary" })}
+          >
+            {t.common.cancel}
+          </button>
+        ) : null}
+        <SubmitButton pendingLabel={t.common.loading} variant="navy">
+          {transaction ? t.common.save : t.finance.debts.newTransaction}
+        </SubmitButton>
+      </div>
     </form>
   );
 }
 
 export function DebtTransactionActions({
   t,
+  accountId,
   transactionId,
-  editHref,
+  transaction,
+  basePath,
+  editNote,
   deleteConfirm,
 }: {
   t: Dictionary;
+  accountId: string;
   transactionId: string;
-  editHref: string;
+  transaction: EditableDebtTransaction;
+  /** The account page the ledger lives on, used after a delete. */
+  basePath: string;
+  /** Shown when the row being corrected is already approved and must be re-approved. */
+  editNote?: string;
   deleteConfirm?: string;
 }) {
   const router = useRouter();
+  const [editing, setEditing] = useState(false);
   const { state, pending, submit } = useFinanceAction(deleteDebtTransactionAction);
   const { toast } = useToast();
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Link href={editHref} className={buttonClasses({ variant: "secondary", size: "sm" })}>
+      <button
+        type="button"
+        onClick={() => setEditing(true)}
+        className={buttonClasses({ variant: "secondary", size: "sm" })}
+      >
         <Pencil className="h-3.5 w-3.5" aria-hidden />
         {t.common.edit}
-      </Link>
+      </button>
       <form
         onSubmit={(event) => {
           if (!window.confirm(deleteConfirm ?? t.finance.debts.deleteConfirm)) {
@@ -374,7 +433,7 @@ export function DebtTransactionActions({
               toast("success", t.finance.saved.offline);
               return;
             }
-            router.push(`${basePathFrom(editHref)}?saved=transactionDeleted`);
+            router.push(`${basePath}?saved=transactionDeleted`);
           });
         }}
       >
@@ -386,6 +445,26 @@ export function DebtTransactionActions({
           {t.common.delete}
         </SubmitButton>
       </form>
+
+      <Modal
+        open={editing}
+        onClose={() => setEditing(false)}
+        title={t.common.edit}
+        description={t.finance.debts.transactionTypes[transaction.type]}
+        closeLabel={t.common.cancel}
+      >
+        {editNote ? (
+          <p className="mb-3 rounded-lg border border-warning/30 bg-warning/5 px-3 py-2 text-[11.5px] font-medium leading-5 text-[#7a540f]">
+            {editNote}
+          </p>
+        ) : null}
+        <DebtTransactionForm
+          t={t}
+          accountId={accountId}
+          transaction={transaction}
+          onCancel={() => setEditing(false)}
+        />
+      </Modal>
     </div>
   );
 }

@@ -302,7 +302,13 @@ export async function updateUserAction(
   });
 
   revalidateUsers(target.id);
-  redirect(`/system/users/${target.id}?saved=1`);
+  // A save from the register's dialog returns to the register so the dialog
+  // closes; the full editor page keeps its saved confirmation.
+  redirect(
+    text(formData, "modal") === "1"
+      ? "/system/users?saved=1"
+      : `/system/users/${target.id}?saved=1`,
+  );
 }
 
 export async function resetPasswordAction(

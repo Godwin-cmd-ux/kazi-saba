@@ -45,11 +45,14 @@ export function ExternalContractForm({
   mode,
   values,
   cancelHref,
+  onCancel,
 }: {
   t: Dictionary;
   mode: "create" | "edit";
   values?: ExternalContractFormValues;
   cancelHref: string;
+  /** When the form is inside a dialog, cancel closes it instead of navigating. */
+  onCancel?: () => void;
 }) {
   const router = useRouter();
   const confirmOfflineSave = useOfflineSaveNotice(t.management.savedOffline);
@@ -94,7 +97,11 @@ export function ExternalContractForm({
         valueTzs: valueTzs ? Number(valueTzs) : null,
         terms: value("terms") || null,
       });
-      if (await confirmOfflineSave()) return;
+      if (await confirmOfflineSave()) {
+        onCancel?.();
+        return;
+      }
+      onCancel?.();
       router.push(cancelHref);
     } catch (error) {
       setLocalState({ status: "error", message: messageOf(error) });
@@ -161,7 +168,13 @@ export function ExternalContractForm({
         </div>
       </section>
       <div className="flex flex-col-reverse justify-end gap-2 sm:flex-row">
-        <Link href={cancelHref} className={buttonClasses({ variant: "secondary" })}>{t.common.cancel}</Link>
+        {onCancel ? (
+          <button type="button" onClick={onCancel} className={buttonClasses({ variant: "secondary" })}>
+            {t.common.cancel}
+          </button>
+        ) : (
+          <Link href={cancelHref} className={buttonClasses({ variant: "secondary" })}>{t.common.cancel}</Link>
+        )}
         <div className="sm:w-56"><SubmitButton pendingLabel={t.common.loading} variant="navy">{pending ? t.common.loading : mode === "create" ? x.create : t.common.save}</SubmitButton></div>
       </div>
     </form>
