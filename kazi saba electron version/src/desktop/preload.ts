@@ -4,6 +4,7 @@ import type {
   DesktopRecordGetArgs,
   DesktopRecordListArgs,
   DesktopStatusPayload,
+  DesktopSyncIssue,
   DesktopSyncReportPayload,
   DesktopSystemMembershipPayload,
   DesktopUpdatePayload,
@@ -136,6 +137,48 @@ const STYLE = `
 }
 .close-x.visible { display: inline-flex; }
 .close-x:hover { background: #F5F6F8; color: #253041; }
+.review-card { width: min(560px, 100%); }
+.review-summary { margin: 8px 0 0; }
+.review-list {
+  display: flex; flex-direction: column; gap: 10px;
+  max-height: 48vh; overflow: auto; margin: 14px 0 4px;
+}
+.review-empty { padding: 18px 0 10px; text-align: center; font-size: 13px; color: #748091; }
+.issue {
+  border: 1px solid #E5E8ED; border-radius: 10px;
+  background: #FBFBFC; padding: 11px 12px;
+}
+.issue-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.issue-title { font: 700 13px/18px Inter, system-ui, sans-serif; color: #253041; }
+.tag {
+  flex: none; padding: 2px 7px; border-radius: 999px;
+  font: 700 10px/16px Inter, system-ui, sans-serif; letter-spacing: 0.04em;
+  text-transform: uppercase; color: #842029; background: #FDF2F3; border: 1px solid #F5C2C7;
+}
+.tag.conflict { color: #8A4B12; background: #FDF3E9; border-color: #F3D3B4; }
+.issue-message { margin: 6px 0 0; font-size: 12.5px; line-height: 18px; color: #842029; }
+.issue.conflict .issue-message { color: #6B4A22; }
+.issue-meta { margin: 5px 0 0; font-size: 11px; line-height: 16px; color: #748091; word-break: break-all; }
+.issue-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.issue-actions button {
+  min-height: 30px; padding: 5px 10px; border-radius: 7px; cursor: pointer;
+  font: 600 12px/18px Inter, system-ui, sans-serif;
+}
+.issue-actions button[disabled] { opacity: 0.55; cursor: default; }
+.danger { background: #FFFFFF; border: 1px solid #F5C2C7; color: #842029; }
+.danger:hover { background: #FDF2F3; }
+.rewrite { display: none; margin-top: 9px; }
+.rewrite.open { display: block; }
+.rewrite textarea {
+  display: block; width: 100%; min-height: 132px; resize: vertical;
+  padding: 9px 10px; border: 1px solid #E5E8ED; border-radius: 8px;
+  background: #FFFFFF; color: #253041;
+  font: 12px/17px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.rewrite textarea:focus-visible { outline: 2px solid #DC7824; outline-offset: 1px; }
+.rewrite-hint { margin: 6px 0 0; font-size: 11px; line-height: 16px; color: #748091; }
+.rewrite-error { margin: 6px 0 0; font-size: 11.5px; line-height: 16px; color: #842029; }
+.rewrite-error[hidden] { display: none; }
 @media (max-width: 520px) {
   .indicator { right: 12px; bottom: 12px; padding: 6px 10px 6px 8px; }
   .card { padding: 20px 18px 18px; }
@@ -200,6 +243,12 @@ type ShellRefs = {
   continueButton: HTMLButtonElement;
   done: HTMLButtonElement;
   close: HTMLButtonElement;
+  reviewButton: HTMLButtonElement;
+  reviewBackdrop: HTMLDivElement;
+  reviewSummary: HTMLParagraphElement;
+  reviewList: HTMLDivElement;
+  reviewClose: HTMLButtonElement;
+  reviewDone: HTMLButtonElement;
   updatePill: HTMLButtonElement;
   updatePillLabel: HTMLSpanElement;
   updateBackdrop: HTMLDivElement;
@@ -224,6 +273,11 @@ const api: KazisabaDesktopApi = {
   getStatus: () => ipcRenderer.invoke("desktop:status:get") as Promise<DesktopStatusPayload>,
   syncNow: () => ipcRenderer.invoke("desktop:sync:now") as Promise<DesktopSyncReportPayload>,
   refreshSnapshot: () => ipcRenderer.invoke("desktop:snapshot:refresh") as Promise<{ rows: number }>,
+  listSyncIssues: () => ipcRenderer.invoke("desktop:issues:list") as Promise<DesktopSyncIssue[]>,
+  resolveSyncIssue: (input) =>
+    ipcRenderer.invoke("desktop:issues:resolve", input) as Promise<{ resolved: boolean }>,
+  reviseSyncIssue: (input) =>
+    ipcRenderer.invoke("desktop:issues:revise", input) as Promise<{ revised: boolean }>,
   // A page may ask for a whole register; the main process accepts at most
   // 5,000 rows per call, so larger reads are paged instead of failing.
   listRecords: (args: DesktopRecordListArgs) => {
@@ -365,6 +419,11 @@ let updateOpen = false;
 let updateDismissed = false;
 let updateBusy = false;
 let unsubscribeUpdate: (() => void) | null = null;
+let issues: DesktopSyncIssue[] = [];
+let reviewOpen = false;
+let reviewBusy = false;
+let reviewNotice: string | null = null;
+let rewriteOpenId: string | null = null;
 
 function query<T extends Element>(root: ParentNode, selector: string): T {
   const element = root.querySelector(selector);
@@ -417,9 +476,21 @@ function createShell(): ShellRefs {
         <p class="breakdown" data-role="breakdown"></p>
         <p class="error" data-role="error" hidden></p>
         <div class="actions">
+          <button type="button" class="ghost" data-role="review">Review changes</button>
           <button type="button" class="ghost" data-role="continue">Continue in background</button>
           <button type="button" class="primary" data-role="retry">Retry synchronization</button>
           <button type="button" class="primary" data-role="done">Done</button>
+        </div>
+      </div>
+    </div>
+    <div class="backdrop" data-role="review-backdrop" hidden>
+      <div class="card review-card" role="dialog" aria-modal="true" aria-labelledby="ks-review-title">
+        <button type="button" class="close-x visible" data-role="review-close" aria-label="Close">&times;</button>
+        <h2 id="ks-review-title" data-role="review-title">Changes waiting for you</h2>
+        <p class="review-summary" data-role="review-summary"></p>
+        <div class="review-list" data-role="review-list"></div>
+        <div class="actions">
+          <button type="button" class="primary visible" data-role="review-done">Close</button>
         </div>
       </div>
     </div>
@@ -464,6 +535,12 @@ function createShell(): ShellRefs {
     continueButton: query(shadow, '[data-role="continue"]'),
     done: query(shadow, '[data-role="done"]'),
     close: query(shadow, '[data-role="close"]'),
+    reviewButton: query(shadow, '[data-role="review"]'),
+    reviewBackdrop: query(shadow, '[data-role="review-backdrop"]'),
+    reviewSummary: query(shadow, '[data-role="review-summary"]'),
+    reviewList: query(shadow, '[data-role="review-list"]'),
+    reviewClose: query(shadow, '[data-role="review-close"]'),
+    reviewDone: query(shadow, '[data-role="review-done"]'),
     updatePill: query(shadow, '[data-role="update-pill"]'),
     updatePillLabel: query(shadow, '[data-role="update-pill-label"]'),
     updateBackdrop: query(shadow, '[data-role="update-backdrop"]'),
@@ -487,11 +564,14 @@ function createShell(): ShellRefs {
   refs.retry.addEventListener("click", () => {
     void api.syncNow().catch(() => {});
   });
+  refs.reviewButton.addEventListener("click", () => openReview());
+  refs.reviewClose.addEventListener("click", () => closeReview());
+  refs.reviewDone.addEventListener("click", () => closeReview());
   indicator.addEventListener("click", () => {
     if (!status) return;
-    if (status.sync.pending > 0 && status.connectivity === "online") {
+    if (status.sync.pending > 0) {
       openModalForPending();
-      void api.syncNow().catch(() => {});
+      if (status.connectivity === "online") void api.syncNow().catch(() => {});
     }
   });
 
@@ -607,6 +687,8 @@ function renderModal(): void {
   }
 
   const showRetry = Boolean(modal.error) && !modal.success;
+  const needsReview = status.sync.conflicts + status.sync.rejected > 0;
+  refs.reviewButton.classList.toggle("visible", needsReview && !modal.success);
   refs.retry.classList.toggle("visible", showRetry);
   refs.done.classList.toggle("visible", modal.success);
   refs.continueButton.classList.toggle("visible", !modal.success);
@@ -622,6 +704,226 @@ function renderModal(): void {
   } else if (autoCloseTimer !== null) {
     window.clearTimeout(autoCloseTimer);
     autoCloseTimer = null;
+  }
+}
+
+function element<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function openReview(): void {
+  if (!refs) return;
+  reviewOpen = true;
+  reviewNotice = null;
+  rewriteOpenId = null;
+  renderReview();
+  void refreshIssues();
+}
+
+function closeReview(): void {
+  reviewOpen = false;
+  reviewNotice = null;
+  rewriteOpenId = null;
+  renderReview();
+}
+
+async function refreshIssues(): Promise<void> {
+  try {
+    issues = await api.listSyncIssues();
+  } catch (error) {
+    issues = [];
+    reviewNotice =
+      error instanceof Error ? error.message : "The queued changes could not be read.";
+  }
+  renderReview();
+}
+
+function renderReview(): void {
+  if (!refs) return;
+  refs.reviewBackdrop.hidden = !reviewOpen;
+  if (!reviewOpen) return;
+
+  const count = issues.length;
+  refs.reviewSummary.textContent =
+    count === 0
+      ? "Every offline change has been accepted. Nothing is waiting."
+      : `${count} change${count === 1 ? " is" : "s are"} waiting. Retry a change, correct the ` +
+        "data the server refused, or delete it so the queue can reach zero.";
+
+  const list = refs.reviewList;
+  list.replaceChildren();
+
+  if (reviewNotice) {
+    const notice = element("p", "error", reviewNotice);
+    list.appendChild(notice);
+  }
+
+  if (count === 0) {
+    list.appendChild(
+      element("p", "review-empty", "There is nothing left to review."),
+    );
+    return;
+  }
+
+  for (const issue of issues) {
+    const conflict = issue.kind === "conflict";
+    const card = element("div", conflict ? "issue conflict" : "issue");
+
+    const head = element("div", "issue-head");
+    head.appendChild(
+      element("span", "issue-title", `${issue.resource} · ${issue.operation.toLowerCase()}`),
+    );
+    head.appendChild(
+      element("span", conflict ? "tag conflict" : "tag", conflict ? "Conflict" : "Not accepted"),
+    );
+    card.appendChild(head);
+    card.appendChild(element("p", "issue-message", issue.message));
+    card.appendChild(
+      element(
+        "p",
+        "issue-meta",
+        `Record ${issue.recordId}` +
+          (issue.serverVersion ? ` · cloud version ${issue.serverVersion}` : ""),
+      ),
+    );
+
+    const actions = element("div", "issue-actions");
+    const retry = element("button", "ghost", conflict ? "Keep my change" : "Try again");
+    retry.type = "button";
+    retry.disabled = reviewBusy;
+    retry.addEventListener("click", () => void decideIssue(issue, "retry"));
+    actions.appendChild(retry);
+
+    const canRewrite = issue.kind === "rejected" && issue.payload !== null;
+    if (canRewrite) {
+      const editing = rewriteOpenId === issue.id;
+      const edit = element("button", "ghost", editing ? "Cancel edit" : "Edit and retry");
+      edit.type = "button";
+      edit.disabled = reviewBusy;
+      edit.addEventListener("click", () => {
+        rewriteOpenId = editing ? null : issue.id;
+        reviewNotice = null;
+        renderReview();
+      });
+      actions.appendChild(edit);
+    }
+
+    const discard = element("button", "danger", conflict ? "Use cloud version" : "Delete change");
+    discard.type = "button";
+    discard.disabled = reviewBusy;
+    discard.addEventListener("click", () => void decideIssue(issue, "discard"));
+    actions.appendChild(discard);
+    card.appendChild(actions);
+
+    if (canRewrite && rewriteOpenId === issue.id) {
+      const editor = element("div", "rewrite open");
+      const area = element("textarea");
+      area.value = JSON.stringify(issue.payload, null, 2);
+      area.spellcheck = false;
+      area.setAttribute("aria-label", `Corrected ${issue.resource} change`);
+      const hint = element(
+        "p",
+        "rewrite-hint",
+        "Correct the fields the server refused, then send it again. The local record is replaced when the server accepts the change.",
+      );
+      const problem = element("p", "rewrite-error");
+      problem.hidden = true;
+      const row = element("div", "issue-actions");
+      const save = element("button", "primary", "Save and retry");
+      save.type = "button";
+      save.addEventListener("click", () => void reviseIssue(issue, area, problem));
+      const cancel = element("button", "ghost", "Cancel");
+      cancel.type = "button";
+      cancel.addEventListener("click", () => {
+        rewriteOpenId = null;
+        renderReview();
+      });
+      row.append(save, cancel);
+      editor.append(area, hint, problem, row);
+      card.appendChild(editor);
+    }
+
+    list.appendChild(card);
+  }
+}
+
+async function decideIssue(
+  issue: DesktopSyncIssue,
+  action: "retry" | "discard",
+): Promise<void> {
+  if (reviewBusy) return;
+  reviewBusy = true;
+  reviewNotice = null;
+  renderReview();
+  let failed = false;
+  try {
+    const result = await api.resolveSyncIssue({ id: issue.id, kind: issue.kind, action });
+    if (!result.resolved) {
+      reviewNotice = "This change was already handled. The list has been refreshed.";
+      failed = true;
+    }
+  } catch (error) {
+    reviewNotice = error instanceof Error ? error.message : "The change could not be updated.";
+    failed = true;
+  } finally {
+    reviewBusy = false;
+    await refreshIssues();
+  }
+  if (action === "retry" && !failed) void api.syncNow().catch(() => {});
+}
+
+async function reviseIssue(
+  issue: DesktopSyncIssue,
+  area: HTMLTextAreaElement,
+  problem: HTMLParagraphElement,
+): Promise<void> {
+  let payload: unknown;
+  try {
+    payload = JSON.parse(area.value);
+  } catch {
+    problem.hidden = false;
+    problem.textContent = "This is not valid JSON. Check the quotes and commas, then try again.";
+    return;
+  }
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+    problem.hidden = false;
+    problem.textContent = "The change must be a JSON object of field names and values.";
+    return;
+  }
+  if (reviewBusy) return;
+  problem.hidden = true;
+  reviewBusy = true;
+  area.disabled = true;
+  try {
+    const result = await api.reviseSyncIssue({
+      id: issue.id,
+      payload: payload as Record<string, unknown>,
+    });
+    if (!result.revised) {
+      problem.hidden = false;
+      problem.textContent = "This change can no longer be edited; it may already have been handled.";
+      area.disabled = false;
+      reviewBusy = false;
+      await refreshIssues();
+      return;
+    }
+    rewriteOpenId = null;
+    reviewBusy = false;
+    await refreshIssues();
+    void api.syncNow().catch(() => {});
+  } catch (error) {
+    problem.hidden = false;
+    problem.textContent =
+      error instanceof Error ? error.message : "The corrected change could not be saved.";
+    area.disabled = false;
+    reviewBusy = false;
   }
 }
 

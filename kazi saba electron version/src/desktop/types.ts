@@ -718,6 +718,29 @@ export type DesktopSystemRoleInput = {
   permissionIds: string[];
 };
 
+/**
+ * One offline change the cloud refused or that conflicts with a newer cloud
+ * version. The review dialog shows the server's message and lets the user
+ * retry, correct the payload or drop the change.
+ */
+export type DesktopSyncIssue = {
+  id: string;
+  kind: "conflict" | "rejected";
+  resource: string;
+  recordId: string;
+  operation: "CREATE" | "UPDATE" | "DELETE";
+  message: string;
+  payload: Record<string, unknown> | null;
+  serverVersion: string | null;
+  updatedAt: string;
+};
+
+export type DesktopSyncIssueDecision = {
+  id: string;
+  kind: "conflict" | "rejected";
+  action: "retry" | "discard";
+};
+
 export type DesktopSyncReportPayload = {
   skipped: boolean;
   uploaded: number;
@@ -737,6 +760,9 @@ export type KazisabaDesktopApi = {
   getStatus(): Promise<DesktopStatusPayload>;
   syncNow(): Promise<DesktopSyncReportPayload>;
   refreshSnapshot(): Promise<{ rows: number }>;
+  listSyncIssues(): Promise<DesktopSyncIssue[]>;
+  resolveSyncIssue(input: DesktopSyncIssueDecision): Promise<{ resolved: boolean }>;
+  reviseSyncIssue(input: { id: string; payload: Record<string, unknown> }): Promise<{ revised: boolean }>;
   listRecords(args: DesktopRecordListArgs): Promise<Record<string, unknown>[]>;
   getRecord(args: DesktopRecordGetArgs): Promise<Record<string, unknown> | null>;
   countRecords(args: DesktopRecordListArgs): Promise<number>;

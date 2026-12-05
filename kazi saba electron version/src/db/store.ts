@@ -68,8 +68,12 @@ export type SyncIssue = {
   kind: "conflict" | "rejected";
   resource: string;
   recordId: string;
+  operation: OperationType;
   message: string;
+  /** The change as it was queued; the review dialog may rewrite and resend it. */
+  payload: RecordRow | null;
   serverVersion: string | null;
+  updatedAt: string;
 };
 
 export type SnapshotPayload = {
@@ -889,7 +893,8 @@ export class LocalStore {
     const conflicts = this.db
       .prepare(
         `SELECT c.id, c.resource, c.record_id AS recordId, c.server_record AS serverRecord,
-                o.last_error AS lastError
+                c.local_payload AS localPayload, c.detected_at AS detectedAt,
+                o.operation AS operation, o.last_error AS lastError
          FROM "_ks_conflict" c
          LEFT JOIN "_ks_outbox" o ON o.id = c.operation_id
          WHERE c.resolved_at IS NULL
@@ -900,6 +905,9 @@ export class LocalStore {
       resource: string;
       recordId: string;
       serverRecord: string | null;
+      localPayload: string | null;
+      detectedAt: string;
+      operation: OperationType | null;
       lastError: string | null;
     }>;
     for (const row of conflicts) {
@@ -914,30 +922,63 @@ export class LocalStore {
           serverVersion = null;
         }
       }
+      let localPayload: RecordRow | null = null;
+      if (row.localPayload) {
+        try {
+          const parsed = JSON.parse(row.localPayload) as unknown;
+          localPayload = isPlainObject(parsed) ? parsed : null;
+        } catch {
+          localPayload = null;
+        }
+      }
       issues.push({
         id: row.id,
         kind: "conflict",
         resource: row.resource,
         recordId: row.recordId,
+        operation: row.operation ?? "UPDATE",
         message: row.lastError ?? "The cloud record changed since this offline edit.",
+        payload: localPayload,
         serverVersion,
+        updatedAt: row.detectedAt,
       });
     }
 
     const rejected = this.db
       .prepare(
-        `SELECT id, resource, record_id AS recordId, last_error AS lastError
+        `SELECT id, resource, record_id AS recordId, operation, payload,
+                last_error AS lastError, updated_at AS updatedAt
          FROM "_ks_outbox" WHERE status = 'REJECTED' ORDER BY updated_at`,
       )
-      .all() as Array<{ id: string; resource: string; recordId: string; lastError: string | null }>;
+      .all() as Array<{
+      id: string;
+      resource: string;
+      recordId: string;
+      operation: OperationType;
+      payload: string | null;
+      lastError: string | null;
+      updatedAt: string;
+    }>;
     for (const row of rejected) {
+      let payload: RecordRow | null = null;
+      if (row.payload) {
+        try {
+          const parsed = JSON.parse(row.payload) as unknown;
+          payload = isPlainObject(parsed) ? parsed : null;
+        } catch {
+          payload = null;
+        }
+      }
       issues.push({
         id: row.id,
         kind: "rejected",
         resource: row.resource,
         recordId: row.recordId,
+        operation: row.operation,
         message: row.lastError ?? "The server did not accept this change.",
+        payload,
         serverVersion: null,
+        updatedAt: row.updatedAt,
       });
     }
     return issues;
@@ -1003,6 +1044,24 @@ export class LocalStore {
            last_error = NULL, updated_at = ? WHERE id = ? AND status = 'REJECTED'`,
       )
       .run(input.action === "retry" ? "PENDING" : "CANCELLED", now, input.id);
+    return Number(result.changes) > 0;
+  }
+
+  /**
+   * Rewrites the queued payload of a rejected operation and queues it again,
+   * so a change the server refused for its content can be corrected instead of
+   * being discarded. Only rejected operations are editable; a conflict keeps
+   * its own retry/discard choice.
+   */
+  reviseRejectedIssue(input: { id: string; payload: RecordRow }): boolean {
+    if (!isPlainObject(input.payload)) return false;
+    const result = this.db
+      .prepare(
+        `UPDATE "_ks_outbox" SET payload = ?, status = 'PENDING', attempts = 0,
+           next_attempt_at = NULL, last_error = NULL, updated_at = ?
+         WHERE id = ? AND status = 'REJECTED'`,
+      )
+      .run(JSON.stringify(input.payload), this.nowIso(), input.id);
     return Number(result.changes) > 0;
   }
 

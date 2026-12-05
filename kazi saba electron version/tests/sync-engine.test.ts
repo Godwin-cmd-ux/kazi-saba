@@ -479,6 +479,48 @@ test("rejected operations are listed and can be retried or dropped", async () =>
   }
 });
 
+test("a rejected change can be corrected and sent again from the review list", async () => {
+  const h = await harness();
+  try {
+    h.store.create(
+      "Machine",
+      { code: "MC-2", name: "Wrong name", category: "MILL" },
+      { userId: "user-1" },
+    );
+    const operation = h.store.listOutbox({ statuses: ["PENDING"] })[0];
+    h.cloud.rejectOperationIds.add(operation.id);
+    await h.engine.syncNow();
+
+    const issue = h.store.listIssues()[0];
+    assert.ok(issue, "the rejected change is listed for review");
+    assert.equal(issue.operation, "CREATE");
+    assert.equal(issue.payload?.name, "Wrong name", "the review list shows what was queued");
+    assert.equal(issue.message, "Simulated business rule rejection");
+
+    h.cloud.rejectOperationIds.clear();
+    assert.equal(
+      h.store.reviseRejectedIssue({
+        id: issue.id,
+        payload: { ...issue.payload, name: "Corrected name" },
+      }),
+      true,
+    );
+    assert.equal(
+      h.store.reviseRejectedIssue({ id: "missing-operation", payload: { name: "x" } }),
+      false,
+      "only an existing rejected operation can be revised",
+    );
+
+    const report = await h.engine.syncNow();
+    assert.equal(report.uploaded, 1);
+    assert.equal(h.cloud.rows("Machine")[0].name, "Corrected name");
+    assert.equal(h.store.pendingCount(), 0);
+    assert.equal(h.store.listIssues().length, 0);
+  } finally {
+    await h.close();
+  }
+});
+
 test("list honours includeHidden for locally removed rows", async () => {
   const h = await harness();
   try {

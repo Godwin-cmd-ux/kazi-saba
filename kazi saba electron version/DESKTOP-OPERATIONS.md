@@ -36,12 +36,15 @@ Version 1.1.0 introduces self-updating. The mechanism has three parts:
 | Release feed | `GET /api/desktop/release` (public, read-only) |
 | Client | `src/updater.ts` + the update dialog in `src/desktop/preload.ts` |
 
-**What the client does.** Five seconds after the window loads, and every six
-hours after that, the client asks the feed for the newest published version. An
-offline check, a 404 or a malformed answer is silent and never blocks the
-application. When the published version is newer than the installed one, a modal
-opens with the version pair, the release notes and an **Update now** button; the
-sync indicator also carries an **Update x.y.z** pill until it is installed.
+**What the client does.** It asks the feed for the newest published version on
+the first connectivity probe at launch, on every offline → online transition,
+and every six hours. While the backend is unreachable no request is attempted:
+the reconnect check covers it. A check that fails with the network up (a deploy,
+a 5xx) is retried once after ten minutes. A 404 or a malformed answer is silent
+and never blocks the application. When the published version is newer than the
+installed one, a modal opens with the version pair, the release notes and an
+**Update now** button; the sync indicator also carries an **Update x.y.z** pill
+until it is installed.
 
 **What the button does.** The installer is downloaded to
 `%TEMP%\kazisaba-updates`, checked against the byte count and SHA-256 stored in

@@ -298,13 +298,12 @@ const SYNC_INTERVAL_MS = 60_000;
 // --------------------------------------------------------------------------
 
 const UPDATE_CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
-const UPDATE_FIRST_CHECK_DELAY_MS = 5_000;
 const UPDATE_RETRY_AFTER_MS = 10 * 60 * 1000;
 
 let updateCheckTimer: NodeJS.Timeout | null = null;
+let updateRetryTimer: NodeJS.Timeout | null = null;
 let updateCheckInFlight: Promise<void> | null = null;
 let updateApplying = false;
-let updateAttemptedAt = 0;
 let updateState: {
   phase: DesktopUpdatePayload["phase"];
   manifest: ReleaseManifest | null;
@@ -1160,15 +1159,24 @@ function pushUpdate(): void {
 }
 
 /**
- * Asks the website for the newest published build and compares it with the
- * installed version. Runs silently on launch and every few hours; a failure is
- * never surfaced as an error dialog and never blocks the application.
+ * One silent check for an automatic trigger, and the only place the offline
+ * rule lives: with no backend there is no release feed either, so the check
+ * waits for the connectivity monitor's offline → online transition instead of
+ * spending fifteen seconds on a request that cannot succeed.
  */
-function checkForUpdateNow(options: { silent?: boolean; force?: boolean } = {}): Promise<void> {
+function requestUpdateCheck(): void {
+  if (smokeTest || monitor?.state === "offline") return;
+  void checkForUpdateNow({ silent: true });
+}
+
+/**
+ * Asks the website for the newest published build and compares it with the
+ * installed version. A failure is never surfaced as an error dialog and never
+ * blocks the application.
+ */
+function checkForUpdateNow(options: { silent?: boolean } = {}): Promise<void> {
   if (updateApplying) return Promise.resolve();
   if (updateCheckInFlight) return updateCheckInFlight;
-  if (!options.force && !options.silent && Date.now() - updateAttemptedAt < 5_000) return Promise.resolve();
-  updateAttemptedAt = Date.now();
 
   const task = (async () => {
     updateState.phase = "checking";
@@ -1183,9 +1191,14 @@ function checkForUpdateNow(options: { silent?: boolean; force?: boolean } = {}):
       updateState.phase = "idle";
       updateState.error = options.silent ? null : result.error;
       pushUpdate();
+      // A dead connection or an unavailable registry deserves another attempt
+      // long before the six-hour heartbeat, so a build published during the
+      // working day is still offered the same day.
+      if (result.status === 0 || result.status >= 500) scheduleUpdateRetry();
       return;
     }
 
+    clearUpdateRetry();
     const preferences = await readUpdatePreferences(updatePreferencesFile());
     preferences.lastCheckedAt = updateState.checkedAt;
     await writeUpdatePreferences(updatePreferencesFile(), preferences).catch(() => {});
@@ -1315,17 +1328,36 @@ async function deferUpdateNow(): Promise<DesktopUpdatePayload> {
   return updatePayload();
 }
 
+function clearUpdateRetry(): void {
+  if (updateRetryTimer) clearTimeout(updateRetryTimer);
+  updateRetryTimer = null;
+}
+
+/**
+ * One follow-up attempt after a check failed while the network was up but the
+ * release feed was not (a deploy, a 5xx). Only one retry is ever armed: the
+ * handle is checked before arming and cleared before it runs, and a retry that
+ * finds the machine offline simply ends — the reconnect check covers it.
+ */
+function scheduleUpdateRetry(): void {
+  if (updateRetryTimer) return;
+  updateRetryTimer = setTimeout(() => {
+    updateRetryTimer = null;
+    requestUpdateCheck();
+  }, UPDATE_RETRY_AFTER_MS);
+  updateRetryTimer.unref?.();
+}
+
+/**
+ * The monitor's first probe is the launch check, and every later offline →
+ * online transition is the reconnect check, so only the periodic heartbeat is
+ * timed here.
+ */
 function scheduleUpdateChecks(): void {
   if (smokeTest) return;
   if (updateCheckTimer) clearInterval(updateCheckTimer);
-  const first = setTimeout(() => void checkForUpdateNow({ silent: true }), UPDATE_FIRST_CHECK_DELAY_MS);
-  first.unref?.();
-  updateCheckTimer = setInterval(
-    () => void checkForUpdateNow({ silent: true }),
-    UPDATE_CHECK_INTERVAL_MS,
-  );
+  updateCheckTimer = setInterval(requestUpdateCheck, UPDATE_CHECK_INTERVAL_MS);
   updateCheckTimer.unref?.();
-  setTimeout(() => void checkForUpdateNow({ silent: true, force: true }), 20_000).unref?.();
 }
 
 function registerIpc(): void {
@@ -1487,6 +1519,32 @@ function registerIpc(): void {
     return { resolved };
   });
 
+  ipcMain.handle("desktop:issues:revise", (event, input: unknown) => {
+    assertTrustedSender(event);
+    if (!runtime) throw new Error("No local profile is open. Sign in to KAZISABA first.");
+    if (typeof input !== "object" || input === null || Array.isArray(input)) {
+      throw new Error("Invalid revision payload");
+    }
+    const raw = input as Record<string, unknown>;
+    const id = typeof raw.id === "string" ? raw.id : "";
+    const payload = raw.payload;
+    if (!id || typeof payload !== "object" || payload === null || Array.isArray(payload)) {
+      throw new Error("Invalid revision payload");
+    }
+    if (JSON.stringify(payload).length > 100_000) {
+      throw new Error("The corrected change is too large");
+    }
+    const revised = runtime.store.reviseRejectedIssue({
+      id,
+      payload: payload as Record<string, unknown>,
+    });
+    if (revised) {
+      scheduleSync();
+      pushStatus();
+    }
+    return { revised };
+  });
+
   ipcMain.handle("desktop:website:reload", async (event) => {
     assertTrustedSender(event);
     await loadWebsite();
@@ -1499,7 +1557,9 @@ function registerIpc(): void {
 
   ipcMain.handle("desktop:update:check", async (event): Promise<DesktopUpdatePayload> => {
     assertTrustedSender(event);
-    await checkForUpdateNow({ force: true });
+    // An explicit request probes even when the monitor still reports offline;
+    // the answer's error field tells the caller why nothing was found.
+    await checkForUpdateNow();
     return updatePayload();
   });
 
@@ -4053,7 +4113,7 @@ async function bootstrap(): Promise<void> {
 
   ensureRuntime();
 
-  monitor.subscribe((state) => {
+  monitor.subscribe((state, previous) => {
     pushStatus();
     if (state === "online") {
       void refreshIdentity();
@@ -4063,6 +4123,10 @@ async function bootstrap(): Promise<void> {
     } else {
       updateStateFromCache();
     }
+    // The first probe is the launch check; every later offline → online
+    // transition is the reconnect check, which is when a build published while
+    // this computer was offline becomes visible.
+    if (previous === "offline" && state !== "offline") requestUpdateCheck();
   });
 
   registerIpc();
@@ -4209,6 +4273,7 @@ if (!hasSingleInstanceLock) {
     syncInterval = null;
     if (updateCheckTimer) clearInterval(updateCheckTimer);
     updateCheckTimer = null;
+    clearUpdateRetry();
     clearExpiryTimer();
     monitor?.stop();
     stopRuntime();
