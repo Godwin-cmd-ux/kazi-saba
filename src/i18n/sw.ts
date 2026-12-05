@@ -1021,6 +1021,7 @@ export const sw: Dictionary = {
       statuses: { OPEN: "Wazi", IN_PROGRESS: "Inaendelea", CLOSED: "Imefungwa" },
       created: "Ukaguzi wa usalama umerekodiwa.",
       closed: "Ukaguzi wa usalama umefungwa.",
+      savedOffline: "Imehifadhiwa kwenye kompyuta hii. Itatumwa kwenye hifadhidata kuu mtandao unaporejea.",
       recordedBy: "Ilirekodiwa na",
       closedBy: "Ilifungwa na",
       closedOn: "Ilifungwa tarehe",

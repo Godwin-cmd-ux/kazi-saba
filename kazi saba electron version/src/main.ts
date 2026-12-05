@@ -2456,7 +2456,9 @@ function closeSafetyInspectionLocally(input: unknown): { id: string } {
         ? `${existing ? `${existing}\n` : ""}${parsed.closeNote}`
         : existing || null,
     },
-    { userId },
+    // The close note is not a local column; it travels in the queued payload so
+    // the cloud appends it to the corrective action when the change uploads.
+    { userId, serverPayload: { closeNote: parsed.closeNote ?? null } },
   );
   return { id: parsed.id };
 }

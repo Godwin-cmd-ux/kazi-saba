@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/field";
 import { Badge, StatusBadge, type BadgeTone } from "@/components/ui/badge";
 import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FlashToast } from "@/components/ui/flash-toast";
 import { buttonClasses } from "@/components/ui/button";
 import { formatDay } from "@/lib/hr/format";
 import { engineeringStatusKey, safetyNumber } from "@/lib/engineering/format";
@@ -89,6 +90,7 @@ export function SafetyView({
   initialFilters,
   canCreate,
   printMode,
+  savedMessage,
 }: {
   t: Dictionary;
   locale: "en" | "sw";
@@ -98,6 +100,7 @@ export function SafetyView({
   initialFilters: SafetyFilterState;
   canCreate: boolean;
   printMode: boolean;
+  savedMessage?: string | null;
 }) {
   const [filters, setFilters] = useState<SafetyFilterState>(initialFilters);
   const [rows, setRows] = useState(initialInspections);
@@ -107,24 +110,39 @@ export function SafetyView({
   useEffect(() => {
     const bridge = desktopBridge();
     if (!bridge) return;
+    // An empty local mirror (a profile whose snapshot has not arrived yet) must
+    // not replace the server's records with an empty register, so the page keeps
+    // the server rows and looks again until the mirror fills.
+    const keepServerRows = initialTotal > 0 || initialInspections.length > 0;
     let cancelled = false;
-    void (async () => {
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const load = async () => {
       try {
         const [inspections, machines] = await Promise.all([
           bridge.listRecords({ resource: "SafetyInspection", limit: 5000 }),
           bridge.listRecords({ resource: "Machine", limit: 500 }),
         ]);
         if (cancelled) return;
+        if (inspections.length === 0 && keepServerRows) {
+          attempts += 1;
+          if (attempts < 100) timer = setTimeout(() => void load(), 3000);
+          return;
+        }
         setRows(buildLocalRows(inspections, machines));
         setLocal(true);
       } catch {
         // The server-rendered data remains visible if the local profile is closed.
       }
-    })();
+    };
+
+    void load();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [initialInspections, initialTotal]);
 
   const filtered = useMemo(
     () => (local ? applySafetyFilters(rows, filters) : rows),
@@ -139,6 +157,7 @@ export function SafetyView({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
+      {savedMessage ? <FlashToast>{savedMessage}</FlashToast> : null}
       <ReportPageHeader
         eyebrow={t.engineering.eyebrow}
         title={t.engineering.safety.title}

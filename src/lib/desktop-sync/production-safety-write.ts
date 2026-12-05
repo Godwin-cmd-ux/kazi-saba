@@ -315,6 +315,9 @@ export async function applySafetyOperation(
     }
 
     const closeNote = optionalText(payload.closeNote, 4_000);
+    // Desktop builds before this one sent only the merged corrective action, so
+    // falling back to it keeps their close note instead of dropping it here.
+    const mergedCorrectiveAction = optionalText(payload.correctiveAction, 4_000);
     const updated = await prisma.safetyInspection.update({
       where: { id: inspection.id },
       data: {
@@ -323,7 +326,7 @@ export async function applySafetyOperation(
         closedById: user.id,
         correctiveAction: closeNote
           ? `${inspection.correctiveAction ? `${inspection.correctiveAction}\n` : ""}${closeNote}`
-          : inspection.correctiveAction,
+          : (mergedCorrectiveAction ?? inspection.correctiveAction),
       },
     });
     await recordAudit({

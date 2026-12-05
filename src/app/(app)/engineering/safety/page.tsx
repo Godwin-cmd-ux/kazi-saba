@@ -18,7 +18,13 @@ const RISKS = ["LOW", "MEDIUM", "HIGH", "CRITICAL"] as const;
 export default async function SafetyReportsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; risk?: string; page?: string; print?: string }>;
+  searchParams: Promise<{
+    status?: string;
+    risk?: string;
+    page?: string;
+    print?: string;
+    saved?: string;
+  }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
   assertPageAccess(user, ["engineering.safety.view"]);
@@ -47,6 +53,8 @@ export default async function SafetyReportsPage({
     prisma.safetyInspection.count({ where }),
   ]);
 
+  const savedMessage = params.saved === "created" ? t.engineering.safety.created : null;
+
   const rows: SafetyRow[] = inspections.map((inspection) => ({
     id: inspection.id,
     seq: inspection.seq,
@@ -68,6 +76,7 @@ export default async function SafetyReportsPage({
       initialFilters={{ status: statusParam ?? "", risk: riskParam ?? "", page }}
       canCreate={canDo(user, "engineering.safety.create")}
       printMode={print}
+      savedMessage={savedMessage}
     />
   );
 }

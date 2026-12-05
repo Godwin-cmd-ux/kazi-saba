@@ -1,16 +1,16 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { closeSafetyInspectionAction } from "@/app/(app)/engineering/actions";
 import type { Dictionary } from "@/i18n";
 import { Field, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
-import { desktopBridge } from "@/lib/desktop/bridge";
+import { useToast } from "@/components/ui/toast";
+import { desktopBridge, desktopIsOffline } from "@/lib/desktop/bridge";
 import { useEngineeringAction } from "@/components/engineering/use-engineering-action";
 
 export function SafetyCloseForm({ t, inspectionId }: { t: Dictionary; inspectionId: string }) {
-  const router = useRouter();
+  const { toast } = useToast();
   const { state, pending, submit } = useEngineeringAction(closeSafetyInspectionAction);
   const errors = state.fieldErrors ?? {};
 
@@ -23,7 +23,15 @@ export function SafetyCloseForm({ t, inspectionId }: { t: Dictionary; inspection
             id: inspectionId,
             closeNote: typeof closeNote === "string" && closeNote.trim() ? closeNote.trim() : null,
           });
-          router.push(`/engineering/safety/${inspectionId}?saved=closed`);
+          // The detail page reads the cloud record, which only changes after the
+          // outbox uploads, so confirm the local close here instead of
+          // navigating to a page an offline client cannot load.
+          toast(
+            "success",
+            (await desktopIsOffline())
+              ? t.engineering.safety.savedOffline
+              : t.engineering.safety.closed,
+          );
         })
       }
       className="space-y-3"

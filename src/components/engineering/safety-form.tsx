@@ -9,7 +9,8 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
-import { desktopBridge } from "@/lib/desktop/bridge";
+import { useToast } from "@/components/ui/toast";
+import { desktopBridge, desktopIsOffline } from "@/lib/desktop/bridge";
 import { useEngineeringAction } from "@/components/engineering/use-engineering-action";
 
 const TYPES = ["ROUTINE", "HAZARD", "INCIDENT"] as const;
@@ -25,6 +26,7 @@ export function SafetyForm({
   cancelHref: string;
 }) {
   const router = useRouter();
+  const { toast } = useToast();
   const { state, pending, submit } = useEngineeringAction(createSafetyInspectionAction);
   const errors = state.fieldErrors ?? {};
 
@@ -36,7 +38,7 @@ export function SafetyForm({
             const entry = form.get(key);
             return typeof entry === "string" ? entry.trim() : "";
           }
-          const { id } = await desktopBridge()!.saveSafetyInspection({
+          await desktopBridge()!.saveSafetyInspection({
             inspectionDate: value("inspectionDate"),
             area: value("area"),
             machineId: value("machineId") || null,
@@ -45,7 +47,16 @@ export function SafetyForm({
             findings: value("findings"),
             correctiveAction: value("correctiveAction") || null,
           });
-          router.push(`/engineering/safety/${id}?saved=created`);
+          // Offline the register page cannot be fetched, so confirm the local
+          // save in place; the outbox uploads it when the connection returns.
+          if (await desktopIsOffline()) {
+            toast("success", t.engineering.safety.savedOffline);
+            return;
+          }
+          // The inspection exists only in the local profile until it
+          // synchronizes, so return to the register, which renders the local
+          // rows; its server-rendered detail page would not find it yet.
+          router.push("/engineering/safety?saved=created");
         })
       }
       className="space-y-5"

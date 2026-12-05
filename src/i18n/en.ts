@@ -1018,6 +1018,7 @@ export const en = {
       statuses: { OPEN: "Open", IN_PROGRESS: "In progress", CLOSED: "Closed" },
       created: "Safety inspection recorded.",
       closed: "Safety inspection closed.",
+      savedOffline: "Saved on this computer. It uploads to the central database when the connection returns.",
       recordedBy: "Recorded by",
       closedBy: "Closed by",
       closedOn: "Closed on",
