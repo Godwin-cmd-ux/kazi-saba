@@ -2117,6 +2117,8 @@ export const en = {
     title: "Finance",
     body: "Sales, expenses, advances, payroll and debt collection controlled through a single financial ledger.",
     back: "Finance",
+    offlineNote:
+      "Company-tax records are prepared against the head office tax rules and posted there. Connect to the network to continue.",
     quickActions: "Quick actions",
     saved: {
       sale: "Invoice submitted for approval.",

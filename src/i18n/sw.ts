@@ -2119,6 +2119,8 @@ export const sw: Dictionary = {
     title: "Fedha",
     body: "Mauzo, gharama, mikopo, mishahara na ukusanyaji wa madeni kupitia leja moja ya fedha inayodhibitiwa.",
     back: "Fedha",
+    offlineNote:
+      "Kumbukumbu za kodi ya kampuni huandaliwa kwa kanuni za kodi za makao makuu na kuwekwa huko. Unganisha mtandao ili kuendelea.",
     quickActions: "Vitendo vya haraka",
     saved: {
       sale: "Ankara imewasilishwa kwa idhini.",

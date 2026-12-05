@@ -12,6 +12,7 @@ import { buttonClasses } from "@/components/ui/button";
 import { toDateInput, todayUtc } from "@/lib/hr/format";
 import { desktopBridge } from "@/lib/desktop/bridge";
 import { useFinanceAction } from "./use-finance-action";
+import { useOfflineSaveNotice } from "@/components/ui/use-offline-notice";
 
 const CATEGORIES = [
   "OFFICE",
@@ -41,6 +42,7 @@ export function ExpenseForm({
 }) {
   const router = useRouter();
   const { state, pending, submit } = useFinanceAction(createExpenseAction);
+  const stayOffline = useOfflineSaveNotice(t.finance.saved.offline);
   const errors = state.fieldErrors ?? {};
 
   return (
@@ -60,6 +62,9 @@ export function ExpenseForm({
             supportingRef: value("supportingRef") || null,
             departmentId: value("departmentId") || null,
           });
+          // Offline, stay on the form and confirm the local save: a
+          // navigation would ask the server for a page it cannot deliver.
+          if (await stayOffline()) return;
           // The expense lives only in the local profile until it synchronizes,
           // while the detail page reads the cloud, so return to the register:
           // it renders the local rows and already shows the new expense.
@@ -157,6 +162,7 @@ export function ExpenseWorkflow({
 }) {
   const router = useRouter();
   const { state, pending, submit } = useFinanceAction(payExpenseAction);
+  const stayOffline = useOfflineSaveNotice(t.finance.saved.offline);
 
   if (!canPay) return null;
 
@@ -174,6 +180,7 @@ export function ExpenseWorkflow({
             paymentReference: value("paymentReference") || null,
             paidOn: value("paidOn"),
           });
+          if (await stayOffline()) return;
           router.push(`/finance/expenses/${expenseId}?saved=expensePaid`);
         })
       }

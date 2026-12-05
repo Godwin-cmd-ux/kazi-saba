@@ -17,6 +17,7 @@ import { MONTHS, monthLabel } from "@/lib/finance/format";
 import { todayUtc } from "@/lib/hr/format";
 import { desktopBridge } from "@/lib/desktop/bridge";
 import { useFinanceAction } from "./use-finance-action";
+import { useOfflineSaveNotice } from "@/components/ui/use-offline-notice";
 
 export function PayrollGenerateForm({
   t,
@@ -29,6 +30,7 @@ export function PayrollGenerateForm({
 }) {
   const router = useRouter();
   const { state, pending, submit } = useFinanceAction(generatePayrollAction);
+  const stayOffline = useOfflineSaveNotice(t.finance.saved.offline);
   const errors = state.fieldErrors ?? {};
   const now = todayUtc();
 
@@ -45,6 +47,7 @@ export function PayrollGenerateForm({
             month: Number(value("month")),
             notes: value("notes"),
           });
+          if (await stayOffline()) return;
           // The run exists only in the local profile until it synchronizes,
           // while the run page reads the cloud, so return to the register: it
           // renders the local runs and already lists the new period.
@@ -114,6 +117,7 @@ export function PayrollWorkflow({
   const recalc = useFinanceAction(recalculatePayrollAction);
   const submit = useFinanceAction(submitPayrollAction);
   const post = useFinanceAction(postPayrollAction);
+  const stayOffline = useOfflineSaveNotice(t.finance.saved.offline);
 
   return (
     <div className="space-y-4">
@@ -123,6 +127,7 @@ export function PayrollWorkflow({
             onSubmit={(event) =>
               void recalc.submit(event, async () => {
                 await desktopBridge()!.recalculatePayrollRun({ runId });
+                if (await stayOffline()) return;
                 router.push(`${pathname}?saved=recalculated`);
               })
             }
@@ -140,6 +145,7 @@ export function PayrollWorkflow({
             onSubmit={(event) =>
               void submit.submit(event, async () => {
                 await desktopBridge()!.submitPayrollRun({ runId });
+                if (await stayOffline()) return;
                 router.push(`${pathname}?saved=payrollSubmitted`);
               })
             }
@@ -161,6 +167,7 @@ export function PayrollWorkflow({
           onSubmit={(event) =>
             void post.submit(event, async () => {
               await desktopBridge()!.postPayrollRun({ runId });
+              if (await stayOffline()) return;
               router.push(`${pathname}?saved=payrollPosted`);
             })
           }

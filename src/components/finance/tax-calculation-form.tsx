@@ -12,6 +12,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
+import { useDesktopOffline } from "@/lib/desktop/use-desktop-offline";
 
 export type TaxRuleOption = {
   key: string;
@@ -78,6 +79,7 @@ function CalculationPanel({
   periodEnd: string;
 }) {
   const [state, formAction] = useActionState<FinanceActionState, FormData>(createCompanyTaxCalculationAction, initialFinanceState);
+  const offline = useDesktopOffline();
   const [ruleKey, setRuleKey] = useState(rules[0]?.key ?? "");
   const selected = rules.find((rule) => rule.key === ruleKey) ?? rules[0];
   const errors = state.fieldErrors ?? {};
@@ -233,9 +235,17 @@ function CalculationPanel({
       <div className="rounded-xl border border-navy-100 bg-navy-50/50 p-4 text-[12.5px] text-muted">{t.noFiling}</div>
       <div className="flex flex-col-reverse items-stretch justify-end gap-2 sm:flex-row sm:items-center">
         <Link href="/finance/tax" className={buttonClasses({ variant: "secondary" })}>{t.finance.common.view}</Link>
-        <fieldset disabled={blocked} className="min-w-0 sm:w-64">
-          <SubmitButton pendingLabel={t.common.loading}>{t.createEstimate}</SubmitButton>
-        </fieldset>
+        {offline ? (
+          // The estimate is valued against the head office tax rules and posted
+          // there; the desktop has no local copy of those rules to value it.
+          <p className="max-w-md rounded-lg border border-warning/30 bg-warning/10 p-3 text-[12px] leading-5 text-ink">
+            {t.finance.offlineNote}
+          </p>
+        ) : (
+          <fieldset disabled={blocked} className="min-w-0 sm:w-64">
+            <SubmitButton pendingLabel={t.common.loading}>{t.createEstimate}</SubmitButton>
+          </fieldset>
+        )}
       </div>
     </form>
   );

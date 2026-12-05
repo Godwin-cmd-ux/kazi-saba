@@ -18,6 +18,8 @@ import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { toDateInput, todayUtc } from "@/lib/hr/format";
 import { MONTHS, monthLabel } from "@/lib/finance/format";
 import { COMPANY_TAX_TYPES, type CompanyTaxType } from "@/lib/finance/tax";
+import { useOfflineSaveNotice } from "@/components/ui/use-offline-notice";
+import { DesktopNeedsConnection } from "@/components/ui/desktop-online";
 
 function Error({ state }: { state: FinanceActionState }) {
   return state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null;
@@ -27,6 +29,7 @@ export function TaxAssessmentForm({ t, calculationId }: { t: Dictionary; calcula
   const router = useRouter();
   const pathname = usePathname();
   const { state, pending, submit } = useFinanceAction(assessCompanyTaxAction);
+  const stayOffline = useOfflineSaveNotice(t.finance.saved.offline);
   const copy = t.finance.tax;
   const errors = state.fieldErrors ?? {};
   return (
@@ -44,6 +47,9 @@ export function TaxAssessmentForm({ t, calculationId }: { t: Dictionary; calcula
             assessmentReference: value("assessmentReference"),
             externalAssessmentConfirmed: form.get("externalAssessmentConfirmed") === "on",
           });
+          // The detail page reads the cloud, so offline the save stays here
+          // with a confirmation instead of a navigation that cannot load.
+          if (await stayOffline()) return;
           router.push(`${pathname}?saved=assessed`);
         })
       }
@@ -77,6 +83,7 @@ export function TaxPaymentForm({ t, calculationId, outstanding }: { t: Dictionar
   const router = useRouter();
   const pathname = usePathname();
   const { state, pending, submit } = useFinanceAction(recordCompanyTaxPaymentAction);
+  const stayOffline = useOfflineSaveNotice(t.finance.saved.offline);
   const copy = t.finance.tax;
   const errors = state.fieldErrors ?? {};
   return (
@@ -94,6 +101,7 @@ export function TaxPaymentForm({ t, calculationId, outstanding }: { t: Dictionar
             paymentReference: value("paymentReference"),
             externalPaymentConfirmed: form.get("externalPaymentConfirmed") === "on",
           });
+          if (await stayOffline()) return;
           router.push(`${pathname}?saved=payment`);
         })
       }
@@ -153,6 +161,7 @@ export function TaxProfileForm({
   const checkboxClass = "mt-1 h-4 w-4 rounded border-line text-orange-600 focus:ring-orange-600/30";
 
   return (
+    <DesktopNeedsConnection message={t.finance.offlineNote}>
     <form action={formAction} className="space-y-5" noValidate>
       <input type="hidden" name="jurisdiction" value="TANZANIA_MAINLAND" />
       <Error state={state} />
@@ -227,6 +236,7 @@ export function TaxProfileForm({
 
       <SubmitButton pendingLabel={t.common.loading} variant="navy">{copy.saveSettings}</SubmitButton>
     </form>
+    </DesktopNeedsConnection>
   );
 }
 
@@ -246,6 +256,7 @@ export function TaxRuleForm({ t }: { t: Dictionary }) {
   const checkboxClass = "mt-1 h-4 w-4 rounded border-line text-orange-600 focus:ring-orange-600/30";
 
   return (
+    <DesktopNeedsConnection message={t.finance.offlineNote}>
     <form action={formAction} className="space-y-5" noValidate>
       <input type="hidden" name="basis" value={RULE_BASIS[taxType]} />
       <Error state={state} />
@@ -353,5 +364,6 @@ export function TaxRuleForm({ t }: { t: Dictionary }) {
 
       <SubmitButton pendingLabel={t.common.loading} variant="navy">{copy.createRule}</SubmitButton>
     </form>
+    </DesktopNeedsConnection>
   );
 }

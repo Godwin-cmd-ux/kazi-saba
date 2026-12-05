@@ -11,6 +11,7 @@ import { buttonClasses } from "@/components/ui/button";
 import { toDateInput, todayUtc } from "@/lib/hr/format";
 import { desktopBridge } from "@/lib/desktop/bridge";
 import { useFinanceAction } from "./use-finance-action";
+import { useOfflineSaveNotice } from "@/components/ui/use-offline-notice";
 
 export function SalaryAdvanceForm({
   t,
@@ -23,6 +24,7 @@ export function SalaryAdvanceForm({
 }) {
   const router = useRouter();
   const { state, pending, submit } = useFinanceAction(createSalaryAdvanceAction);
+  const stayOffline = useOfflineSaveNotice(t.finance.saved.offline);
   const errors = state.fieldErrors ?? {};
 
   return (
@@ -40,6 +42,7 @@ export function SalaryAdvanceForm({
             requestDate: value("requestDate"),
             purpose: value("purpose"),
           });
+          if (await stayOffline()) return;
           // The advance lives only in the local profile until it synchronizes,
           // while the detail page reads the cloud, so return to the register:
           // it renders the local rows and already shows the new advance.
@@ -130,6 +133,7 @@ export function SalaryAdvanceWorkflow({
   const router = useRouter();
   const pathname = usePathname();
   const { state, pending, submit } = useFinanceAction(paySalaryAdvanceAction);
+  const stayOffline = useOfflineSaveNotice(t.finance.saved.offline);
 
   if (!canPay) return null;
 
@@ -146,6 +150,7 @@ export function SalaryAdvanceWorkflow({
             paidOn: value("paidOn"),
             paymentReference: value("paymentReference"),
           });
+          if (await stayOffline()) return;
           router.push(`${pathname}?saved=salaryAdvancePaid`);
         })
       }

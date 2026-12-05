@@ -8,6 +8,7 @@ import { createSaleAction, recordSalePaymentAction } from "@/app/(app)/finance/a
 import type { FinanceActionState } from "@/lib/finance/form-state";
 import { desktopBridge } from "@/lib/desktop/bridge";
 import { useFinanceAction } from "./use-finance-action";
+import { useOfflineSaveNotice } from "@/components/ui/use-offline-notice";
 import type { Dictionary } from "@/i18n";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
@@ -40,6 +41,7 @@ export function SaleForm({
 }) {
   const router = useRouter();
   const { state, pending, submit } = useFinanceAction(createSaleAction);
+  const stayOffline = useOfflineSaveNotice(t.finance.saved.offline);
   const errors = state.fieldErrors ?? {};
   const [taxTreatment, setTaxTreatment] = useState("STANDARD");
   const [lines, setLines] = useState<Line[]>([
@@ -94,6 +96,7 @@ export function SaleForm({
               discount: discounts[index] ?? "",
             })),
           });
+          if (await stayOffline()) return;
           // The invoice lives only in the local profile until it synchronizes,
           // while the detail page reads the cloud, so return to the register:
           // it renders the local rows and already shows the new invoice.
@@ -275,6 +278,7 @@ export function SalePaymentForm({
 }) {
   const router = useRouter();
   const { state, pending, submit } = useFinanceAction(recordSalePaymentAction);
+  const stayOffline = useOfflineSaveNotice(t.finance.saved.offline);
   const errors = state.fieldErrors ?? {};
 
   return (
@@ -292,6 +296,7 @@ export function SalePaymentForm({
             method: value("method") || "BANK_TRANSFER",
             reference: value("reference") || null,
           });
+          if (await stayOffline()) return;
           router.push(`/finance/sales/${saleId}?saved=payment`);
         })
       }
