@@ -4,10 +4,7 @@ import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess, canDo } from "@/lib/hr/access";
 import { todayUtc } from "@/lib/hr/format";
-import {
-  formatGrams,
-  monthStartUtc,
-} from "@/lib/engineering/format";
+import { monthStartUtc } from "@/lib/engineering/format";
 import { recentDayBuckets, seriesStart, sumByDay } from "@/lib/charts";
 import {
   EngineeringOverviewView,
