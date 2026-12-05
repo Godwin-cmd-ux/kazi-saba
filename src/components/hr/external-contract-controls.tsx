@@ -13,6 +13,7 @@ import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { toDateInput, todayUtc } from "@/lib/hr/format";
 import { desktopBridge } from "@/lib/desktop/bridge";
+import { useDesktopOffline } from "./use-offline-save";
 
 function messageOf(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
@@ -35,6 +36,17 @@ export function ExternalContractClaimForm({
     initialHrState,
   );
   const errors = state.fieldErrors ?? {};
+  const offline = useDesktopOffline();
+
+  // A payment claim raises a Finance clearance and can only be recorded by the
+  // server, so offer it once the connection is back instead of failing offline.
+  if (offline) {
+    return (
+      <p className="rounded-lg border border-line bg-canvas/40 p-4 text-[12.5px] text-muted">
+        {t.management.needsConnection}
+      </p>
+    );
+  }
 
   return (
     <form action={formAction} className="card p-5" noValidate>

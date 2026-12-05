@@ -74,11 +74,14 @@ export function PerformanceSummaryView({
     let cancelled = false;
     void (async () => {
       try {
-        const [reportRows, departmentRows] = await Promise.all([
+        const [reportRows, departmentRows, users] = await Promise.all([
           bridge.listRecords({ resource: "DailyPerformanceReport", limit: 5000 }),
           bridge.listRecords({ resource: "Department", limit: 500 }),
+          bridge.listRecords({ resource: "User", limit: 2000 }),
         ]);
         if (cancelled) return;
+        const usersById = new Map(users.map((row) => [asString(row.id), row]));
+        const userName = (id: unknown) => nullableString(usersById.get(asString(id))?.fullName);
         setDepartments(
           departmentRows
             .map((row) => ({
@@ -100,7 +103,9 @@ export function PerformanceSummaryView({
               departmentId: asString(row.departmentId),
               status: asString(row.status) || "DRAFT",
               submittedById,
-              submittedByName: submittedById === currentUserId ? currentUserName : null,
+              submittedByName:
+                userName(submittedById) ??
+                (submittedById === currentUserId ? currentUserName : null),
               createdAt: dateString(row.createdAt) ?? "",
             };
           }),

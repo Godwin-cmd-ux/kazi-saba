@@ -153,7 +153,7 @@ function byDateDesc(a: { at: string | null }, b: { at: string | null }): number 
 async function loadLocalProfile(id: string): Promise<EmployeeProfileData | null> {
   const bridge = desktopBridge();
   if (!bridge) return null;
-  const [employee, departments, positions, contracts, events, leave, performance, documents] =
+  const [employee, departments, positions, contracts, events, leave, performance, documents, users] =
     await Promise.all([
       bridge.getRecord({ resource: "Employee", id }),
       bridge.listRecords({ resource: "Department", limit: 500 }),
@@ -163,8 +163,14 @@ async function loadLocalProfile(id: string): Promise<EmployeeProfileData | null>
       bridge.listRecords({ resource: "LeaveRequest", where: { employeeId: id }, limit: 100 }),
       bridge.listRecords({ resource: "DailyPerformanceReport", where: { employeeId: id }, limit: 100 }),
       bridge.listRecords({ resource: "HrDocument", where: { employeeId: id }, limit: 200 }).catch(() => []),
+      bridge.listRecords({ resource: "User", limit: 2000 }),
     ]);
   if (!employee) return null;
+  const usersById = new Map(users.map((row) => [asString(row.id), row]));
+  const userName = (userId: unknown) =>
+    typeof usersById.get(asString(userId))?.fullName === "string"
+      ? (usersById.get(asString(userId))?.fullName as string)
+      : null;
 
   const departmentMap = new Map(departments.map((row) => [asString(row.id), row]));
   const positionMap = new Map(positions.map((row) => [asString(row.id), row]));
@@ -206,7 +212,7 @@ async function loadLocalProfile(id: string): Promise<EmployeeProfileData | null>
     bankAccount: typeof employee.bankAccount === "string" ? employee.bankAccount : null,
     createdAt: asDate(employee.createdAt),
     updatedAt: asDate(employee.updatedAt),
-    createdByName: null,
+    createdByName: userName(employee.createdById),
     userEmail: null,
     userStatus: null,
     userId: null,
@@ -228,7 +234,7 @@ async function loadLocalProfile(id: string): Promise<EmployeeProfileData | null>
         startDate: asDate(row.startDate),
         endDate: asDate(row.endDate),
         days: typeof row.days === "number" ? row.days : 0,
-        requestedByName: null,
+        requestedByName: userName(row.requestedById),
         status: asString(row.status),
       }))
       .sort((a, b) => (b.startDate ?? "").localeCompare(a.startDate ?? ""))
@@ -239,8 +245,8 @@ async function loadLocalProfile(id: string): Promise<EmployeeProfileData | null>
         seq: typeof row.seq === "number" ? row.seq : null,
         reportDate: asDate(row.reportDate),
         workCompleted: asString(row.workCompleted),
-        submittedByName: null,
-        reviewedByName: null,
+        submittedByName: userName(row.submittedById),
+        reviewedByName: userName(row.reviewedById),
         status: asString(row.status),
       }))
       .sort((a, b) => (b.reportDate ?? "").localeCompare(a.reportDate ?? ""))

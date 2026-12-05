@@ -107,7 +107,7 @@ export function PerformanceReportView({
     const bridge = desktopBridge();
     if (!bridge) return;
     try {
-      const [row, eventRows, documentRows] = await Promise.all([
+      const [row, eventRows, documentRows, users] = await Promise.all([
         bridge.getRecord({ resource: "DailyPerformanceReport", id: initialReport.id }),
         bridge.listRecords({
           resource: "PerformanceReviewEvent",
@@ -119,8 +119,11 @@ export function PerformanceReportView({
           limit: 500,
           where: { performanceReportId: initialReport.id },
         }),
+        bridge.listRecords({ resource: "User", limit: 2000 }),
       ]);
       if (!row) return;
+      const usersById = new Map(users.map((user) => [asString(user.id), user]));
+      const userName = (id: unknown) => nullableString(usersById.get(asString(id))?.fullName);
       const [employee, department] = await Promise.all([
         row.employeeId ? bridge.getRecord({ resource: "Employee", id: asString(row.employeeId) }) : null,
         row.departmentId ? bridge.getRecord({ resource: "Department", id: asString(row.departmentId) }) : null,
@@ -141,9 +144,13 @@ export function PerformanceReportView({
         status: asString(row.status) || "DRAFT",
         managementComment: nullableString(row.managementComment),
         submittedById: nullableString(row.submittedById),
-        submittedByName: nullableString(row.submittedById) === currentUserId ? currentUserName : null,
+        submittedByName:
+          userName(row.submittedById) ??
+          (nullableString(row.submittedById) === currentUserId ? currentUserName : null),
         submittedAt: dateString(row.submittedAt),
-        reviewedByName: null,
+        // The server names the reviewer from the included user; the mirror has
+        // that user, so read the same name instead of leaving a dash.
+        reviewedByName: userName(row.reviewedById),
         reviewedAt: dateString(row.reviewedAt),
         createdAt: dateString(row.createdAt) ?? "",
       });
@@ -154,7 +161,7 @@ export function PerformanceReportView({
             action: asString(event.action),
             comment: nullableString(event.comment),
             createdAt: dateString(event.createdAt) ?? "",
-            actorName: null,
+            actorName: userName(event.actorId),
           }))
           .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
       );

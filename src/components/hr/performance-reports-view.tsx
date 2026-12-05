@@ -129,10 +129,11 @@ export function PerformanceReportsView({
     // empty mirror showed "no results" for a register that has rows.
     async function readLocal() {
       try {
-        const [reports, employees, departmentRows] = await Promise.all([
+        const [reports, employees, departmentRows, users] = await Promise.all([
           bridge!.listRecords({ resource: "DailyPerformanceReport", limit: 5000 }),
           bridge!.listRecords({ resource: "Employee", limit: 5000 }),
           bridge!.listRecords({ resource: "Department", limit: 500 }),
+          bridge!.listRecords({ resource: "User", limit: 2000 }),
         ]);
         if (cancelled) return;
         if (reports.length === 0 && initialTotal > 0 && attempt < 100) {
@@ -142,6 +143,8 @@ export function PerformanceReportsView({
         }
         const employeesById = new Map(employees.map((row) => [asString(row.id), row]));
         const departmentsById = new Map(departmentRows.map((row) => [asString(row.id), row]));
+        const usersById = new Map(users.map((row) => [asString(row.id), row]));
+        const userName = (id: unknown) => nullableString(usersById.get(asString(id))?.fullName);
         setRows(
           reports.map((row) => {
             const employee = employeesById.get(asString(row.employeeId));
@@ -157,7 +160,9 @@ export function PerformanceReportsView({
               departmentName: asString(department?.name) || "—",
               departmentNameSw: asString(department?.nameSw) || asString(department?.name) || "—",
               submittedById,
-              submittedByName: submittedById === currentUserId ? currentUserName : null,
+              submittedByName:
+                userName(submittedById) ??
+                (submittedById === currentUserId ? currentUserName : null),
               submittedAt: dateString(row.submittedAt),
               workCompleted: asString(row.workCompleted),
               status: asString(row.status) || "DRAFT",

@@ -334,6 +334,8 @@ export const sw: Dictionary = {
     eyebrow: "Utawala na Rasilimali Watu",
     savedOffline:
       "Imehifadhiwa kwenye kompyuta hii. Itapakiwa kwenye hifadhidata kuu uhusiano unaporejea.",
+    needsConnection:
+      "Hii inahitaji muunganisho na hifadhidata kuu. Jaribu tena muunganisho unaporejea.",
     dashboardTitle: "Muhtasari wa Utawala na Rasilimali Watu",
     dashboardBody:
       "Wafanyakazi, mikataba na utendaji wa kila siku katika nafasi moja yenye udhibiti.",

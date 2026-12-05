@@ -11,6 +11,7 @@ import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FlashToast } from "@/components/ui/flash-toast";
+import { useToast } from "@/components/ui/toast";
 import { LeaveDecisionForm } from "@/components/hr/leave-decision";
 import { buttonClasses } from "@/components/ui/button";
 import { formatDay, hrStatusKey, leaveNumber } from "@/lib/hr/format";
@@ -90,6 +91,7 @@ export function LeaveRequestsView({
   savedMessage: string | null;
 }) {
   const x = t.management.leave;
+  const { toast } = useToast();
   const [rows, setRows] = useState(initialRequests);
   const [pendingRows, setPendingRows] = useState(initialPending);
   const [local, setLocal] = useState(false);
@@ -102,13 +104,16 @@ export function LeaveRequestsView({
     const bridge = desktopBridge();
     if (!bridge) return;
     try {
-      const [requests, employees, departments] = await Promise.all([
+      const [requests, employees, departments, users] = await Promise.all([
         bridge.listRecords({ resource: "LeaveRequest", limit: 5000 }),
         bridge.listRecords({ resource: "Employee", limit: 5000 }),
         bridge.listRecords({ resource: "Department", limit: 500 }),
+        bridge.listRecords({ resource: "User", limit: 2000 }),
       ]);
       const employeesById = new Map(employees.map((row) => [asString(row.id), row]));
       const departmentsById = new Map(departments.map((row) => [asString(row.id), row]));
+      const usersById = new Map(users.map((row) => [asString(row.id), row]));
+      const userName = (id: unknown) => nullableString(usersById.get(asString(id))?.fullName);
       const mapped: LeaveRequestListRow[] = requests.map((row) => {
         const employee = employeesById.get(asString(row.employeeId));
         const department = departmentsById.get(asString(row.departmentId));
@@ -127,10 +132,13 @@ export function LeaveRequestsView({
           reason: nullableString(row.reason),
           status: asString(row.status) || "PENDING",
           requestedById,
-          requestedByName: requestedById === currentUserId ? currentUserName : null,
+          requestedByName:
+            userName(requestedById) ?? (requestedById === currentUserId ? currentUserName : null),
           submittedAt: dateString(row.submittedAt),
           createdAt: dateString(row.createdAt) ?? "",
-          decidedByName: null,
+          // The server names the reviewer from the included user, so read the
+          // same name from the mirrored users instead of dropping it offline.
+          decidedByName: userName(row.decidedById),
           decidedAt: dateString(row.decidedAt),
           decisionNote: nullableString(row.decisionNote),
         };
@@ -295,7 +303,16 @@ export function LeaveRequestsView({
                       {t.management.validation.sameApprover}
                     </p>
                   ) : (
-                    <LeaveDecisionForm t={t} requestId={request.id} onDecided={local ? reload : undefined} />
+                    <LeaveDecisionForm
+                      t={t}
+                      requestId={request.id}
+                      onDecided={() => {
+                        // A queued decision used to leave the card unchanged and
+                        // silent; confirm it the way every other register does.
+                        toast("success", x.decided);
+                        void reload();
+                      }}
+                    />
                   )}
                 </div>
               </article>

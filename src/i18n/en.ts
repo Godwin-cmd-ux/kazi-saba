@@ -332,6 +332,8 @@ export const en = {
     eyebrow: "Management & HR",
     savedOffline:
       "Saved on this computer. It uploads to the central database when the connection returns.",
+    needsConnection:
+      "This needs a connection to the head office database. Try again once the connection returns.",
     dashboardTitle: "Management & HR overview",
     dashboardBody:
       "Workforce, contract and daily performance visibility in one controlled workspace.",

@@ -11,6 +11,7 @@ import type { Dictionary } from "@/i18n";
 import { Field, Input } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
+import { useDesktopOffline } from "./use-offline-save";
 
 export function DocumentUploadForm({
   t,
@@ -28,6 +29,16 @@ export function DocumentUploadForm({
       : uploadContractDocumentAction;
   const [state, formAction] = useActionState<HrActionState, FormData>(action, initialHrState);
   const errors = state.fieldErrors ?? {};
+  const offline = useDesktopOffline();
+
+  // Files are stored by the server, so the outbox cannot queue an upload.
+  if (offline) {
+    return (
+      <p className="rounded-lg border border-line bg-canvas/40 p-4 text-[12.5px] text-muted">
+        {t.management.needsConnection}
+      </p>
+    );
+  }
 
   return (
     <form action={formAction} className="space-y-3" noValidate>
