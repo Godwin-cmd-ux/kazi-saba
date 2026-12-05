@@ -10,13 +10,15 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
-import { desktopBridge } from "@/lib/desktop/bridge";
+import { useToast } from "@/components/ui/toast";
+import { desktopBridge, desktopIsOffline } from "@/lib/desktop/bridge";
 
 const CATEGORIES = ["ELUTION_PLANT", "CRUSHER", "MILL", "CONCENTRATOR", "GENERATOR", "VEHICLE", "OTHER"] as const;
 const STATUSES = ["OPERATIONAL", "UNDER_MAINTENANCE", "OUT_OF_SERVICE", "RETIRED"] as const;
 
 export function MachineForm({ t, cancelHref }: { t: Dictionary; cancelHref: string }) {
   const router = useRouter();
+  const { toast } = useToast();
   const [state, setState] = useState<EngActionState>(initialEngState);
   const [pending, setPending] = useState(false);
   const errors = state.fieldErrors ?? {};
@@ -46,13 +48,21 @@ export function MachineForm({ t, cancelHref }: { t: Dictionary; cancelHref: stri
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const formData = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const formData = new FormData(form);
     const bridge = desktopBridge();
     if (bridge) {
       setPending(true);
       try {
         await bridge.saveMachine(formInput(formData));
-        // The register list is cached by the desktop shell, so this works offline.
+        // Offline the register page cannot be fetched, so confirm the local
+        // save in place; the outbox uploads it when the connection returns.
+        if (await desktopIsOffline()) {
+          toast("success", t.engineering.machines.savedOffline);
+          form.reset();
+          setState(initialEngState);
+          return;
+        }
         router.push("/engineering/machinery");
       } catch (error) {
         setState({ status: "error", message: errorMessage(error) });

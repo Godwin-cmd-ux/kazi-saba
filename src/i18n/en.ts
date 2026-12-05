@@ -890,6 +890,7 @@ export const en = {
       noResults: "No machines match the current filters.",
       created: "Machine registered.",
       statusSaved: "Machine status updated.",
+      savedOffline: "Saved on this computer. It uploads to the central database when the connection returns.",
       backToList: "Back to machinery",
       totalMachines: "Machines",
       history: "Machine history",

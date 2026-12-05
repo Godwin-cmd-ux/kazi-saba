@@ -893,6 +893,7 @@ export const sw: Dictionary = {
       noResults: "Hakuna mashine zinazolingana na vichujio vya sasa.",
       created: "Mashine imesajiliwa.",
       statusSaved: "Hali ya mashine imesasishwa.",
+      savedOffline: "Imehifadhiwa kwenye kompyuta hii. Itatumwa kwenye hifadhidata kuu mtandao unaporejea.",
       backToList: "Rudi kwenye mitambo",
       totalMachines: "Mashine",
       history: "Historia ya mashine",

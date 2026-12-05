@@ -93,21 +93,36 @@ export function MachineryView({
   useEffect(() => {
     const bridge = desktopBridge();
     if (!bridge) return;
+    // An empty local mirror (a profile whose snapshot has not arrived yet) must
+    // not replace the server's register with an empty one, so the page keeps
+    // the server rows and looks again until the mirror fills.
+    const keepServerRows = initialTotal > 0 || initialMachines.length > 0;
     let cancelled = false;
-    void (async () => {
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const load = async () => {
       try {
         const machines = await bridge.listRecords({ resource: "Machine", limit: 5000 });
         if (cancelled) return;
+        if (machines.length === 0 && keepServerRows) {
+          attempts += 1;
+          if (attempts < 100) timer = setTimeout(() => void load(), 3000);
+          return;
+        }
         setRows(buildLocalRows(machines));
         setLocal(true);
       } catch {
         // The server-rendered data remains visible if the local profile is closed.
       }
-    })();
+    };
+
+    void load();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [initialMachines, initialTotal]);
 
   const filtered = useMemo(
     () => (local ? applyMachineFilters(rows, filters) : rows),
@@ -279,7 +294,9 @@ export function MachineryView({
                     />
                   </div>
                   <p className="mt-2 text-[11.5px] text-muted">
-                    {machine.category}
+                    {t.engineering.machines.categories[
+                      machine.category as keyof typeof t.engineering.machines.categories
+                    ] ?? machine.category}
                     {machine.location ? ` · ${machine.location}` : ""}
                   </p>
                 </li>
