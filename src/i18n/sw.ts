@@ -988,6 +988,7 @@ export const sw: Dictionary = {
       tailingsGrade: "Daraja la mabaki (g/t)",
       notes: "Maelezo",
       created: "Ripoti ya uzalishaji imewasilishwa.",
+      savedOffline: "Imehifadhiwa kwenye kompyuta hii. Itatumwa kwenye hifadhidata kuu mtandao unaporejea.",
       backToList: "Rudi kwenye ripoti za uzalishaji",
       noResults: "Hakuna ripoti za uzalishaji zinazolingana na vichujio vya sasa.",
       filterShift: "Zamu",

@@ -45,6 +45,8 @@ export default async function ProductionReportsPage({
     }),
   ]);
 
+  const savedMessage = params.saved === "created" ? t.engineering.production.created : null;
+
   const rows: ProductionRow[] = reports.map((report) => ({
     id: report.id,
     seq: report.seq,
@@ -69,6 +71,7 @@ export default async function ProductionReportsPage({
       }}
       canCreate={canDo(user, "engineering.production.create")}
       printMode={print}
+      savedMessage={savedMessage}
     />
   );
 }

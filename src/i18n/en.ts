@@ -985,6 +985,7 @@ export const en = {
       tailingsGrade: "Tailings grade (g/t)",
       notes: "Notes",
       created: "Production report submitted.",
+      savedOffline: "Saved on this computer. It uploads to the central database when the connection returns.",
       backToList: "Back to production reports",
       noResults: "No production reports match the current filters.",
       filterShift: "Shift",

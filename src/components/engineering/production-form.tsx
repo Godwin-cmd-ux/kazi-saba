@@ -9,7 +9,8 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
-import { desktopBridge } from "@/lib/desktop/bridge";
+import { useToast } from "@/components/ui/toast";
+import { desktopBridge, desktopIsOffline } from "@/lib/desktop/bridge";
 import { useEngineeringAction } from "@/components/engineering/use-engineering-action";
 
 const SHIFTS = ["DAY", "NIGHT"] as const;
@@ -24,6 +25,7 @@ export function ProductionForm({
   cancelHref: string;
 }) {
   const router = useRouter();
+  const { toast } = useToast();
   const { state, pending, submit } = useEngineeringAction(createProductionReportAction);
   const errors = state.fieldErrors ?? {};
 
@@ -43,6 +45,12 @@ export function ProductionForm({
             goldProduced: Number(value("goldProduced")),
             notes: value("notes") || null,
           });
+          // Offline the register page cannot be fetched, so confirm the local
+          // save in place; the outbox uploads it when the connection returns.
+          if (await desktopIsOffline()) {
+            toast("success", t.engineering.production.savedOffline);
+            return;
+          }
           router.push("/engineering/production?saved=created");
         })
       }
