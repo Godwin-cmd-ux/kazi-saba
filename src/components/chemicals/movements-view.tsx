@@ -40,6 +40,7 @@ export type MovementRow = {
   sourceId: string;
   createdByName: string | null;
   createdAt: string;
+  seq: number | null;
 };
 
 export type MovementFilters = { type: string; chemical: string };
@@ -89,9 +90,14 @@ function buildLocalRows(
         sourceId: asString(row.sourceId),
         createdByName: createdById ? usersById.get(createdById) ?? null : null,
         createdAt: toDateString(row.createdAt) ?? "",
+        seq: typeof row.seq === "number" ? row.seq : null,
       };
     })
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    .sort((a, b) => {
+      const byCreated = b.createdAt.localeCompare(a.createdAt);
+      if (byCreated !== 0) return byCreated;
+      return (b.seq ?? 0) - (a.seq ?? 0);
+    });
 }
 
 export function applyMovementFilters(rows: MovementRow[], filters: MovementFilters): MovementRow[] {
@@ -131,8 +137,13 @@ export function ChemicalMovementsView({
   useEffect(() => {
     const bridge = desktopBridge();
     if (!bridge) return;
+    // An empty snapshot must not blank a ledger the server already rendered;
+    // keep the server rows and look again until the local mirror fills.
+    const keepServerRows = initialRows.length > 0 || initialTotal > 0;
     let cancelled = false;
-    void (async () => {
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = async () => {
       try {
         const [movements, chemicalRows, batches, users] = await Promise.all([
           bridge.listRecords({ resource: "ChemicalMovement", limit: 50000 }),
@@ -141,6 +152,11 @@ export function ChemicalMovementsView({
           bridge.listRecords({ resource: "User", limit: 2000 }),
         ]);
         if (cancelled) return;
+        if (movements.length === 0 && keepServerRows) {
+          attempts += 1;
+          if (attempts < 100) timer = setTimeout(() => void load(), 3000);
+          return;
+        }
         setRows(buildLocalRows(movements, chemicalRows, batches, users));
         if (chemicalRows.length > 0) {
           setChemicals(
@@ -153,11 +169,13 @@ export function ChemicalMovementsView({
       } catch {
         // The server-rendered table remains visible if the local profile is closed.
       }
-    })();
+    };
+    void load();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [initialRows, initialTotal]);
 
   const filtered = useMemo(
     () => (local ? applyMovementFilters(rows, filters) : rows),

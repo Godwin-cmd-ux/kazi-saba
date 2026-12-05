@@ -27,6 +27,7 @@ export type ReceiptListRow = {
   deliveryNoteRef: string | null;
   lineCount: number;
   status: string;
+  createdAt: string | null;
 };
 
 function receiptLabel(seq: number | null, date: string): string {
@@ -56,11 +57,13 @@ function buildLocalRows(
         deliveryNoteRef: asString(row.deliveryNoteRef) || null,
         lineCount: counts.get(asString(row.id)) ?? 0,
         status: asString(row.status) || "PENDING",
+        createdAt: toDateString(row.createdAt),
       };
     })
     .sort((a, b) => {
       const byDate = b.receivedDate.localeCompare(a.receivedDate);
-      return byDate !== 0 ? byDate : b.id.localeCompare(a.id);
+      if (byDate !== 0) return byDate;
+      return (b.createdAt ?? "").localeCompare(a.createdAt ?? "");
     });
 }
 

@@ -61,6 +61,7 @@ export default async function SalesPage({
         quantity: String(sale.quantity),
         unitPriceTzs: String(sale.unitPriceTzs),
         status: sale.status,
+        createdAt: sale.createdAt.toISOString(),
       }))}
     />
   );

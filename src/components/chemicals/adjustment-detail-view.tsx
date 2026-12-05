@@ -49,6 +49,18 @@ function dateString(value: unknown): string | null {
   return null;
 }
 
+/** The signed-in name, so an offline decision shows who made it. */
+async function bridgeFullName(): Promise<string | null> {
+  const bridge = desktopBridge();
+  if (!bridge) return null;
+  try {
+    const status = await bridge.getStatus();
+    return status.auth.fullName;
+  } catch {
+    return null;
+  }
+}
+
 function adjustmentLabel(seq: number | null, date: string): string {
   return seq !== null ? adjustmentNumber(seq, new Date(date)) : "—";
 }
@@ -230,9 +242,19 @@ export function AdjustmentDetailView({
                   <AdjustmentDecision
                     t={t}
                     adjustmentId={adjustment.id}
-                    onDecided={() => {
-                      setToast(t.chemicals.adjustments.approved);
-                      void reload();
+                    onDecided={(decision) => {
+                      setToast(
+                        decision === "approve"
+                          ? t.chemicals.adjustments.approved
+                          : t.chemicals.adjustments.rejected,
+                      );
+                      void (async () => {
+                        const decidedByName = await bridgeFullName();
+                        if (decidedByName) {
+                          setAdjustment((current) => ({ ...current, decidedByName }));
+                        }
+                        await reload();
+                      })();
                     }}
                   />
                 ) : (

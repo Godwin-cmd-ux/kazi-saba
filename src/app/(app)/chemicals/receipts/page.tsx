@@ -65,6 +65,7 @@ export default async function ReceiptsPage({
         deliveryNoteRef: receipt.deliveryNoteRef,
         lineCount: receipt._count.lines,
         status: receipt.status,
+        createdAt: receipt.createdAt.toISOString(),
       }))}
     />
   );

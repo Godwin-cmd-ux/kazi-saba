@@ -29,7 +29,7 @@ export function IssueDecision({
   t: Dictionary;
   issueId: string;
   returnTo?: string;
-  onDecided?: () => void;
+  onDecided?: (decision: "approve" | "reject") => void;
 }) {
   const [approveState, approveAction] = useActionState<ChemActionState, FormData>(
     approveIssueAction,
@@ -48,7 +48,7 @@ export function IssueDecision({
     if (!bridge) return;
     try {
       await bridge.decideChemicalIssue({ id: issueId, decision, note });
-      onDecided?.();
+      onDecided?.(decision);
     } catch (error) {
       setOfflineState({ status: "error", message: errorMessage(error) });
     }

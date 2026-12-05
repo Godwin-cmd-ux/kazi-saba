@@ -65,6 +65,7 @@ export default async function IssuesPage({
         requestedByName: issue.requestedBy.fullName,
         lineCount: issue._count.lines,
         status: issue.status,
+        createdAt: issue.createdAt.toISOString(),
       }))}
     />
   );

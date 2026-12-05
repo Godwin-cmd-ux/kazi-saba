@@ -92,6 +92,7 @@ export default async function IssueDetailPage({
           locationName: line.batch.location.name,
           quantity: String(line.quantity),
           available: (balances.get(line.batchId) ?? 0) - (reservations.get(line.batchId) ?? 0),
+          createdAt: line.createdAt.toISOString(),
         })),
       }}
     />

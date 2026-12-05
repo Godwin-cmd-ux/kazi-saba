@@ -67,6 +67,7 @@ export default async function AdjustmentsPage({
         quantity: String(adjustment.quantity),
         baseUnit: adjustment.batch.chemical.baseUnit,
         status: adjustment.status,
+        createdAt: adjustment.createdAt.toISOString(),
       }))}
     />
   );

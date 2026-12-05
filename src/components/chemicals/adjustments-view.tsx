@@ -29,6 +29,7 @@ export type AdjustmentListRow = {
   quantity: string;
   baseUnit: string;
   status: string;
+  createdAt: string | null;
 };
 
 function adjustmentLabel(seq: number | null, date: string): string {
@@ -58,11 +59,13 @@ function buildLocalRows(
         quantity: String(row.quantity ?? "0"),
         baseUnit: asString(chemical?.baseUnit) || "KG",
         status: asString(row.status) || "PENDING",
+        createdAt: toDateString(row.createdAt),
       };
     })
     .sort((a, b) => {
       const byDate = b.adjustmentDate.localeCompare(a.adjustmentDate);
-      return byDate !== 0 ? byDate : b.id.localeCompare(a.id);
+      if (byDate !== 0) return byDate;
+      return (b.createdAt ?? "").localeCompare(a.createdAt ?? "");
     });
 }
 
@@ -94,8 +97,13 @@ export function AdjustmentsView({
   useEffect(() => {
     const bridge = desktopBridge();
     if (!bridge) return;
+    // An empty snapshot must not blank a register the server already rendered;
+    // keep the server rows and look again until the local mirror fills.
+    const keepServerRows = initialRows.length > 0 || initialTotal > 0;
     let cancelled = false;
-    void (async () => {
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = async () => {
       try {
         const [adjustments, batches, chemicals] = await Promise.all([
           bridge.listRecords({ resource: "ChemicalAdjustment", limit: 5000 }),
@@ -103,6 +111,11 @@ export function AdjustmentsView({
           bridge.listRecords({ resource: "Chemical", limit: 5000 }),
         ]);
         if (cancelled) return;
+        if (adjustments.length === 0 && keepServerRows) {
+          attempts += 1;
+          if (attempts < 100) timer = setTimeout(() => void load(), 3000);
+          return;
+        }
         const namesById = new Map<string, string>();
         for (const row of adjustments) {
           const id = asString(row.requestedById);
@@ -114,11 +127,13 @@ export function AdjustmentsView({
       } catch {
         // The server-rendered table remains visible if the local profile is closed.
       }
-    })();
+    };
+    void load();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, [initialRows]);
+  }, [initialRows, initialTotal]);
 
   const filtered = useMemo(
     () => (local && statusFilter ? rows.filter((row) => row.status === statusFilter) : rows),

@@ -25,6 +25,7 @@ export type IssueDetailLine = {
   locationName: string;
   quantity: string;
   available: number;
+  createdAt: string;
 };
 
 export type IssueDetailData = {
@@ -49,6 +50,18 @@ function issueLabel(seq: number | null, date: string): string {
 function nullable(value: unknown): string | null {
   const text = asString(value);
   return text.length > 0 ? text : null;
+}
+
+/** The signed-in name, so an offline decision shows who made it. */
+async function bridgeFullName(): Promise<string | null> {
+  const bridge = desktopBridge();
+  if (!bridge) return null;
+  try {
+    const status = await bridge.getStatus();
+    return status.auth.fullName;
+  } catch {
+    return null;
+  }
 }
 
 function Detail({ label, value }: { label: string; value: React.ReactNode }) {
@@ -129,9 +142,13 @@ export function IssueDetailView({
               locationName: asString(location?.name) || "—",
               quantity: String(line.quantity ?? "0"),
               available: positions.get(asString(line.batchId))?.available ?? 0,
+              createdAt: toDateString(line.createdAt) ?? "",
             };
           })
-          .sort((a, b) => a.id.localeCompare(b.id)),
+          .sort((a, b) => {
+            const byCreated = a.createdAt.localeCompare(b.createdAt);
+            return byCreated !== 0 ? byCreated : a.id.localeCompare(b.id);
+          }),
       }));
     } catch {
       // Keep the server-rendered snapshot if the local profile is closed.
@@ -249,9 +266,19 @@ export function IssueDetailView({
                   <IssueDecision
                     t={t}
                     issueId={issue.id}
-                    onDecided={() => {
-                      setToast(t.chemicals.issues.approved);
-                      void reload();
+                    onDecided={(decision) => {
+                      setToast(
+                        decision === "approve"
+                          ? t.chemicals.issues.approved
+                          : t.chemicals.issues.rejected,
+                      );
+                      void (async () => {
+                        const decidedByName = await bridgeFullName();
+                        if (decidedByName) {
+                          setIssue((current) => ({ ...current, decidedByName }));
+                        }
+                        await reload();
+                      })();
                     }}
                   />
                 ) : (

@@ -70,6 +70,7 @@ export default async function MovementsPage({
     sourceId: movement.sourceId,
     createdByName: movement.createdBy?.fullName ?? null,
     createdAt: movement.createdAt.toISOString(),
+    seq: movement.seq,
   }));
 
   return (

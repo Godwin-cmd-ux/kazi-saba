@@ -32,6 +32,7 @@ export type SaleListRow = {
   quantity: string;
   unitPriceTzs: string;
   status: string;
+  createdAt: string | null;
 };
 
 function saleLabel(seq: number | null, date: string): string {
@@ -63,11 +64,13 @@ function buildLocalRows(
         quantity: String(row.quantity ?? "0"),
         unitPriceTzs: String(row.unitPriceTzs ?? "0"),
         status: asString(row.status) || "SUBMITTED",
+        createdAt: toDateString(row.createdAt),
       };
     })
     .sort((a, b) => {
       const byDate = b.saleDate.localeCompare(a.saleDate);
-      return byDate !== 0 ? byDate : b.id.localeCompare(a.id);
+      if (byDate !== 0) return byDate;
+      return (b.createdAt ?? "").localeCompare(a.createdAt ?? "");
     });
 }
 
@@ -96,8 +99,13 @@ export function SalesView({
   useEffect(() => {
     const bridge = desktopBridge();
     if (!bridge) return;
+    // An empty snapshot must not blank a register the server already rendered;
+    // keep the server rows and look again until the local mirror fills.
+    const keepServerRows = initialRows.length > 0 || initialTotal > 0;
     let cancelled = false;
-    void (async () => {
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = async () => {
       try {
         const [sales, batches, chemicals] = await Promise.all([
           bridge.listRecords({ resource: "ChemicalSale", limit: 5000 }),
@@ -105,6 +113,11 @@ export function SalesView({
           bridge.listRecords({ resource: "Chemical", limit: 5000 }),
         ]);
         if (cancelled) return;
+        if (sales.length === 0 && keepServerRows) {
+          attempts += 1;
+          if (attempts < 100) timer = setTimeout(() => void load(), 3000);
+          return;
+        }
         const namesById = new Map<string, string>();
         for (const row of sales) {
           const id = asString(row.createdById);
@@ -116,11 +129,13 @@ export function SalesView({
       } catch {
         // The server-rendered table remains visible if the local profile is closed.
       }
-    })();
+    };
+    void load();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, [initialRows]);
+  }, [initialRows, initialTotal]);
 
   const total = local ? rows.length : initialTotal;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
