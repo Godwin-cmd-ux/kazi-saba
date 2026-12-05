@@ -38,6 +38,7 @@ export type StockRow = {
   locationName: string;
   expiryDate: string | null;
   receivedAt: string | null;
+  createdAt: string | null;
   onHand: number;
   reserved: number;
 };
@@ -84,11 +85,16 @@ function buildLocalRows(rows: {
         locationName: locationsById.get(asString(batch.locationId)) ?? "",
         expiryDate: toDateString(batch.expiryDate),
         receivedAt: toDateString(batch.receivedAt),
+        createdAt: toDateString(batch.createdAt),
         onHand: position?.onHand ?? 0,
         reserved: position?.reserved ?? 0,
       };
     })
-    .sort((a, b) => (b.receivedAt ?? "").localeCompare(a.receivedAt ?? ""));
+    .sort((a, b) => {
+      const byReceived = (b.receivedAt ?? "").localeCompare(a.receivedAt ?? "");
+      if (byReceived !== 0) return byReceived;
+      return (b.createdAt ?? "").localeCompare(a.createdAt ?? "");
+    });
 }
 
 export function applyStockFilters(rows: StockRow[], filters: StockFilters): StockRow[] {
@@ -144,8 +150,14 @@ export function ChemicalStockView({
   useEffect(() => {
     const bridge = desktopBridge();
     if (!bridge) return;
+    // A profile whose snapshot has not arrived yet must not replace the
+    // server's batches with an empty stock register, so keep the server rows
+    // and look again until the mirror fills.
+    const keepServerRows = initialRows.length > 0 || initialTotal > 0;
     let cancelled = false;
-    void (async () => {
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = async () => {
       try {
         const [batches, chemicalRows, locationRows, movements] = await Promise.all([
           bridge.listRecords({ resource: "ChemicalBatch", limit: 20000 }),
@@ -162,6 +174,11 @@ export function ChemicalStockView({
           bridge.listRecords({ resource: "ChemicalSale", limit: 20000 }).catch(() => []),
         ]);
         if (cancelled) return;
+        if (batches.length === 0 && chemicalRows.length === 0 && keepServerRows) {
+          attempts += 1;
+          if (attempts < 100) timer = setTimeout(() => void load(), 3000);
+          return;
+        }
         setRows(
           buildLocalRows({
             batches,
@@ -191,11 +208,13 @@ export function ChemicalStockView({
       } catch {
         // The server-rendered table remains visible if the local profile is closed.
       }
-    })();
+    };
+    void load();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [initialRows.length, initialTotal]);
 
   const filtered = useMemo(
     () => (local ? applyStockFilters(rows, filters) : rows),

@@ -92,14 +92,24 @@ export function ReceiptsView({
   useEffect(() => {
     const bridge = desktopBridge();
     if (!bridge) return;
+    // An empty snapshot must not blank a register the server already rendered;
+    // keep the server rows and look again until the local mirror fills.
+    const keepServerRows = initialRows.length > 0 || initialTotal > 0;
     let cancelled = false;
-    void (async () => {
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = async () => {
       try {
         const [receipts, lines] = await Promise.all([
           bridge.listRecords({ resource: "ChemicalReceipt", limit: 5000 }),
           bridge.listRecords({ resource: "ChemicalReceiptLine", limit: 20000 }),
         ]);
         if (cancelled) return;
+        if (receipts.length === 0 && lines.length === 0 && keepServerRows) {
+          attempts += 1;
+          if (attempts < 100) timer = setTimeout(() => void load(), 3000);
+          return;
+        }
         const creatorNames = new Map(
           initialRows
             .filter((row) => row.createdByName)
@@ -116,11 +126,13 @@ export function ReceiptsView({
       } catch {
         // The server-rendered table remains visible if the local profile is closed.
       }
-    })();
+    };
+    void load();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, [initialRows]);
+  }, [initialRows, initialTotal]);
 
   const filtered = useMemo(
     () => (local && statusFilter ? rows.filter((row) => row.status === statusFilter) : rows),

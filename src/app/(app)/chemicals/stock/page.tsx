@@ -79,6 +79,7 @@ export default async function ChemicalStockPage({
       locationName: batch.location.name,
       expiryDate: batch.expiryDate ? batch.expiryDate.toISOString() : null,
       receivedAt: batch.receivedAt ? batch.receivedAt.toISOString() : null,
+      createdAt: batch.createdAt.toISOString(),
       onHand,
       reserved,
     };

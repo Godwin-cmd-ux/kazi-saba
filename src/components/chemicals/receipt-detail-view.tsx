@@ -120,6 +120,11 @@ export function ReceiptDetailView({
         postedByName: row.postedById ? initialReceipt.postedByName : null,
         postedAt: dateString(row.postedAt),
         lines: lines
+          // The server orders receipt lines by when they were recorded; sorting
+          // the mirrored rows by their ids would scramble them.
+          .sort((a, b) =>
+            (dateString(a.createdAt) ?? "").localeCompare(dateString(b.createdAt) ?? ""),
+          )
           .map((line) => {
             const chemical = chemicalsById.get(asString(line.chemicalId));
             const batch = batchesById.get(asString(line.batchId));
@@ -139,8 +144,7 @@ export function ReceiptDetailView({
                 ? null
                 : String(line.unitCostTzs),
             };
-          })
-          .sort((a, b) => a.id.localeCompare(b.id)),
+          }),
       });
     } catch {
       // Keep the server-rendered snapshot if the local profile is closed.
