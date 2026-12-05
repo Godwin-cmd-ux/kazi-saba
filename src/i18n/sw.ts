@@ -1117,6 +1117,7 @@ export const sw: Dictionary = {
     newSale: "Rekodi mauzo ya kemikali",
     newAdjustment: "Pendekeza marekebisho ya stoo",
     addChemical: "Sajili kemikali",
+    savedOffline: "Imehifadhiwa kwenye kompyuta hii. Itatumwa kwenye hifadhidata kuu mtandao unaporejea.",
     overview: {
       attention: "Stoo inayohitaji uangalizi",
       attentionEmpty: "Hakuna stoo inayohitaji uangalizi.",

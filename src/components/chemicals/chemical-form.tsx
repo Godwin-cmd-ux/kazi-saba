@@ -10,7 +10,8 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
-import { desktopBridge } from "@/lib/desktop/bridge";
+import { useToast } from "@/components/ui/toast";
+import { desktopBridge, desktopIsOffline } from "@/lib/desktop/bridge";
 
 const UNITS = ["KG", "G", "L", "ML", "UNIT"] as const;
 
@@ -28,6 +29,7 @@ export function ChemicalForm({
     initialChemState,
   );
   const router = useRouter();
+  const { toast } = useToast();
   const [offlineState, setOfflineState] = useState<ChemActionState>(initialChemState);
   const [pending, setPending] = useState(false);
   const errors = offlineState.fieldErrors ?? state.fieldErrors ?? {};
@@ -66,11 +68,19 @@ export function ChemicalForm({
     const bridge = desktopBridge();
     if (!bridge) return;
     event.preventDefault();
-    const formData = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const formData = new FormData(form);
     setPending(true);
     try {
       await bridge.saveChemical(formInput(formData));
-      // The register list is rebuilt from the local snapshot, so this works offline.
+      // Offline the register page cannot be fetched, so confirm the local save
+      // in place; the outbox uploads it when the connection returns.
+      if (await desktopIsOffline()) {
+        toast("success", t.chemicals.savedOffline);
+        form.reset();
+        setOfflineState(initialChemState);
+        return;
+      }
       router.push("/chemicals/register");
     } catch (error) {
       setOfflineState({ status: "error", message: errorMessage(error) });

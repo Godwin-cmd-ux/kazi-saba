@@ -12,7 +12,8 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
-import { desktopBridge } from "@/lib/desktop/bridge";
+import { useToast } from "@/components/ui/toast";
+import { desktopBridge, desktopIsOffline } from "@/lib/desktop/bridge";
 
 type BatchOption = {
   id: string;
@@ -37,6 +38,7 @@ export function AdjustmentForm({
     initialChemState,
   );
   const router = useRouter();
+  const { toast } = useToast();
   const [offlineState, setOfflineState] = useState<ChemActionState>(initialChemState);
   const errors = offlineState.fieldErrors ?? state.fieldErrors ?? {};
   const message =
@@ -48,7 +50,8 @@ export function AdjustmentForm({
     const bridge = desktopBridge();
     if (!bridge) return;
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const element = event.currentTarget;
+    const form = new FormData(element);
     const value = (key: string) => {
       const entry = form.get(key);
       return typeof entry === "string" ? entry.trim() : "";
@@ -61,7 +64,14 @@ export function AdjustmentForm({
         quantity: Number(value("quantity")),
         reason: value("reason"),
       });
-      // The adjustment register is rebuilt from the local snapshot.
+      // Offline the adjustment register cannot be fetched, so confirm the local
+      // save in place; the outbox uploads it when the connection returns.
+      if (await desktopIsOffline()) {
+        toast("success", t.chemicals.savedOffline);
+        element.reset();
+        setBatchId("");
+        return;
+      }
       router.push("/chemicals/adjustments");
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error);

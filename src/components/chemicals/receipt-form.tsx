@@ -12,7 +12,8 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
-import { desktopBridge } from "@/lib/desktop/bridge";
+import { useToast } from "@/components/ui/toast";
+import { desktopBridge, desktopIsOffline } from "@/lib/desktop/bridge";
 
 type Row = { key: number; chemicalId: string; locationId: string };
 
@@ -32,6 +33,7 @@ export function ReceiptForm({
     initialChemState,
   );
   const router = useRouter();
+  const { toast } = useToast();
   const [offlineState, setOfflineState] = useState<ChemActionState>(initialChemState);
   const errors = offlineState.fieldErrors ?? state.fieldErrors ?? {};
   const message =
@@ -64,7 +66,8 @@ export function ReceiptForm({
     const bridge = desktopBridge();
     if (!bridge) return;
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const element = event.currentTarget;
+    const form = new FormData(element);
     const value = (key: string) => {
       const entry = form.get(key);
       return typeof entry === "string" ? entry.trim() : "";
@@ -97,7 +100,15 @@ export function ReceiptForm({
         notes: value("notes") || null,
         lines,
       });
-      // The receipt register is rebuilt from the local snapshot.
+      // Offline the receipt register cannot be fetched, so confirm the local
+      // save in place; the outbox uploads it when the connection returns.
+      if (await desktopIsOffline()) {
+        toast("success", t.chemicals.savedOffline);
+        element.reset();
+        setRows([{ key: nextKey, chemicalId: "", locationId: "" }]);
+        setNextKey((key) => key + 1);
+        return;
+      }
       router.push("/chemicals/receipts");
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error);

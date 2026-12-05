@@ -1114,6 +1114,7 @@ export const en = {
     newSale: "Record chemical sale",
     newAdjustment: "Raise stock adjustment",
     addChemical: "Register chemical",
+    savedOffline: "Saved on this computer. It uploads to the central database when the connection returns.",
     overview: {
       attention: "Stock needing attention",
       attentionEmpty: "No stock needs attention.",
