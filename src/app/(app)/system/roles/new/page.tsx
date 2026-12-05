@@ -13,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function NewRolePage() {
-  const [{ t }, user, groups] = await Promise.all([
+  const [{ t, locale }, user, groups] = await Promise.all([
     getDictionary(),
     requireUser(),
     permissionGroups(),
@@ -34,6 +34,6 @@ export default async function NewRolePage() {
   );
 
   return (
-    <DesktopRoleEditor t={t} mode="create" fallback={content} />
+    <DesktopRoleEditor t={t} locale={locale} mode="create" fallback={content} />
   );
 }

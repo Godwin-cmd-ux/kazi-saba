@@ -14,6 +14,10 @@ import { IssueDecision } from "@/components/chemicals/issue-decision";
 import { AdjustmentDecision } from "@/components/chemicals/adjustment-decision";
 import { KycDecision } from "@/components/gold/kyc-decision";
 import { TransferReceiveForm } from "@/components/gold/transfer-receive-form";
+import {
+  DesktopNeedsConnection,
+  DesktopStaleNotice,
+} from "@/components/system/desktop-online";
 import { requireUser } from "@/lib/auth/session";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess } from "@/lib/hr/access";
@@ -104,6 +108,7 @@ export default async function ApprovalsPage({
       />
 
       {params.saved === "1" ? <FlashToast>{a.decisionSaved}</FlashToast> : null}
+      <DesktopStaleNotice message={t.system.staleNotice} />
 
       {sections.length === 0 ? (
         <section className="card">
@@ -154,12 +159,14 @@ export default async function ApprovalsPage({
                           {a.decision}
                         </h3>
                         <div className="mt-3">
-                          <ApprovalDecision
-                            sectionKey={section.key}
-                            item={item}
-                            t={t}
-                            userId={user.id}
-                          />
+                          <DesktopNeedsConnection message={a.offlineNote}>
+                            <ApprovalDecision
+                              sectionKey={section.key}
+                              item={item}
+                              t={t}
+                              userId={user.id}
+                            />
+                          </DesktopNeedsConnection>
                         </div>
                       </div>
                     </div>

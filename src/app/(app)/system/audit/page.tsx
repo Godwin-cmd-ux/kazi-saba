@@ -13,6 +13,7 @@ import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { assertPageAccess } from "@/lib/hr/access";
 import { formatDayTime } from "@/lib/hr/format";
+import { DesktopStaleNotice } from "@/components/system/desktop-online";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -90,6 +91,8 @@ export default async function AuditTrailPage({
         backHref="/dashboard"
         backLabel={t.system.back}
       />
+
+      <DesktopStaleNotice message={t.system.staleNotice} />
 
       <form method="get" className="print-hidden card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:p-5">
         <Select name="module" defaultValue={moduleParam ?? ""} className="sm:w-56" aria-label={a.module}>

@@ -12,6 +12,10 @@ import { assertPageAccess } from "@/lib/hr/access";
 import { cloudinaryConfig, cloudinaryReady } from "@/lib/system/cloudinary";
 import { BACKUP_AUTO_KEY, getSystemSettings } from "@/lib/system/settings";
 import { saveOperationsAction, sendTestUploadAction } from "./actions";
+import {
+  DesktopNeedsConnection,
+  DesktopStaleNotice,
+} from "@/components/system/desktop-online";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -61,6 +65,8 @@ export default async function SettingsPage({
         backLabel={t.system.back}
       />
 
+      <DesktopStaleNotice message={t.system.staleNotice} />
+
       {params.saved === "1" ? <FlashToast>{s.saved}</FlashToast> : null}
       {params.tested === "1" ? <FlashToast>{s.testOk}</FlashToast> : null}
       {params.error === "denied" ? <FlashToast tone="error">{s.errors.denied}</FlashToast> : null}
@@ -77,6 +83,7 @@ export default async function SettingsPage({
             <p className="mt-0.5 text-[12px] text-muted">{s.operationsBody}</p>
           </div>
         </div>
+        <DesktopNeedsConnection message={s.offlineNote} className="m-5">
         <form action={saveOperationsAction} className="space-y-4 p-5 sm:p-6">
           <Field label={s.backupAutomation} htmlFor="backup-automation" hint={s.backupAutomationHint}>
             <Select
@@ -97,6 +104,7 @@ export default async function SettingsPage({
             </div>
           </div>
         </form>
+        </DesktopNeedsConnection>
       </section>
 
       <section className="card">
@@ -150,16 +158,18 @@ export default async function SettingsPage({
           </div>
         </dl>
         <div className="flex justify-end border-t border-line px-5 py-3.5 sm:px-6">
-          <form action={sendTestUploadAction}>
-            <button
-              type="submit"
-              disabled={!cloudReady}
-              className="inline-flex h-9 items-center gap-2 rounded-lg border border-line bg-white px-3.5 text-[12.5px] font-semibold text-ink shadow-sm transition-colors hover:border-navy-200 hover:bg-canvas disabled:pointer-events-none disabled:opacity-55"
-            >
-              <Cloud className="h-3.5 w-3.5" aria-hidden />
-              {s.testUpload}
-            </button>
-          </form>
+          <DesktopNeedsConnection message={s.offlineNote}>
+            <form action={sendTestUploadAction}>
+              <button
+                type="submit"
+                disabled={!cloudReady}
+                className="inline-flex h-9 items-center gap-2 rounded-lg border border-line bg-white px-3.5 text-[12.5px] font-semibold text-ink shadow-sm transition-colors hover:border-navy-200 hover:bg-canvas disabled:pointer-events-none disabled:opacity-55"
+              >
+                <Cloud className="h-3.5 w-3.5" aria-hidden />
+                {s.testUpload}
+              </button>
+            </form>
+          </DesktopNeedsConnection>
         </div>
       </section>
 

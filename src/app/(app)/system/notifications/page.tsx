@@ -9,6 +9,10 @@ import { prisma } from "@/lib/db";
 import { getDictionary } from "@/lib/locale";
 import { formatDayTime } from "@/lib/hr/format";
 import { markAllNotificationsReadAction } from "@/app/(app)/actions";
+import {
+  DesktopOnlineOnly,
+  DesktopStaleNotice,
+} from "@/components/system/desktop-online";
 import { markNotificationReadAction } from "@/app/(app)/system/actions";
 import { cn } from "@/lib/utils";
 
@@ -41,17 +45,21 @@ export default async function NotificationsPage() {
         backLabel={t.system.back}
         actions={
           unread > 0 ? (
-            <form action={markAllNotificationsReadAction}>
-              <button type="submit" className={buttonClasses({ variant: "secondary" })}>
-                <CheckCheck className="h-4 w-4" aria-hidden />
-                {n.markAll}
-              </button>
-            </form>
+            <DesktopOnlineOnly>
+              <form action={markAllNotificationsReadAction}>
+                <button type="submit" className={buttonClasses({ variant: "secondary" })}>
+                  <CheckCheck className="h-4 w-4" aria-hidden />
+                  {n.markAll}
+                </button>
+              </form>
+            </DesktopOnlineOnly>
           ) : (
             <Badge tone="neutral">{n.all}</Badge>
           )
         }
       />
+
+      <DesktopStaleNotice message={n.offlineNote} />
 
       {unread > 0 ? (
         <p className="text-[12px] text-muted">
@@ -91,15 +99,17 @@ export default async function NotificationsPage() {
                   </p>
                 </div>
                 {!item.readAt ? (
-                  <form action={markNotificationReadAction} className="shrink-0 print:hidden">
-                    <input type="hidden" name="id" value={item.id} />
-                    <button
-                      type="submit"
-                      className="text-[11.5px] font-semibold text-orange-700 hover:underline"
-                    >
-                      {n.markRead}
-                    </button>
-                  </form>
+                  <DesktopOnlineOnly>
+                    <form action={markNotificationReadAction} className="shrink-0 print:hidden">
+                      <input type="hidden" name="id" value={item.id} />
+                      <button
+                        type="submit"
+                        className="text-[11.5px] font-semibold text-orange-700 hover:underline"
+                      >
+                        {n.markRead}
+                      </button>
+                    </form>
+                  </DesktopOnlineOnly>
                 ) : null}
               </li>
             ))}

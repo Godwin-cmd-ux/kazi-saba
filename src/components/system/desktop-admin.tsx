@@ -197,7 +197,9 @@ export function DesktopUsersPanel({
   const [page, setPage] = useState(1);
   const u = t.system.users;
 
-  if (!bridge || !data) return <>{fallback}</>;
+  // An empty mirror is what a desktop holds before its first snapshot. The
+  // server rows are shown instead of “no accounts”, which would be untrue.
+  if (!bridge || !data || data.users.length === 0) return <>{fallback}</>;
 
   const filtered = data.users.filter((user) => {
     if (statusFilter && user.status !== statusFilter) return false;
@@ -368,11 +370,11 @@ export function DesktopUsersPanel({
       </section>
 
       <p className="text-[12px] text-muted">
-        Role profiles are edited under{" "}
+        {u.desktopRolesLink}{" "}
         <Link href="/system/roles" className="font-semibold text-navy hover:underline">
           {t.system.roles.title}
         </Link>
-        . Creating an account and resetting a password need a connection, because the password is hashed by the server.
+        . {u.desktopCreateHint}
       </p>
     </div>
   );
@@ -448,9 +450,9 @@ export function DesktopUserEditor({
     try {
       await bridge!.saveSystemUser({ id: userId, ...fields });
       await reload();
-      setMessage(t.system.users.saved);
+      setMessage(u.saved);
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : "The account could not be saved.");
+      setMessage(cause instanceof Error ? cause.message : t.system.saveFailed);
     } finally {
       setSaving(false);
     }
@@ -581,10 +583,7 @@ export function DesktopUserEditor({
           <p className="mt-1 text-[12px] text-muted">{u.resetBody}</p>
         </div>
         <div className="p-5 sm:p-6">
-          <p className="text-[12.5px] text-muted">
-            Password resets are applied by the server. Open this account on the website while connected to set a new
-            password.
-          </p>
+          <p className="text-[12.5px] text-muted">{u.resetNeedsConnection}</p>
         </div>
       </section>
     </div>
@@ -605,20 +604,24 @@ export function DesktopRolesPanel({
   fallback: ReactNode;
 }) {
   const bridge = desktopBridge();
-  const { data, error } = useLocalAdmin();
+  const { data, error, reload } = useLocalAdmin();
   const [message, setMessage] = useState<string | null>(null);
   const r = t.system.roles;
 
-  if (!bridge || !data) return <>{fallback}</>;
+  // Before the first snapshot the mirror has no roles; the server rows are
+  // accurate and must not be replaced by an empty register.
+  if (!bridge || !data || data.roles.length === 0) return <>{fallback}</>;
 
   async function remove(role: LocalRole) {
     if (!bridge) return;
     setMessage(null);
     try {
       await bridge.deleteSystemRole({ id: role.id });
-      window.location.reload();
+      // Re-read the mirror instead of reloading the window: offline, a reload
+      // depends on a cached page and can drop the register entirely.
+      await reload();
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : "The role profile could not be deleted.");
+      setMessage(cause instanceof Error ? cause.message : t.system.saveFailed);
     }
   }
 
@@ -713,11 +716,13 @@ export function DesktopRolesPanel({
 
 export function DesktopRoleEditor({
   t,
+  locale,
   roleId,
   fallback,
   mode,
 }: {
   t: Dictionary;
+  locale: Locale;
   /** Present when editing an existing role profile. */
   roleId?: string;
   mode: "create" | "edit";
@@ -772,7 +777,9 @@ export function DesktopRoleEditor({
     );
   }, [data?.permissions]);
 
-  if (!bridge || !data || !form) return <>{fallback}</>;
+  // The permission catalogue arrives with the snapshot; without it the matrix
+  // would look empty and could silently save an empty role.
+  if (!bridge || !data || data.permissions.length === 0 || !form) return <>{fallback}</>;
 
   const r = t.system.roles;
   const locked = role ? role.key === SUPER_ADMIN_ROLE_KEY : false;
@@ -791,7 +798,7 @@ export function DesktopRoleEditor({
       }
       await reload();
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : "The role profile could not be saved.");
+      setMessage(cause instanceof Error ? cause.message : t.system.saveFailed);
     } finally {
       setSaving(false);
     }
@@ -805,7 +812,7 @@ export function DesktopRoleEditor({
       await bridge!.deleteSystemRole({ id: roleId });
       window.location.assign("/system/roles");
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : "The role profile could not be deleted.");
+      setMessage(cause instanceof Error ? cause.message : t.system.saveFailed);
       setSaving(false);
     }
   }
@@ -814,7 +821,7 @@ export function DesktopRoleEditor({
     <div className="mx-auto max-w-[1000px] space-y-5">
       <PageHeader
         eyebrow={t.system.eyebrow}
-        title={mode === "create" ? r.createTitle : roleLabel(role!, "en")}
+        title={mode === "create" ? r.createTitle : roleLabel(role!, locale)}
         description={mode === "create" ? r.createBody : role?.description || r.editBody}
         backHref="/system/roles"
         backLabel={r.backToList}
@@ -955,8 +962,7 @@ export function DesktopRoleEditor({
       {mode === "create" ? (
         <p className="text-[12px] text-muted">
           <UserPlus className="mr-1 inline h-3.5 w-3.5" aria-hidden />
-          The new role profile becomes assignable on the accounts screen immediately; the server re-checks every
-          permission when the change is uploaded.
+          {r.desktopHint}
         </p>
       ) : null}
     </div>

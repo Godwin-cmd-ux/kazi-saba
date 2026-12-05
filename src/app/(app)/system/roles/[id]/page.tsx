@@ -107,6 +107,6 @@ export default async function EditRolePage({
   );
 
   return (
-    <DesktopRoleEditor t={t} mode="edit" roleId={role.id} fallback={content} />
+    <DesktopRoleEditor t={t} locale={locale} mode="edit" roleId={role.id} fallback={content} />
   );
 }

@@ -2868,6 +2868,13 @@ export const en = {
   system: {
     eyebrow: "System",
     back: "Back to dashboard",
+    savedOffline:
+      "Saved on this computer. It uploads to the central database when the connection returns.",
+    needsConnection:
+      "This screen reads the head office database. Connect to the network to use it.",
+    staleNotice:
+      "You are offline. This page was captured the last time it loaded, so its figures may be out of date until the connection returns.",
+    saveFailed: "The change could not be saved. Try again.",
     reports: {
       title: "Reports",
       body: "Live cross-module reporting and direct links to every departmental register.",
@@ -2922,6 +2929,8 @@ export const en = {
       selfDecision: "You requested this record. A different authorised officer must decide it.",
       decision: "Decision",
       decisionSaved: "Decision saved. The approvals queue has been updated.",
+      offlineNote:
+        "Approvals are read from the head office database. Connect to review decisions, because this list was captured earlier.",
       notAllowed: "You do not have authority to decide this record.",
       sections: {
         financeClearance: "Finance clearance",
@@ -2970,11 +2979,15 @@ export const en = {
       emptyBody: "Alerts for approvals, stock thresholds and contract expiries will appear here.",
       unreadCount: "unread",
       all: "All notifications",
+      offlineNote:
+        "Marking notifications as read needs a connection; this list was captured at the last connection.",
     },
     backups: {
       title: "Database Backups",
       body: "Schema and full-data snapshots kept in Cloudinary, created on demand or automatically at midnight EAT.",
       induce: "Induce backup",
+      offlineNote:
+        "Creating a backup and downloading its files needs a connection to the head office database.",
       automatic: "Automatic",
       induced: "Induced",
       statuses: {
@@ -3037,6 +3050,13 @@ export const en = {
       editTitle: "Manage user account",
       editBody: "Update profile details, role profiles and account status.",
       backToList: "Back to users",
+      createNeedsConnection:
+        "Creating an account needs a connection, because the password is hashed by the server.",
+      resetNeedsConnection:
+        "Password resets are applied by the server. Open this account on the website while connected to set a new password.",
+      desktopRolesLink: "Role profiles are edited under",
+      desktopCreateHint:
+        "Creating an account and resetting a password need a connection, because the password is hashed by the server.",
       sections: { identity: "Identity", access: "Access", security: "Security" },
       fields: {
         fullName: "Full name",
@@ -3096,6 +3116,8 @@ export const en = {
       editTitle: "Edit role profile",
       editBody: "Adjust the permission matrix for this role profile.",
       backToList: "Back to roles",
+      desktopHint:
+        "The new role profile becomes assignable on the accounts screen immediately; the server re-checks every permission when the change is uploaded.",
       fields: {
         key: "Key",
         name: "Name (English)",
@@ -3157,6 +3179,8 @@ export const en = {
       disabled: "Disabled",
       saveOperations: "Save changes",
       saved: "Settings saved.",
+      offlineNote:
+        "Saving settings and testing the cloud upload needs a connection.",
       integrationsTitle: "Integration status",
       integrationsBody: "Read-only diagnostics for connected services.",
       cloudinary: "Cloudinary",

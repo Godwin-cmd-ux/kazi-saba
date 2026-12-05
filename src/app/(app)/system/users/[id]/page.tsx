@@ -12,6 +12,7 @@ import { assertPageAccess } from "@/lib/hr/access";
 import { assignableRoleOptions } from "@/lib/system/roles";
 import { employeeNumber } from "@/lib/hr/format";
 import { DesktopUserEditor } from "@/components/system/desktop-admin";
+import { DesktopServerOnly } from "@/components/system/desktop-online";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -93,7 +94,9 @@ export default async function EditUserPage({
           <p className="mt-1 text-[12px] text-muted">{u.resetBody}</p>
         </div>
         <div className="p-5 sm:p-6">
-          <PasswordResetForm t={t} userId={target.id} />
+          <DesktopServerOnly message={u.resetNeedsConnection}>
+            <PasswordResetForm t={t} userId={target.id} />
+          </DesktopServerOnly>
         </div>
       </section>
     </div>

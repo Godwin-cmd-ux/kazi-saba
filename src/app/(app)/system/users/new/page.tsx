@@ -7,6 +7,7 @@ import { assertPageAccess } from "@/lib/hr/access";
 import { assignableRoleOptions } from "@/lib/system/roles";
 import { prisma } from "@/lib/db";
 import { employeeNumber } from "@/lib/hr/format";
+import { DesktopServerOnly } from "@/components/system/desktop-online";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -35,16 +36,18 @@ export default async function NewUserPage() {
         backHref="/system/users"
         backLabel={t.system.users.backToList}
       />
-      <UserForm
-        t={t}
-        locale={locale}
-        roles={roles}
-        employees={employees.map((employee) => ({
-          id: employee.id,
-          label: `${employee.fullName} · ${employeeNumber(employee.seq)}`,
-        }))}
-        mode="create"
-      />
+      <DesktopServerOnly message={t.system.users.createNeedsConnection}>
+        <UserForm
+          t={t}
+          locale={locale}
+          roles={roles}
+          employees={employees.map((employee) => ({
+            id: employee.id,
+            label: `${employee.fullName} · ${employeeNumber(employee.seq)}`,
+          }))}
+          mode="create"
+        />
+      </DesktopServerOnly>
     </div>
   );
 }

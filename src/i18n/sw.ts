@@ -2870,6 +2870,13 @@ export const sw: Dictionary = {
   system: {
     eyebrow: "Mfumo",
     back: "Rudi kwenye dashibodi",
+    savedOffline:
+      "Imehifadhiwa kwenye kompyuta hii. Itatumwa kwenye hifadhidata kuu mtandao unaporejea.",
+    needsConnection:
+      "Skrini hii inasoma hifadhidata ya makao makuu. Unganisha mtandao ili kuitumia.",
+    staleNotice:
+      "Hauko mtandaoni. Ukurasa huu ulinaswa mara ya mwisho ulipofunguliwa, hivyo takwimu zake zinaweza kuwa za zamani hadi mtandao unaporejea.",
+    saveFailed: "Mabadiliko hayakuhifadhiwa. Jaribu tena.",
     reports: {
       title: "Ripoti",
       body: "Ripoti za moja kwa moja kwa idara zote na viungo vya kila rejista.",
@@ -2924,6 +2931,8 @@ export const sw: Dictionary = {
       selfDecision: "Wewe uliomba kumbukumbu hii. Afisa mwingine aliyethibitishwa lazima aiamue.",
       decision: "Uamuzi",
       decisionSaved: "Uamuzi umehifadhiwa. Foleni ya idhini imesasishwa.",
+      offlineNote:
+        "Idhini husomwa kutoka hifadhidata ya makao makuu. Unganisha mtandao ili kukagua maamuzi, kwa sababu orodha hii ilinaswa mapema.",
       notAllowed: "Huna mamlaka ya kuamua kumbukumbu hii.",
       sections: {
         financeClearance: "Idhini ya Fedha",
@@ -2972,11 +2981,15 @@ export const sw: Dictionary = {
       emptyBody: "Arifa za idhini, viwango vya stoo na mikataba inayoisha zitaonekana hapa.",
       unreadCount: "hazijasomwa",
       all: "Arifa zote",
+      offlineNote:
+        "Kuashiria arifa kama zilizosomwa kunahitaji mtandao; orodha hii ilinaswa wakati wa muunganisho wa mwisho.",
     },
     backups: {
       title: "Nakala za Hifadhi ya Database",
       body: "Muundo na data kamili huhifadhiwa Cloudinary, zikizalishwa kwa mkono au kiotomatiki saa 12:00 usiku EAT.",
       induce: "Zalisha nakala",
+      offlineNote:
+        "Kuunda nakala rudufu na kupakua faili zake kunahitaji muunganisho wa hifadhidata ya makao makuu.",
       automatic: "Kiotomatiki",
       induced: "Kwa mkono",
       statuses: {
@@ -3039,6 +3052,13 @@ export const sw: Dictionary = {
       editTitle: "Dhibiti akaunti ya mtumiaji",
       editBody: "Sasisha taarifa, profaili za majukumu na hali ya akaunti.",
       backToList: "Rudi kwa watumiaji",
+      createNeedsConnection:
+        "Kuunda akaunti kunahitaji mtandao, kwa sababu nenosiri huchakatwa kwa usiri na seva.",
+      resetNeedsConnection:
+        "Uwekaji upya wa nenosiri hufanywa na seva. Fungua akaunti hii kwenye tovuti ukiwa mtandaoni ili kuweka nenosiri jipya.",
+      desktopRolesLink: "Profaili za majukumu huhaririwa chini ya",
+      desktopCreateHint:
+        "Kuunda akaunti na kuweka upya nenosiri kunahitaji mtandao, kwa sababu nenosiri huchakatwa kwa usiri na seva.",
       sections: { identity: "Utambulisho", access: "Ufikiaji", security: "Usalama" },
       fields: {
         fullName: "Jina kamili",
@@ -3098,6 +3118,8 @@ export const sw: Dictionary = {
       editTitle: "Hariri profaili ya jukumu",
       editBody: "Rekebisha matrix ya ruhusa kwa profaili hii ya jukumu.",
       backToList: "Rudi kwa majukumu",
+      desktopHint:
+        "Profaili mpya ya jukumu inapatikana mara moja kwenye skrini ya akaunti; seva hukagua ruhusa zote mabadiliko yanapopakiwa.",
       fields: {
         key: "Kitambulisho",
         name: "Jina (Kiingereza)",
@@ -3158,6 +3180,8 @@ export const sw: Dictionary = {
       disabled: "Imezimwa",
       saveOperations: "Hifadhi mabadiliko",
       saved: "Mipangilio imehifadhiwa.",
+      offlineNote:
+        "Kuhifadhi mipangilio na kujaribu upakiaji wa wingu kunahitaji mtandao.",
       integrationsTitle: "Hali ya miunganisho",
       integrationsBody: "Uchunguzi wa kusoma tu kwa huduma zilizounganishwa.",
       cloudinary: "Cloudinary",

@@ -14,6 +14,10 @@ import { assertPageAccess, canDo } from "@/lib/hr/access";
 import { formatDayTime } from "@/lib/hr/format";
 import { induceBackupAction } from "@/app/(app)/system/actions";
 import { cloudinaryReady } from "@/lib/system/cloudinary";
+import {
+  DesktopNeedsConnection,
+  DesktopStaleNotice,
+} from "@/components/system/desktop-online";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDictionary();
@@ -71,15 +75,19 @@ export default async function BackupsPage({
         backLabel={t.system.back}
         actions={
           canDo(user, "system.backups.create") ? (
-            <form action={induceBackupAction}>
-              <button type="submit" className={buttonClasses()}>
-                <DatabaseBackup className="h-4 w-4" aria-hidden />
-                {b.induce}
-              </button>
-            </form>
+            <DesktopNeedsConnection message={b.offlineNote}>
+              <form action={induceBackupAction}>
+                <button type="submit" className={buttonClasses()}>
+                  <DatabaseBackup className="h-4 w-4" aria-hidden />
+                  {b.induce}
+                </button>
+              </form>
+            </DesktopNeedsConnection>
           ) : null
         }
       />
+
+      <DesktopStaleNotice message={t.system.staleNotice} />
 
       {params.saved ? <FlashToast>{b.saved}</FlashToast> : null}
       {errorMessage ? <FlashToast tone="error">{errorMessage}</FlashToast> : null}
