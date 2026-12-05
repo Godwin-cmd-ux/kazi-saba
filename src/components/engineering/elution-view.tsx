@@ -10,6 +10,7 @@ import { Select } from "@/components/ui/field";
 import { StatusBadge } from "@/components/ui/badge";
 import { Pagination } from "@/components/ui/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FlashToast } from "@/components/ui/flash-toast";
 import { buttonClasses } from "@/components/ui/button";
 import { formatDay } from "@/lib/hr/format";
 import {
@@ -106,6 +107,7 @@ export function ElutionView({
   canCreate,
   reportHref,
   printMode,
+  savedMessage,
 }: {
   t: Dictionary;
   locale: "en" | "sw";
@@ -116,6 +118,7 @@ export function ElutionView({
   canCreate: boolean;
   reportHref: string;
   printMode: boolean;
+  savedMessage?: string | null;
 }) {
   const [filters, setFilters] = useState<ElutionFilterState>(initialFilters);
   const [rows, setRows] = useState(initialJobs);
@@ -125,8 +128,15 @@ export function ElutionView({
   useEffect(() => {
     const bridge = desktopBridge();
     if (!bridge) return;
+    // An empty local mirror (a profile whose snapshot has not arrived yet) must
+    // not replace the server's records with an empty register, so the page keeps
+    // the server rows and looks again until the mirror fills.
+    const keepServerRows = initialTotal > 0 || initialJobs.length > 0;
     let cancelled = false;
-    void (async () => {
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const load = async () => {
       try {
         const [jobs, machines, employees] = await Promise.all([
           bridge.listRecords({ resource: "ElutionJob", limit: 5000 }),
@@ -134,16 +144,24 @@ export function ElutionView({
           bridge.listRecords({ resource: "Employee", limit: 5000 }),
         ]);
         if (cancelled) return;
+        if (jobs.length === 0 && keepServerRows) {
+          attempts += 1;
+          if (attempts < 100) timer = setTimeout(() => void load(), 3000);
+          return;
+        }
         setRows(buildLocalRows(jobs, machines, employees));
         setLocal(true);
       } catch {
         // The server-rendered data remains visible if the local profile is closed.
       }
-    })();
+    };
+
+    void load();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [initialJobs, initialTotal]);
 
   const filtered = useMemo(
     () => (local ? applyElutionFilters(rows, filters) : rows),
@@ -157,6 +175,7 @@ export function ElutionView({
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
+      {savedMessage ? <FlashToast>{savedMessage}</FlashToast> : null}
       <ReportPageHeader
         eyebrow={t.engineering.eyebrow}
         title={t.engineering.elution.title}

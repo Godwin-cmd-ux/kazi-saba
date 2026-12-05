@@ -960,6 +960,7 @@ export const sw: Dictionary = {
       statuses: { ESTIMATED: "Makadirio", VERIFIED: "Imethibitishwa" },
       created: "Kazi ya elution imerekodiwa.",
       verified: "Matokeo ya elution yamethibitishwa.",
+      savedOffline: "Imehifadhiwa kwenye kompyuta hii. Itatumwa kwenye hifadhidata kuu mtandao unaporejea.",
       verifiedBy: "Ilithibitishwa na",
       verifiedOn: "Ilithibitishwa tarehe",
       backToList: "Rudi kwenye kazi za elution",

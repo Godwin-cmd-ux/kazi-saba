@@ -17,7 +17,7 @@ const STATUSES = ["ESTIMATED", "VERIFIED"] as const;
 export default async function ElutionPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; page?: string; print?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; print?: string; saved?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
   assertPageAccess(user, ["engineering.elution.view"]);
@@ -47,6 +47,8 @@ export default async function ElutionPage({
     prisma.elutionJob.count({ where }),
   ]);
 
+  const savedMessage = params.saved === "created" ? t.engineering.elution.created : null;
+
   const rows: ElutionRow[] = jobs.map((job) => ({
     id: job.id,
     seq: job.seq,
@@ -74,6 +76,7 @@ export default async function ElutionPage({
       canCreate={canDo(user, "engineering.elution.create")}
       reportHref={reportHref}
       printMode={print}
+      savedMessage={savedMessage}
     />
   );
 }

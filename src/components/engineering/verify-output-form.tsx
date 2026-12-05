@@ -5,10 +5,12 @@ import type { Dictionary } from "@/i18n";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
-import { desktopBridge } from "@/lib/desktop/bridge";
+import { useToast } from "@/components/ui/toast";
+import { desktopBridge, desktopIsOffline } from "@/lib/desktop/bridge";
 import { useEngineeringAction } from "./use-engineering-action";
 
 export function VerifyOutputForm({ t, jobId }: { t: Dictionary; jobId: string }) {
+  const { toast } = useToast();
   const { state, pending, submit } = useEngineeringAction(verifyElutionJobAction);
   const errors = state.fieldErrors ?? {};
 
@@ -25,6 +27,14 @@ export function VerifyOutputForm({ t, jobId }: { t: Dictionary; jobId: string })
             actualVerifiedOutput: Number(value("actualVerifiedOutput")),
             verificationNote: value("verificationNote") || null,
           });
+          // The detail page reads the cloud record, which only changes after the
+          // outbox uploads, so confirm the local verification here.
+          toast(
+            "success",
+            (await desktopIsOffline())
+              ? t.engineering.elution.savedOffline
+              : t.engineering.elution.verified,
+          );
         })
       }
       className="space-y-4"

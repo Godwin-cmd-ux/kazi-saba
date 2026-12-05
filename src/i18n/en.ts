@@ -957,6 +957,7 @@ export const en = {
       statuses: { ESTIMATED: "Estimated", VERIFIED: "Verified" },
       created: "Elution job recorded.",
       verified: "Elution output verified.",
+      savedOffline: "Saved on this computer. It uploads to the central database when the connection returns.",
       verifiedBy: "Verified by",
       verifiedOn: "Verified on",
       backToList: "Back to elution jobs",

@@ -9,7 +9,8 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
-import { desktopBridge } from "@/lib/desktop/bridge";
+import { useToast } from "@/components/ui/toast";
+import { desktopBridge, desktopIsOffline } from "@/lib/desktop/bridge";
 import { useEngineeringAction } from "./use-engineering-action";
 
 export function ElutionForm({
@@ -30,6 +31,7 @@ export function ElutionForm({
   cancelHref: string;
 }) {
   const router = useRouter();
+  const { toast } = useToast();
   const { state, pending, submit } = useEngineeringAction(createElutionJobAction);
   const errors = state.fieldErrors ?? {};
   const [startedAt, setStartedAt] = useState(defaultStartedAt);
@@ -57,7 +59,15 @@ export function ElutionForm({
             estimatedProduct: Number(value("estimatedProduct")),
             notes: value("notes") || null,
           });
-          router.push("/engineering/elution");
+          // Offline the register page cannot be fetched, so confirm the local
+          // save in place; the outbox uploads it when the connection returns.
+          if (await desktopIsOffline()) {
+            toast("success", t.engineering.elution.savedOffline);
+            return;
+          }
+          // The new job exists only in the local profile until it synchronizes,
+          // so return to the register, which renders the local rows.
+          router.push("/engineering/elution?saved=created");
         })
       }
       className="space-y-5"
