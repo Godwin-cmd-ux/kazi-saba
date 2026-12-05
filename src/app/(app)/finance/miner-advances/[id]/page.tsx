@@ -85,6 +85,8 @@ export default async function MinerAdvanceDetailPage({
     ["transactionRevoked", t.finance.saved.transactionRevoked],
     ["transactionApproved", t.finance.saved.transactionApproved],
     ["transactionRejected", t.finance.saved.transactionRejected],
+    ["cleared", t.finance.saved.cleared],
+    ["rejected", t.finance.saved.rejected],
   ]);
   const savedMessage = query.saved ? savedMessages.get(query.saved) : undefined;
 

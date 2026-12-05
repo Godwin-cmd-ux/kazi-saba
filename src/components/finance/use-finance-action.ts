@@ -25,7 +25,13 @@ export function useFinanceAction(
     offline: (formData: FormData) => Promise<unknown>,
   ): Promise<void> {
     event.preventDefault();
-    const formData = new FormData(event.currentTarget);
+    // A clicked submit button is not part of a form's entry list unless it is
+    // passed as the submitter, which drops intents carried as name/value.
+    const submitter = (event.nativeEvent as SubmitEvent).submitter;
+    const formData = new FormData(
+      event.currentTarget,
+      submitter instanceof HTMLElement ? submitter : undefined,
+    );
     setPending(true);
     try {
       if (desktopBridge()) {

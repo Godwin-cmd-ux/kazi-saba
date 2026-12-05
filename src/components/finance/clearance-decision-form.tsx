@@ -1,13 +1,14 @@
 "use client";
 
 import { useId } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { decideClearanceAction } from "@/app/(app)/finance/clearance/actions";
 import type { Dictionary } from "@/i18n";
 import { Field, Textarea } from "@/components/ui/field";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
-import { desktopBridge } from "@/lib/desktop/bridge";
+import { useToast } from "@/components/ui/toast";
+import { desktopBridge, desktopIsOffline } from "@/lib/desktop/bridge";
 import { useFinanceAction } from "./use-finance-action";
 
 export function ClearanceDecisionForm({
@@ -20,7 +21,9 @@ export function ClearanceDecisionForm({
   returnTo?: string;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const { state, pending, submit } = useFinanceAction(decideClearanceAction);
+  const { toast } = useToast();
   const x = t.finance.clearance;
   const noteId = useId();
 
@@ -36,9 +39,19 @@ export function ClearanceDecisionForm({
             decision,
             note: typeof note === "string" && note.trim() ? note.trim() : null,
           });
-          router.push(
-            returnTo || `/finance/clearance?saved=${decision === "REJECTED" ? "rejected" : "cleared"}`,
+          // The desktop client decides on this computer, so the page shows the
+          // cloud copy until it synchronizes: confirm the decision here rather
+          // than waiting for a redirect the router would treat as a no-op.
+          toast(
+            "success",
+            decision === "REJECTED" ? t.finance.saved.rejected : t.finance.saved.cleared,
           );
+          if (await desktopIsOffline()) return;
+          if (returnTo && returnTo.split("?")[0] !== pathname) {
+            router.push(returnTo);
+            return;
+          }
+          router.refresh();
         });
       }}
       className="space-y-4"

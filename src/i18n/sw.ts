@@ -2130,6 +2130,7 @@ export const sw: Dictionary = {
       payrollSubmitted: "Mishahara imewasilishwa kwa idhini.",
       payrollPosted: "Mishahara imeingizwa kwenye leja.",
       approved: "Rekodi imeidhinishwa.",
+      cleared: "Shughuli imeidhinishwa na Fedha na kuingizwa kwenye leja.",
       rejected: "Rekodi imekataliwa.",
       recalculated: "Mishahara ya rasimu imehesabiwa upya.",
       transactionApproved: "Muamala wa mdaiwa umeidhinishwa na kuingizwa kwenye leja.",

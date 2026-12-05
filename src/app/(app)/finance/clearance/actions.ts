@@ -26,6 +26,12 @@ function failure(message: string): FinanceActionState {
   return { status: "error", message };
 }
 
+/** Keeps an existing confirmation (approvals uses saved=1) and adds ours. */
+function withSaved(path: string, saved: string): string {
+  if (/[?&]saved=/.test(path)) return path;
+  return `${path}${path.includes("?") ? "&" : "?"}saved=${saved}`;
+}
+
 function revalidateClearance(path?: string) {
   revalidatePath("/finance");
   revalidatePath("/finance/clearance");
@@ -140,5 +146,6 @@ export async function decideClearanceAction(
   });
 
   revalidateClearance();
-  redirect(returnTo ?? `/finance/clearance?saved=${data.decision === "CLEARED" ? "cleared" : "rejected"}`);
+  const saved = data.decision === "CLEARED" ? "cleared" : "rejected";
+  redirect(returnTo ? withSaved(returnTo, saved) : `/finance/clearance?saved=${saved}`);
 }

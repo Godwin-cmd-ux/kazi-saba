@@ -2128,6 +2128,7 @@ export const en = {
       payrollSubmitted: "Payroll submitted for approval.",
       payrollPosted: "Payroll posted to the ledger.",
       approved: "Record approved.",
+      cleared: "Transaction cleared by Finance and posted.",
       rejected: "Record rejected.",
       recalculated: "Draft payroll recalculated.",
       transactionApproved: "Debtor transaction approved and posted to the ledger.",
