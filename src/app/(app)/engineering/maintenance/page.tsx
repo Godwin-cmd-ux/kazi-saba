@@ -17,7 +17,7 @@ const STATUSES = ["REQUESTED", "APPROVED", "IN_PROGRESS", "COMPLETED", "CANCELLE
 export default async function MaintenancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; page?: string; print?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; print?: string; saved?: string }>;
 }) {
   const [{ t, locale }, user, params] = await Promise.all([getDictionary(), requireUser(), searchParams]);
   assertPageAccess(user, ["engineering.maintenance.view"]);
@@ -44,6 +44,19 @@ export default async function MaintenancePage({
     prisma.maintenanceWorkOrder.count({ where }),
   ]);
 
+  const savedMessage =
+    params.saved === "created"
+      ? t.engineering.maintenance.created
+      : params.saved === "approved"
+        ? t.engineering.maintenance.approvedSaved
+      : params.saved === "cancelled"
+        ? t.engineering.maintenance.cancelledSaved
+        : params.saved === "started"
+          ? t.engineering.maintenance.startedSaved
+          : params.saved === "completed"
+            ? t.engineering.maintenance.completedSaved
+            : null;
+
   const rows: WorkOrderRow[] = orders.map((order) => ({
     id: order.id,
     seq: order.seq,
@@ -65,6 +78,7 @@ export default async function MaintenancePage({
       initialFilters={{ status: statusParam ?? "", page }}
       canCreate={canDo(user, "engineering.maintenance.create")}
       printMode={print}
+      savedMessage={savedMessage}
     />
   );
 }

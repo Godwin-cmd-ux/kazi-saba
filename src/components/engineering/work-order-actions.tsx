@@ -11,7 +11,8 @@ import type { Dictionary } from "@/i18n";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
-import { desktopBridge } from "@/lib/desktop/bridge";
+import { useToast } from "@/components/ui/toast";
+import { desktopBridge, desktopIsOffline } from "@/lib/desktop/bridge";
 import { useEngineeringAction } from "./use-engineering-action";
 
 function ErrorAlert({ state }: { state: EngActionState }) {
@@ -20,8 +21,18 @@ function ErrorAlert({ state }: { state: EngActionState }) {
 }
 
 export function WorkOrderApprovalActions({ t, orderId }: { t: Dictionary; orderId: string }) {
+  const { toast } = useToast();
   const approve = useEngineeringAction(approveWorkOrderAction);
   const cancel = useEngineeringAction(cancelWorkOrderAction);
+
+  // The page shows the cloud record, which only changes after the outbox
+  // uploads, so confirm the local decision here.
+  async function confirmOfflineSave(onlineMessage: string) {
+    toast(
+      "success",
+      (await desktopIsOffline()) ? t.engineering.maintenance.savedOffline : onlineMessage,
+    );
+  }
 
   return (
     <div className="space-y-3">
@@ -32,6 +43,7 @@ export function WorkOrderApprovalActions({ t, orderId }: { t: Dictionary; orderI
           onSubmit={(event) =>
             void approve.submit(event, async () => {
               await desktopBridge()!.actOnWorkOrder({ id: orderId, action: "approve" });
+              await confirmOfflineSave(t.engineering.maintenance.approvedSaved);
             })
           }
         >
@@ -45,6 +57,7 @@ export function WorkOrderApprovalActions({ t, orderId }: { t: Dictionary; orderI
           onSubmit={(event) =>
             void cancel.submit(event, async () => {
               await desktopBridge()!.actOnWorkOrder({ id: orderId, action: "cancel" });
+              await confirmOfflineSave(t.engineering.maintenance.cancelledSaved);
             })
           }
         >
@@ -60,6 +73,7 @@ export function WorkOrderApprovalActions({ t, orderId }: { t: Dictionary; orderI
 }
 
 export function StartWorkOrderForm({ t, orderId }: { t: Dictionary; orderId: string }) {
+  const { toast } = useToast();
   const { state, pending, submit } = useEngineeringAction(startWorkOrderAction);
 
   return (
@@ -67,6 +81,12 @@ export function StartWorkOrderForm({ t, orderId }: { t: Dictionary; orderId: str
       onSubmit={(event) =>
         void submit(event, async () => {
           await desktopBridge()!.actOnWorkOrder({ id: orderId, action: "start" });
+          toast(
+            "success",
+            (await desktopIsOffline())
+              ? t.engineering.maintenance.savedOffline
+              : t.engineering.maintenance.startedSaved,
+          );
         })
       }
       className="space-y-3"
@@ -82,6 +102,7 @@ export function StartWorkOrderForm({ t, orderId }: { t: Dictionary; orderId: str
 }
 
 export function CompleteWorkOrderForm({ t, orderId }: { t: Dictionary; orderId: string }) {
+  const { toast } = useToast();
   const { state, pending, submit } = useEngineeringAction(completeWorkOrderAction);
   const errors = state.fieldErrors ?? {};
 
@@ -101,6 +122,12 @@ export function CompleteWorkOrderForm({ t, orderId }: { t: Dictionary; orderId: 
             costTzs: cost === "" ? null : Number(cost),
             payee: value("payee") || null,
           });
+          toast(
+            "success",
+            (await desktopIsOffline())
+              ? t.engineering.maintenance.savedOffline
+              : t.engineering.maintenance.completedSaved,
+          );
         })
       }
       className="space-y-4"

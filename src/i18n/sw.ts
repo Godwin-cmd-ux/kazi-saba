@@ -1065,6 +1065,7 @@ export const sw: Dictionary = {
       costClearance: "Inahitajika kwa gharama kubwa kuliko sifuri. Kiasi kinawasilishwa kwa Idara ya Fedha kwa idhini na halilipwi kwa kukamilisha kazi hii.",
       complete: "Kamilisha kazi",
       created: "Kazi ya ukarabati imeundwa.",
+      savedOffline: "Imehifadhiwa kwenye kompyuta hii. Itatumwa kwenye hifadhidata kuu mtandao unaporejea.",
       approvedSaved: "Kazi ya ukarabati imeidhinishwa.",
       startedSaved: "Kazi ya ukarabati imeanza.",
       completedSaved: "Kazi ya ukarabati imekamilika.",

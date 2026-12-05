@@ -1062,6 +1062,7 @@ export const en = {
       costClearance: "Required for a positive cost. The amount is submitted to Finance for clearance and is not paid by completing this work order.",
       complete: "Complete work",
       created: "Work order created.",
+      savedOffline: "Saved on this computer. It uploads to the central database when the connection returns.",
       approvedSaved: "Work order approved.",
       startedSaved: "Work order started.",
       completedSaved: "Work order completed.",

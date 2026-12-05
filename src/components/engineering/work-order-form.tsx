@@ -8,7 +8,8 @@ import { Field, Select, Textarea, Input } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
-import { desktopBridge } from "@/lib/desktop/bridge";
+import { useToast } from "@/components/ui/toast";
+import { desktopBridge, desktopIsOffline } from "@/lib/desktop/bridge";
 import { useEngineeringAction } from "./use-engineering-action";
 
 const PRIORITIES = ["LOW", "MEDIUM", "HIGH", "CRITICAL"] as const;
@@ -25,6 +26,7 @@ export function WorkOrderForm({
   cancelHref: string;
 }) {
   const router = useRouter();
+  const { toast } = useToast();
   const { state, pending, submit } = useEngineeringAction(createWorkOrderAction);
   const errors = state.fieldErrors ?? {};
 
@@ -42,7 +44,15 @@ export function WorkOrderForm({
             description: value("description"),
             priority: value("priority") || "MEDIUM",
           });
-          router.push("/engineering/maintenance");
+          // Offline the register page cannot be fetched, so confirm the local
+          // save in place; the outbox uploads it when the connection returns.
+          if (await desktopIsOffline()) {
+            toast("success", t.engineering.maintenance.savedOffline);
+            return;
+          }
+          // The order exists only in the local profile until it synchronizes,
+          // so return to the register, which renders the local rows.
+          router.push("/engineering/maintenance?saved=created");
         })
       }
       className="space-y-5"
