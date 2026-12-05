@@ -63,6 +63,7 @@ export default async function RfqsPage({
         requisitionPurpose: rfq.requisition.purpose,
         quotationCount: rfq._count.quotations,
         status: rfq.status,
+        createdAt: rfq.createdAt.toISOString(),
       }))}
     />
   );

@@ -64,6 +64,7 @@ export default async function PurchaseOrdersPage({
         receiptCount: order._count.receipts,
         invoiceCount: order._count.invoices,
         status: order.status,
+        createdAt: order.createdAt.toISOString(),
       }))}
     />
   );

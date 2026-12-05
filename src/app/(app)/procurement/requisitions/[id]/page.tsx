@@ -88,6 +88,7 @@ export default async function RequisitionDetailPage({
           unit: line.unit,
           estimatedUnitPrice: line.estimatedUnitPrice.toString(),
           lineTotal: line.lineTotal.toString(),
+          sortOrder: line.sortOrder,
         })),
         rfq: requisition.rfq
           ? {

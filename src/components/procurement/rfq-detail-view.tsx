@@ -19,7 +19,7 @@ import {
   purchaseOrderNumber,
   rfqNumber,
 } from "@/lib/procurement/format";
-import { desktopBridge } from "@/lib/desktop/bridge";
+import { desktopBridge, desktopIsOffline } from "@/lib/desktop/bridge";
 
 export type RfqDetailLine = {
   id: string;
@@ -387,11 +387,15 @@ export function RfqDetailView({
                           quotationId={quotation.id}
                           onAwarded={(orderId) => {
                             setToast(t.procurement.purchaseOrders.savedCreated);
-                            if (orderId) {
-                              router.push(`/procurement/purchase-orders/${orderId}`);
-                              return;
-                            }
-                            void reload();
+                            void (async () => {
+                              // Offline the awarded order page cannot be fetched, so
+                              // stay on the RFQ; the outbox uploads the award later.
+                              if (orderId && !(await desktopIsOffline())) {
+                                router.push(`/procurement/purchase-orders/${orderId}`);
+                                return;
+                              }
+                              await reload();
+                            })();
                           }}
                         />
                       </div>

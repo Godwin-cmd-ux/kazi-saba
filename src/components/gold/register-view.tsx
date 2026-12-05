@@ -126,8 +126,13 @@ export function RegisterView({
   useEffect(() => {
     const bridge = desktopBridge();
     if (!bridge) return;
+    // An empty snapshot must not blank a register the server already rendered;
+    // keep the server rows and look again until the local mirror fills.
+    const keepServerRows = initialRows.length > 0;
     let cancelled = false;
-    void (async () => {
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = async () => {
       try {
         const [movements, locations, purchases, sales, transfers, lots] = await Promise.all([
           bridge.listRecords({ resource: "GoldMovement", limit: 20_000 }),
@@ -138,6 +143,11 @@ export function RegisterView({
           bridge.listRecords({ resource: "GoldLot", limit: 20_000 }),
         ]);
         if (cancelled) return;
+        if (movements.length === 0 && keepServerRows) {
+          attempts += 1;
+          if (attempts < 100) timer = setTimeout(() => void load(), 3000);
+          return;
+        }
         setRows(
           buildLocalMovementRows({ movements, locations, purchases, sales, transfers, lots }),
         );
@@ -145,11 +155,13 @@ export function RegisterView({
       } catch {
         // Keep the server-rendered register when no local profile is open.
       }
-    })();
+    };
+    void load();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [initialRows]);
 
   const months = local ? registerMonths(rows) : initialMonths;
   const filtered = local

@@ -33,7 +33,13 @@ export type GoodsReceiptDetailData = {
   inspectedByName: string | null;
   inspectedAt: string | null;
   inspectionNote: string | null;
-  lines: { id: string; description: string; ordered: string; quantity: string }[];
+  lines: {
+    id: string;
+    description: string;
+    ordered: string;
+    quantity: string;
+    createdAt: string;
+  }[];
 };
 
 function asString(value: unknown): string {
@@ -123,8 +129,9 @@ export function GoodsReceiptDetailView({
             description: asString(orderLine?.description) || "—",
             ordered: String(orderLine?.quantity ?? "0"),
             quantity: String(line.quantity ?? "0"),
+            createdAt: toDateString(line.createdAt) ?? "",
           };
-        }),
+        }).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
       });
       setLocal(true);
     } catch {

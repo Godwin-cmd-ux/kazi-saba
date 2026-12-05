@@ -26,6 +26,7 @@ export type InvoiceListRow = {
   invoiceDate: string;
   amount: number;
   status: string;
+  createdAt: string | null;
 };
 
 function asString(value: unknown): string {
@@ -62,10 +63,12 @@ export function buildLocalInvoiceRows(
       invoiceDate: toDateString(row.invoiceDate) ?? "",
       amount: toNumber(row.amount),
       status: asString(row.status) || "SUBMITTED",
+      createdAt: toDateString(row.createdAt),
     }))
     .sort((a, b) => {
       const byDate = b.invoiceDate.localeCompare(a.invoiceDate);
-      return byDate !== 0 ? byDate : b.id.localeCompare(a.id);
+      if (byDate !== 0) return byDate;
+      return (b.createdAt ?? "").localeCompare(a.createdAt ?? "");
     });
 }
 
@@ -98,24 +101,36 @@ export function InvoicesView({
   useEffect(() => {
     const bridge = desktopBridge();
     if (!bridge) return;
+    // An empty snapshot must not blank a register the server already rendered;
+    // keep the server rows and look again until the local mirror fills.
+    const keepServerRows = initialRows.length > 0 || initialTotal > 0;
     let cancelled = false;
-    void (async () => {
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = async () => {
       try {
         const [invoices, suppliers] = await Promise.all([
           bridge.listRecords({ resource: "SupplierInvoice", limit: 5000 }),
           bridge.listRecords({ resource: "Supplier", limit: 5000 }),
         ]);
         if (cancelled) return;
+        if (invoices.length === 0 && keepServerRows) {
+          attempts += 1;
+          if (attempts < 100) timer = setTimeout(() => void load(), 3000);
+          return;
+        }
         setRows(buildLocalInvoiceRows(invoices, suppliers));
         setLocal(true);
       } catch {
         // The server-rendered table remains visible if the local profile is closed.
       }
-    })();
+    };
+    void load();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [initialRows, initialTotal]);
 
   const filtered = local && statusFilter ? rows.filter((row) => row.status === statusFilter) : rows;
   const total = local ? filtered.length : initialTotal;

@@ -29,7 +29,7 @@ export function KycDecision({
   t: Dictionary;
   kycId: string;
   returnTo?: string;
-  onDecided?: () => void;
+  onDecided?: (decision: "verify" | "reject") => void;
 }) {
   const k = t.gold.kyc;
   const [verifyState, verifyAction] = useActionState<GoldActionState, FormData>(
@@ -51,7 +51,7 @@ export function KycDecision({
     if (!bridge) return false;
     try {
       await bridge.decideKyc({ id: kycId, decision, note });
-      onDecided?.();
+      onDecided?.(decision);
       return true;
     } catch (error) {
       setOfflineMessage(errorMessage(error));

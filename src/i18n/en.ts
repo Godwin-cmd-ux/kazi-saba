@@ -1421,6 +1421,7 @@ export const en = {
     title: "Procurement",
     body: "Requisitions, sourcing, purchase orders, goods receipts and supplier invoices — controlled end to end.",
     back: "Back to procurement",
+    savedOffline: "Saved on this computer. It uploads to the central database when the connection returns.",
     overview: {
       title: "Procurement overview",
       body: "The PMU controls the purchasing lifecycle: requisition, review, RFQ, quotation evaluation, purchase order, goods receipt and three-way matched supplier payment.",
@@ -1773,6 +1774,7 @@ export const en = {
     title: "Gold Unit",
     body: "Licensed gold purchases, verified custody, transfers, sales and the regulatory transaction register.",
     back: "Back to Gold Unit",
+    savedOffline: "Saved on this computer. It uploads to the central database when the connection returns.",
     paymentMethods: {
       CASH: "Cash",
       BANK_TRANSFER: "Bank transfer",

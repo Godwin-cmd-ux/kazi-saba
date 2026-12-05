@@ -28,6 +28,7 @@ export type RequisitionDetailLine = {
   unit: string | null;
   estimatedUnitPrice: string;
   lineTotal: string;
+  sortOrder: number;
 };
 
 export type RequisitionDetailData = {
@@ -150,8 +151,9 @@ export function RequisitionDetailView({
             unit: nullable(line.unit),
             estimatedUnitPrice: String(line.estimatedUnitPrice ?? "0"),
             lineTotal: String(line.lineTotal ?? "0"),
+            sortOrder: typeof line.sortOrder === "number" ? line.sortOrder : 0,
           }))
-          .sort((a, b) => a.id.localeCompare(b.id)),
+          .sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id)),
         rfq: rfq
           ? {
               id: asString(rfq.id),

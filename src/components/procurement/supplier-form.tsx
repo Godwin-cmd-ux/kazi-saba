@@ -10,7 +10,8 @@ import { Field, Input, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
-import { desktopBridge } from "@/lib/desktop/bridge";
+import { useToast } from "@/components/ui/toast";
+import { desktopBridge, desktopIsOffline } from "@/lib/desktop/bridge";
 
 function errorMessage(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
@@ -26,6 +27,7 @@ export function SupplierForm({ t, cancelHref }: { t: Dictionary; cancelHref: str
   const errors = state.fieldErrors ?? {};
   const f = t.procurement.suppliers.fields;
   const router = useRouter();
+  const { toast } = useToast();
   const [offlineMessage, setOfflineMessage] = useState<string | null>(null);
 
   return (
@@ -55,6 +57,12 @@ export function SupplierForm({ t, cancelHref }: { t: Dictionary; cancelHref: str
               notes: value("notes"),
               isActive: data.get("isActive") !== null,
             });
+            // Offline the supplier register cannot be fetched, so confirm the
+            // local save in place; the outbox uploads it when the connection returns.
+            if (await desktopIsOffline()) {
+              toast("success", t.procurement.savedOffline);
+              return;
+            }
             router.push("/procurement/suppliers?created=1");
           } catch (error) {
             setOfflineMessage(errorMessage(error));

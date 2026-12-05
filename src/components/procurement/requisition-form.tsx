@@ -12,7 +12,8 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
-import { desktopBridge } from "@/lib/desktop/bridge";
+import { useToast } from "@/components/ui/toast";
+import { desktopBridge, desktopIsOffline } from "@/lib/desktop/bridge";
 
 function errorMessage(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
@@ -61,6 +62,7 @@ export function RequisitionForm({
   };
   const total = rows.reduce((sum, row) => sum + lineTotal(row), 0);
   const router = useRouter();
+  const { toast } = useToast();
   const [offlineMessage, setOfflineMessage] = useState<string | null>(null);
 
   return (
@@ -96,6 +98,12 @@ export function RequisitionForm({
                   unitPrice: Number(row.unitPrice),
                 })),
             });
+            // Offline the requisition file cannot be fetched, so confirm the local
+            // save in place; the outbox uploads it when the connection returns.
+            if (await desktopIsOffline()) {
+              toast("success", t.procurement.savedOffline);
+              return;
+            }
             router.push(`/procurement/requisitions/${created.id}`);
           } catch (error) {
             setOfflineMessage(errorMessage(error));

@@ -69,6 +69,7 @@ export default async function RequisitionsPage({
         lineCount: requisition._count.lines,
         estimatedTotal: Number(requisition.estimatedTotal.toString()),
         status: requisition.status,
+        createdAt: requisition.createdAt.toISOString(),
       }))}
     />
   );

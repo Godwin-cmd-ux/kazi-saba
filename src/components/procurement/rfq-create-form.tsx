@@ -8,7 +8,8 @@ import type { Dictionary } from "@/i18n";
 import { Field, Input, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
-import { desktopBridge } from "@/lib/desktop/bridge";
+import { useToast } from "@/components/ui/toast";
+import { desktopBridge, desktopIsOffline } from "@/lib/desktop/bridge";
 
 function errorMessage(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
@@ -23,6 +24,7 @@ export function RfqCreateForm({ t, requisitionId }: { t: Dictionary; requisition
     createRfqAction,
     initialProcState,
   );
+  const { toast } = useToast();
   const [offlineMessage, setOfflineMessage] = useState<string | null>(null);
 
   return (
@@ -45,6 +47,12 @@ export function RfqCreateForm({ t, requisitionId }: { t: Dictionary; requisition
               deadline: value("deadline"),
               notes: value("notes"),
             });
+            // Offline the RFQ file cannot be fetched, so confirm the local save
+            // in place; the outbox uploads it when the connection returns.
+            if (await desktopIsOffline()) {
+              toast("success", t.procurement.savedOffline);
+              return;
+            }
             router.push(`/procurement/rfqs/${created.id}`);
           } catch (error) {
             setOfflineMessage(errorMessage(error));

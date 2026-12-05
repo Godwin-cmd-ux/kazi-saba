@@ -11,7 +11,8 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { purchaseOrderNumber } from "@/lib/procurement/format";
-import { desktopBridge } from "@/lib/desktop/bridge";
+import { useToast } from "@/components/ui/toast";
+import { desktopBridge, desktopIsOffline } from "@/lib/desktop/bridge";
 
 type Po = { id: string; label: string; available: number };
 
@@ -150,6 +151,8 @@ export function SupplierInvoiceForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const { toast } = useToast();
+
   return (
     <form
       action={formAction}
@@ -169,6 +172,12 @@ export function SupplierInvoiceForm({
               amount: Number(amount),
               notes,
             });
+            // Offline the invoice file cannot be fetched, so confirm the local
+            // save in place; the outbox uploads it when the connection returns.
+            if (await desktopIsOffline()) {
+              toast("success", t.procurement.savedOffline);
+              return;
+            }
             router.push(`/procurement/invoices/${created.id}`);
           } catch (error) {
             setOfflineMessage(errorMessage(error));

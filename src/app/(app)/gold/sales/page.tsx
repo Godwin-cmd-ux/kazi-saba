@@ -53,6 +53,7 @@ export default async function SalesListPage({
     fineWeight: Number(row.fineWeight),
     totalTzs: Number(row.totalTzs),
     status: row.status,
+    createdAt: row.createdAt.toISOString(),
   }));
 
   return (

@@ -60,6 +60,18 @@ function asString(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
+/** The signed-in name, so an offline decision shows who made it. */
+async function bridgeFullName(): Promise<string | null> {
+  const bridge = desktopBridge();
+  if (!bridge) return null;
+  try {
+    const status = await bridge.getStatus();
+    return status.auth.fullName;
+  } catch {
+    return null;
+  }
+}
+
 function fromRecord(row: Record<string, unknown>, fallback: KycDetailRow): KycDetailRow {
   const reviewedAt = asString(row.reviewedAt);
   return {
@@ -101,6 +113,7 @@ export function KycDetailView({
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const [kyc, setKyc] = useState(initialKyc);
   const [purchases, setPurchases] = useState(initialPurchases);
+  const [toast, setToast] = useState<string | null>(savedMessage);
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
@@ -158,7 +171,7 @@ export function KycDetailView({
         backLabel={k.backToList}
       />
 
-      {savedMessage ? <FlashToast>{savedMessage}</FlashToast> : null}
+      {toast ? <FlashToast>{toast}</FlashToast> : null}
 
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
@@ -291,7 +304,18 @@ export function KycDetailView({
                   <KycDecision
                     t={t}
                     kycId={kyc.id}
-                    onDecided={() => setVersion((value) => value + 1)}
+                    onDecided={(decision) => {
+                      setToast(
+                        decision === "verify" ? k.savedVerified : k.savedRejected,
+                      );
+                      void (async () => {
+                        const name = await bridgeFullName();
+                        if (name) {
+                          setKyc((current) => ({ ...current, reviewedByName: name }));
+                        }
+                        setVersion((value) => value + 1);
+                      })();
+                    }}
                   />
                 ) : (
                   <p className="text-[12.5px] text-muted">{t.gold.validation.notAllowed}</p>

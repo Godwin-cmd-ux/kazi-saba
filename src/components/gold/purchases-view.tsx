@@ -29,6 +29,7 @@ export type PurchaseListRow = {
   unitPriceTzs: number;
   netPayable: number;
   status: string;
+  createdAt: string | null;
 };
 
 function asString(value: unknown): string {
@@ -58,8 +59,13 @@ export function buildLocalPurchaseRows(
       unitPriceTzs: toNumber(row.unitPriceTzs),
       netPayable: toNumber(row.netPayable),
       status: asString(row.status) || "SUBMITTED",
+      createdAt: asString(row.createdAt) || null,
     }))
-    .sort((a, b) => b.purchaseDate.localeCompare(a.purchaseDate) || b.id.localeCompare(a.id));
+    .sort((a, b) => {
+      const byDate = b.purchaseDate.localeCompare(a.purchaseDate);
+      if (byDate !== 0) return byDate;
+      return (b.createdAt ?? "").localeCompare(a.createdAt ?? "");
+    });
 }
 
 export function PurchasesView({
@@ -91,24 +97,36 @@ export function PurchasesView({
   useEffect(() => {
     const bridge = desktopBridge();
     if (!bridge) return;
+    // An empty snapshot must not blank a register the server already rendered;
+    // keep the server rows and look again until the local mirror fills.
+    const keepServerRows = initialRows.length > 0 || initialTotal > 0;
     let cancelled = false;
-    void (async () => {
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = async () => {
       try {
         const [purchases, kycs] = await Promise.all([
           bridge.listRecords({ resource: "GoldPurchase", limit: 5000 }),
           bridge.listRecords({ resource: "SellerKyc", limit: 5000 }),
         ]);
         if (cancelled) return;
+        if (purchases.length === 0 && keepServerRows) {
+          attempts += 1;
+          if (attempts < 100) timer = setTimeout(() => void load(), 3000);
+          return;
+        }
         setRows(buildLocalPurchaseRows(purchases, kycs));
         setLocal(true);
       } catch {
         // Keep the server-rendered register when no local profile is open.
       }
-    })();
+    };
+    void load();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [initialRows, initialTotal]);
 
   const filtered = local
     ? statusFilter
@@ -278,14 +296,42 @@ export function PurchasesView({
         )}
 
         {!printMode ? (
-          <Pagination
-            page={currentPage}
-            totalPages={totalPages}
-            basePath="/gold/purchases"
-            params={{ status: statusFilter, page: String(currentPage) }}
-            previousLabel={t.common.previous}
-            nextLabel={t.common.next}
-          />
+          <div className="print-hidden">
+            {local ? (
+              totalPages > 1 ? (
+                <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-3.5">
+                  <button
+                    type="button"
+                    className={buttonClasses({ variant: "secondary", size: "sm" })}
+                    disabled={currentPage <= 1}
+                    onClick={() => setPage(Math.max(1, currentPage - 1))}
+                  >
+                    {t.common.previous}
+                  </button>
+                  <span className="text-[12px] text-muted">
+                    {currentPage} / {totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    className={buttonClasses({ variant: "secondary", size: "sm" })}
+                    disabled={currentPage >= totalPages}
+                    onClick={() => setPage(Math.min(totalPages, currentPage + 1))}
+                  >
+                    {t.common.next}
+                  </button>
+                </div>
+              ) : null
+            ) : (
+              <Pagination
+                page={initialPage}
+                totalPages={totalPages}
+                basePath="/gold/purchases"
+                params={{ status: statusFilter, page: String(initialPage) }}
+                previousLabel={t.common.previous}
+                nextLabel={t.common.next}
+              />
+            )}
+          </div>
         ) : null}
       </section>
     </div>

@@ -198,8 +198,18 @@ export function InventoryView({
   useEffect(() => {
     const bridge = desktopBridge();
     if (!bridge) return;
+    // An empty snapshot must not blank custody the server already rendered;
+    // keep the server figures and look again until the local mirror fills.
+    const keepServerRows =
+      initialLotCount > 0 ||
+      initialLots.length > 0 ||
+      initialMovements.length > 0 ||
+      initialCustody.fine !== 0 ||
+      initialCustody.gross !== 0;
     let cancelled = false;
-    void (async () => {
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = async () => {
       try {
         const [departments, locations, lots, movements, purchases, kycs] = await Promise.all([
           bridge.listRecords({ resource: "Department", limit: 200 }),
@@ -210,17 +220,24 @@ export function InventoryView({
           bridge.listRecords({ resource: "SellerKyc", limit: 5_000 }),
         ]);
         if (cancelled) return;
+        if (lots.length === 0 && movements.length === 0 && keepServerRows) {
+          attempts += 1;
+          if (attempts < 100) timer = setTimeout(() => void load(), 3000);
+          return;
+        }
         setLocal(
           buildLocalInventory({ departments, locations, lots, movements, purchases, kycs }),
         );
       } catch {
         // Keep the server-rendered inventory when no local profile is open.
       }
-    })();
+    };
+    void load();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [initialCustody.fine, initialCustody.gross, initialLotCount, initialLots.length, initialMovements.length]);
 
   const custody = local?.custody ?? initialCustody;
   const lotCount = local?.lotCount ?? initialLotCount;

@@ -55,6 +55,7 @@ export default async function TransfersPage({
     toName: row.toLocation.name,
     fineWeight: Number(row.fineWeight),
     status: row.status,
+    createdAt: row.createdAt.toISOString(),
   }));
 
   return (

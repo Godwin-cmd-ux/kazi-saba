@@ -11,7 +11,8 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { purchaseOrderNumber } from "@/lib/procurement/format";
-import { desktopBridge } from "@/lib/desktop/bridge";
+import { useToast } from "@/components/ui/toast";
+import { desktopBridge, desktopIsOffline } from "@/lib/desktop/bridge";
 
 type PoLine = { id: string; description: string; ordered: number; remaining: number };
 type Po = { id: string; label: string; lines: PoLine[] };
@@ -123,6 +124,8 @@ export function GoodsReceiptForm({ t, purchaseOrders }: { t: Dictionary; purchas
     };
   }, []);
 
+  const { toast } = useToast();
+
   const setQuantity = (lineId: string, value: string) => {
     setQuantities((prev) => ({ ...prev, [lineId]: value }));
   };
@@ -148,6 +151,12 @@ export function GoodsReceiptForm({ t, purchaseOrders }: { t: Dictionary; purchas
                 .map(([poLineId, quantity]) => ({ poLineId, quantity: Number(quantity) }))
                 .filter((line) => Number.isFinite(line.quantity) && line.quantity > 0),
             });
+            // Offline the receipt file cannot be fetched, so confirm the local
+            // save in place; the outbox uploads it when the connection returns.
+            if (await desktopIsOffline()) {
+              toast("success", t.procurement.savedOffline);
+              return;
+            }
             router.push(`/procurement/receipts/${created.id}`);
           } catch (error) {
             setOfflineMessage(errorMessage(error));

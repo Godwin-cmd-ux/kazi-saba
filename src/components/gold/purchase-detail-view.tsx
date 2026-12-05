@@ -72,6 +72,18 @@ function toNumber(value: unknown): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+/** The signed-in name, so an offline receipt shows who confirmed it. */
+async function bridgeFullName(): Promise<string | null> {
+  const bridge = desktopBridge();
+  if (!bridge) return null;
+  try {
+    const status = await bridge.getStatus();
+    return status.auth.fullName;
+  } catch {
+    return null;
+  }
+}
+
 type LocalClearance = {
   status: "PENDING" | "CLEARED" | "REJECTED";
   requestedAt: string | null;
@@ -104,6 +116,7 @@ export function PurchaseDetailView({
   const [purchase, setPurchase] = useState(initialPurchase);
   const [locations, setLocations] = useState<PurchaseLocation[]>(initialLocations);
   const [clearanceLocal, setClearanceLocal] = useState<LocalClearance | null>(null);
+  const [toast, setToast] = useState<string | null>(savedMessage);
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
@@ -215,7 +228,7 @@ export function PurchaseDetailView({
         />
       </div>
 
-      {savedMessage ? <FlashToast>{savedMessage}</FlashToast> : null}
+      {toast ? <FlashToast>{toast}</FlashToast> : null}
 
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
@@ -317,7 +330,16 @@ export function PurchaseDetailView({
                       id: location.id,
                       label: `${location.name} (${location.code})`,
                     }))}
-                    onReceived={() => setVersion((value) => value + 1)}
+                    onReceived={() => {
+                      setToast(p.savedReceived);
+                      void (async () => {
+                        const name = await bridgeFullName();
+                        if (name) {
+                          setPurchase((current) => ({ ...current, receivedByName: name }));
+                        }
+                        setVersion((value) => value + 1);
+                      })();
+                    }}
                   />
                 ) : (
                   <p className="text-[12.5px] text-muted">{t.gold.validation.notAllowed}</p>

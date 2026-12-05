@@ -27,6 +27,7 @@ export type RequisitionListRow = {
   lineCount: number;
   estimatedTotal: number;
   status: string;
+  createdAt: string | null;
 };
 
 function asString(value: unknown): string {
@@ -79,11 +80,13 @@ export function buildLocalRequisitionRows(
         lineCount: counts.get(id) ?? 0,
         estimatedTotal: toNumber(row.estimatedTotal),
         status: asString(row.status) || "SUBMITTED",
+        createdAt: toDateString(row.createdAt),
       };
     })
     .sort((a, b) => {
       const byDate = b.requestDate.localeCompare(a.requestDate);
-      return byDate !== 0 ? byDate : b.id.localeCompare(a.id);
+      if (byDate !== 0) return byDate;
+      return (b.createdAt ?? "").localeCompare(a.createdAt ?? "");
     });
 }
 
@@ -123,8 +126,13 @@ export function RequisitionsView({
   useEffect(() => {
     const bridge = desktopBridge();
     if (!bridge) return;
+    // An empty snapshot must not blank a register the server already rendered;
+    // keep the server rows and look again until the local mirror fills.
+    const keepServerRows = initialRows.length > 0 || initialTotal > 0;
     let cancelled = false;
-    void (async () => {
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = async () => {
       try {
         const [requisitions, lines, departments] = await Promise.all([
           bridge.listRecords({ resource: "Requisition", limit: 5000 }),
@@ -132,16 +140,23 @@ export function RequisitionsView({
           bridge.listRecords({ resource: "Department", limit: 500 }).catch(() => []),
         ]);
         if (cancelled) return;
+        if (requisitions.length === 0 && keepServerRows) {
+          attempts += 1;
+          if (attempts < 100) timer = setTimeout(() => void load(), 3000);
+          return;
+        }
         setRows(buildLocalRequisitionRows(requisitions, lines, departments, locale));
         setLocal(true);
       } catch {
         // The server-rendered table remains visible if the local profile is closed.
       }
-    })();
+    };
+    void load();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, [locale]);
+  }, [initialRows, initialTotal, locale]);
 
   const filtered = useMemo(
     () => (local ? filterRequisitionRows(rows, statusFilter) : rows),

@@ -1424,6 +1424,7 @@ export const sw: Dictionary = {
     title: "Ununuzi",
     body: "Maombi ya ununuzi, uagizaji, maagizo ya ununuzi, mapokezi ya bidhaa na ankara za wasambazaji — kwa udhibiti kamili.",
     back: "Rudi kwenye ununuzi",
+    savedOffline: "Imehifadhiwa kwenye kompyuta hii. Itatumwa kwenye hifadhidata kuu mtandao unaporejea.",
     overview: {
       title: "Muhtasari wa ununuzi",
       body: "Kitengo cha Ununuzi kinasimamia mzunguko mzima: ombi, mapitio, RFQ, tathmini ya nukuu, agizo la ununuzi, mapokezi ya bidhaa na malipo ya msambazaji yenye ulinganisho wa hatua tatu.",
@@ -1776,6 +1777,7 @@ export const sw: Dictionary = {
     title: "Kitengo cha Dhahabu",
     body: "Ununuzi wenye leseni, hifadhi iliyothibitishwa, uhamishaji, mauzo na rejista ya kisheria ya miamala ya dhahabu.",
     back: "Rudi kwenye Kitengo cha Dhahabu",
+    savedOffline: "Imehifadhiwa kwenye kompyuta hii. Itatumwa kwenye hifadhidata kuu mtandao unaporejea.",
     paymentMethods: {
       CASH: "Fedha taslimu",
       BANK_TRANSFER: "Uhamisho wa benki",

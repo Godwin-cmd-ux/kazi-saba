@@ -51,6 +51,18 @@ function toNumber(value: unknown): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+/** The signed-in name, so an offline receipt shows who confirmed it. */
+async function bridgeFullName(): Promise<string | null> {
+  const bridge = desktopBridge();
+  if (!bridge) return null;
+  try {
+    const status = await bridge.getStatus();
+    return status.auth.fullName;
+  } catch {
+    return null;
+  }
+}
+
 /** The transfer file, rebuilt from the local snapshot while offline. */
 export function TransferDetailView({
   t,
@@ -72,6 +84,7 @@ export function TransferDetailView({
   const tr = t.gold.transfers;
   const localeKey = locale === "sw" ? "sw-TZ" : "en-GB";
   const [transfer, setTransfer] = useState(initialTransfer);
+  const [toast, setToast] = useState<string | null>(savedMessage);
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
@@ -135,7 +148,7 @@ export function TransferDetailView({
         backLabel={tr.backToList}
       />
 
-      {savedMessage ? <FlashToast>{savedMessage}</FlashToast> : null}
+      {toast ? <FlashToast>{toast}</FlashToast> : null}
 
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
@@ -184,7 +197,16 @@ export function TransferDetailView({
                   <TransferReceiveForm
                     t={t}
                     transferId={transfer.id}
-                    onReceived={() => setVersion((value) => value + 1)}
+                    onReceived={() => {
+                      setToast(tr.savedReceived);
+                      void (async () => {
+                        const name = await bridgeFullName();
+                        if (name) {
+                          setTransfer((current) => ({ ...current, receivedByName: name }));
+                        }
+                        setVersion((value) => value + 1);
+                      })();
+                    }}
                   />
                 ) : (
                   <p className="text-[12.5px] text-muted">{t.gold.validation.notAllowed}</p>

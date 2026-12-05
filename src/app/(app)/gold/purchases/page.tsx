@@ -54,6 +54,7 @@ export default async function PurchasesPage({
     unitPriceTzs: Number(row.unitPriceTzs),
     netPayable: Number(row.netPayable),
     status: row.status,
+    createdAt: row.createdAt.toISOString(),
   }));
 
   return (

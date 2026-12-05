@@ -102,6 +102,7 @@ export default async function PurchaseOrderDetailPage({
                 quantity: line.quantity.toString(),
                 unitPrice: line.unitPrice.toString(),
                 lineTotal: line.lineTotal.toString(),
+                sortOrder: line.sortOrder,
               })),
               receipts: po.receipts.map((receipt) => ({
                 id: receipt.id,
@@ -113,6 +114,7 @@ export default async function PurchaseOrderDetailPage({
                 id: invoice.id,
                 seq: invoice.seq,
                 invoiceNumber: invoice.invoiceNumber,
+                invoiceDate: invoice.invoiceDate.toISOString(),
                 amount: invoice.amount.toString(),
                 status: invoice.status,
               })),

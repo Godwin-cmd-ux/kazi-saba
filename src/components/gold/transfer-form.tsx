@@ -12,7 +12,8 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { ActionErrorToast } from "@/components/ui/flash-toast";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
-import { desktopBridge } from "@/lib/desktop/bridge";
+import { useToast } from "@/components/ui/toast";
+import { desktopBridge, desktopIsOffline } from "@/lib/desktop/bridge";
 
 function errorMessage(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
@@ -38,6 +39,7 @@ export function TransferForm({
 }) {
   const tr = t.gold.transfers;
   const router = useRouter();
+  const { toast } = useToast();
   const [state, formAction] = useActionState<GoldActionState, FormData>(
     createTransferAction,
     initialGoldState,
@@ -60,7 +62,8 @@ export function TransferForm({
         const bridge = desktopBridge();
         if (!bridge) return;
         event.preventDefault();
-        const data = new FormData(event.currentTarget);
+        const element = event.currentTarget;
+        const data = new FormData(element);
         const value = (key: string) => {
           const entry = data.get(key);
           return typeof entry === "string" ? entry : "";
@@ -75,6 +78,16 @@ export function TransferForm({
               purity: Number(value("purity")),
               notes: value("notes"),
             });
+            // Offline the transfer register cannot be fetched, so confirm the
+            // local save in place; the outbox uploads it when the connection returns.
+            if (await desktopIsOffline()) {
+              toast("success", t.gold.savedOffline);
+              element.reset();
+              setFromId("");
+              setGross("");
+              setPurity("");
+              return;
+            }
             router.push("/gold/transfers?created=1");
           } catch (error) {
             setOfflineMessage(errorMessage(error));

@@ -28,6 +28,7 @@ export type PurchaseOrderDetailLine = {
   quantity: string;
   unitPrice: string;
   lineTotal: string;
+  sortOrder: number;
 };
 
 export type PurchaseOrderDetailData = {
@@ -47,7 +48,14 @@ export type PurchaseOrderDetailData = {
   total: string;
   lines: PurchaseOrderDetailLine[];
   receipts: { id: string; seq: number | null; receivedAt: string; status: string }[];
-  invoices: { id: string; seq: number | null; invoiceNumber: string; amount: string; status: string }[];
+  invoices: {
+    id: string;
+    seq: number | null;
+    invoiceNumber: string;
+    invoiceDate: string;
+    amount: string;
+    status: string;
+  }[];
 };
 
 export type PurchaseOrderClearanceData = {
@@ -165,8 +173,9 @@ export function PurchaseOrderDetailView({
             quantity: String(line.quantity ?? "0"),
             unitPrice: String(line.unitPrice ?? "0"),
             lineTotal: String(line.lineTotal ?? "0"),
+            sortOrder: typeof line.sortOrder === "number" ? line.sortOrder : 0,
           }))
-          .sort((a, b) => a.id.localeCompare(b.id)),
+          .sort((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id)),
         receipts: receipts
           .map((receipt) => ({
             id: asString(receipt.id),
@@ -180,10 +189,11 @@ export function PurchaseOrderDetailView({
             id: asString(invoice.id),
             seq: typeof invoice.seq === "number" ? invoice.seq : null,
             invoiceNumber: asString(invoice.invoiceNumber),
+            invoiceDate: toDateString(invoice.invoiceDate) ?? "",
             amount: String(invoice.amount ?? "0"),
             status: asString(invoice.status) || "SUBMITTED",
           }))
-          .sort((a, b) => b.id.localeCompare(a.id)),
+          .sort((a, b) => b.invoiceDate.localeCompare(a.invoiceDate) || b.id.localeCompare(a.id)),
       });
 
       setLocalClearance(

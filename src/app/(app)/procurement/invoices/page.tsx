@@ -61,6 +61,7 @@ export default async function SupplierInvoicesPage({
         invoiceDate: invoice.invoiceDate.toISOString(),
         amount: Number(invoice.amount.toString()),
         status: invoice.status,
+        createdAt: invoice.createdAt.toISOString(),
       }))}
     />
   );

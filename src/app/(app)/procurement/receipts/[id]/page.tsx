@@ -77,6 +77,7 @@ export default async function GoodsReceiptDetailPage({
                 description: line.poLine.description,
                 ordered: line.poLine.quantity.toString(),
                 quantity: line.quantity.toString(),
+                createdAt: line.createdAt.toISOString(),
               })),
             }
           : null

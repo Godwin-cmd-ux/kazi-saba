@@ -26,6 +26,7 @@ export type RfqListRow = {
   requisitionPurpose: string;
   quotationCount: number;
   status: string;
+  createdAt: string | null;
 };
 
 function asString(value: unknown): string {
@@ -64,11 +65,13 @@ export function buildLocalRfqRows(
         requisitionPurpose: purposes.get(asString(row.requisitionId)) ?? "—",
         quotationCount: counts.get(id) ?? 0,
         status: asString(row.status) || "OPEN",
+        createdAt: toDateString(row.createdAt),
       };
     })
     .sort((a, b) => {
       const byDate = b.issuedAt.localeCompare(a.issuedAt);
-      return byDate !== 0 ? byDate : b.id.localeCompare(a.id);
+      if (byDate !== 0) return byDate;
+      return (b.createdAt ?? "").localeCompare(a.createdAt ?? "");
     });
 }
 
@@ -103,8 +106,13 @@ export function RfqsView({
   useEffect(() => {
     const bridge = desktopBridge();
     if (!bridge) return;
+    // An empty snapshot must not blank a register the server already rendered;
+    // keep the server rows and look again until the local mirror fills.
+    const keepServerRows = initialRows.length > 0 || initialTotal > 0;
     let cancelled = false;
-    void (async () => {
+    let attempts = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = async () => {
       try {
         const [rfqs, requisitions, quotations] = await Promise.all([
           bridge.listRecords({ resource: "Rfq", limit: 5000 }),
@@ -112,16 +120,23 @@ export function RfqsView({
           bridge.listRecords({ resource: "Quotation", limit: 20000 }),
         ]);
         if (cancelled) return;
+        if (rfqs.length === 0 && keepServerRows) {
+          attempts += 1;
+          if (attempts < 100) timer = setTimeout(() => void load(), 3000);
+          return;
+        }
         setRows(buildLocalRfqRows(rfqs, requisitions, quotations));
         setLocal(true);
       } catch {
         // The server-rendered table remains visible if the local profile is closed.
       }
-    })();
+    };
+    void load();
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
     };
-  }, []);
+  }, [initialRows, initialTotal]);
 
   const filtered = useMemo(
     () => (local ? filterRfqRows(rows, statusFilter) : rows),
