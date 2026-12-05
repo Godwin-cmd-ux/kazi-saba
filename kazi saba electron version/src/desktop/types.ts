@@ -99,6 +99,15 @@ export type DesktopRecordGetArgs = {
 };
 
 /** Company tax assessment and payment facts accepted from the tax screen. */
+export type DesktopTaxCalculationInput = {
+  taxType: "CIT" | "VAT" | "WHT" | "SDL";
+  ruleKey: string;
+  periodStart: string;
+  periodEnd: string;
+  notes?: string;
+  inputs: Record<string, unknown>;
+};
+
 export type DesktopTaxAssessmentInput = {
   calculationId: string;
   assessedAmount: number;
@@ -795,6 +804,7 @@ export type KazisabaDesktopApi = {
   recalculatePayrollRun(input: { runId: string }): Promise<{ id: string }>;
   submitPayrollRun(input: { runId: string }): Promise<{ id: string }>;
   postPayrollRun(input: { runId: string }): Promise<{ id: string }>;
+  createCompanyTaxCalculation(input: DesktopTaxCalculationInput): Promise<{ id: string }>;
   recordTaxAssessment(input: DesktopTaxAssessmentInput): Promise<{ id: string }>;
   recordTaxPayment(input: DesktopTaxPaymentInput): Promise<{ id: string }>;
   listSystemMembership(): Promise<DesktopSystemMembershipPayload>;

@@ -5,6 +5,52 @@ export const COMPANY_TAX_TYPES = ["CIT", "VAT", "WHT", "SDL"] as const;
 export type CompanyTaxType = (typeof COMPANY_TAX_TYPES)[number];
 export type CompanyTaxStatus = "DRAFT" | "ESTIMATED" | "ASSESSED" | "PAID";
 
+/**
+ * The estimate form, the server action and the desktop client must agree on
+ * exactly which fields make up a calculation's inputs.
+ */
+export const COMPANY_TAX_INPUT_KEYS = [
+  "totalIncome",
+  "deductibleExpenses",
+  "capitalAllowances",
+  "nonDeductibleAddbacks",
+  "otherAdjustments",
+  "eligibleLossesBroughtForward",
+  "eligibleTaxCredits",
+  "salesAmount",
+  "allowableInputTaxCredits",
+  "otherOutputTax",
+  "otherVatAdjustments",
+  "withheldOutputTax",
+  "grossPayment",
+  "exemptPortion",
+  "grossEmoluments",
+] as const;
+export const COMPANY_TAX_CHECK_KEYS = [
+  "lossEligibilityConfirmed",
+  "incomeClassificationConfirmed",
+  "miningLossReliefEligibilityConfirmed",
+  "withheldCertificateConfirmed",
+  "discountSupplyConfirmed",
+  "withholdingClassConfirmed",
+  "treatyReliefChecked",
+] as const;
+export const COMPANY_TAX_TEXT_KEYS = [
+  "lossReliefRegime",
+  "recipientResidence",
+  "paymentCategory",
+] as const;
+
+/** Only TRA's own published pages may back a tax rule. */
+export function isOfficialTanzaniaSource(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && (url.hostname === "go.tz" || url.hostname.endsWith(".go.tz"));
+  } catch {
+    return false;
+  }
+}
+
 type DateLike = Date | string;
 type JsonObject = Record<string, unknown>;
 

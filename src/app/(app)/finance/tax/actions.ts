@@ -15,9 +15,13 @@ import { assertDepartmentAccess } from "@/lib/hr/access";
 import type { FinanceActionState } from "@/lib/finance/form-state";
 import { withSerializable } from "@/lib/finance/ledger";
 import {
+  COMPANY_TAX_CHECK_KEYS,
+  COMPANY_TAX_INPUT_KEYS,
+  COMPANY_TAX_TEXT_KEYS,
   COMPANY_TAX_TYPES,
   buildTaxSnapshot,
   calculateCompanyTax,
+  isOfficialTanzaniaSource,
   calculationOutstanding,
   money,
   parseTaxDate,
@@ -31,16 +35,9 @@ import {
 const MAX_AMOUNT = 100_000_000_000_000;
 const MONEY_INPUT = z.number().finite().min(0).max(MAX_AMOUNT);
 const DATE_INPUT = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const CALCULATION_INPUT_KEYS = [
-  "totalIncome", "deductibleExpenses", "capitalAllowances", "nonDeductibleAddbacks", "otherAdjustments",
-  "eligibleLossesBroughtForward", "eligibleTaxCredits", "salesAmount", "allowableInputTaxCredits",
-  "otherOutputTax", "otherVatAdjustments", "withheldOutputTax", "grossPayment", "exemptPortion", "grossEmoluments",
-] as const;
-const CHECK_INPUT_KEYS = [
-  "lossEligibilityConfirmed", "incomeClassificationConfirmed", "miningLossReliefEligibilityConfirmed",
-  "withheldCertificateConfirmed", "discountSupplyConfirmed", "withholdingClassConfirmed", "treatyReliefChecked",
-] as const;
-const TEXT_INPUT_KEYS = ["lossReliefRegime", "recipientResidence", "paymentCategory"] as const;
+const CALCULATION_INPUT_KEYS = COMPANY_TAX_INPUT_KEYS;
+const CHECK_INPUT_KEYS = COMPANY_TAX_CHECK_KEYS;
+const TEXT_INPUT_KEYS = COMPANY_TAX_TEXT_KEYS;
 
 type TaxRuleRow = {
   id: string;
@@ -141,14 +138,7 @@ function revalidateTax(path?: string) {
   if (path) revalidatePath(path);
 }
 
-function officialTanzaniaSource(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" && (url.hostname === "go.tz" || url.hostname.endsWith(".go.tz"));
-  } catch {
-    return false;
-  }
-}
+const officialTanzaniaSource = isOfficialTanzaniaSource;
 
 const calculationSchema = z.object({
   taxType: z.enum(COMPANY_TAX_TYPES),

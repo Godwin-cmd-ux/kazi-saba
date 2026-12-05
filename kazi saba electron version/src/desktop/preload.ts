@@ -293,6 +293,7 @@ const api: KazisabaDesktopApi = {
   recalculatePayrollRun: (input) => ipcRenderer.invoke("desktop:fin:payroll:recalculate", input),
   submitPayrollRun: (input) => ipcRenderer.invoke("desktop:fin:payroll:submit", input),
   postPayrollRun: (input) => ipcRenderer.invoke("desktop:fin:payroll:post", input),
+  createCompanyTaxCalculation: (input) => ipcRenderer.invoke("desktop:fin:tax:create", input),
   recordTaxAssessment: (input) => ipcRenderer.invoke("desktop:fin:tax:assess", input),
   recordTaxPayment: (input) => ipcRenderer.invoke("desktop:fin:tax:pay", input),
   listSystemMembership: () =>

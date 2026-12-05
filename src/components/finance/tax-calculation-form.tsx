@@ -7,7 +7,15 @@ import { ExternalLink, TriangleAlert } from "lucide-react";
 import type { Dictionary } from "@/i18n";
 import { createCompanyTaxCalculationAction } from "@/app/(app)/finance/tax/actions";
 import { initialFinanceState, type FinanceActionState } from "@/lib/finance/form-state";
-import { COMPANY_TAX_TYPES, type CompanyTaxType } from "@/lib/finance/tax";
+import {
+  COMPANY_TAX_CHECK_KEYS,
+  COMPANY_TAX_INPUT_KEYS,
+  COMPANY_TAX_TEXT_KEYS,
+  COMPANY_TAX_TYPES,
+  type CompanyTaxType,
+} from "@/lib/finance/tax";
+import { desktopBridge, desktopIsOffline } from "@/lib/desktop/bridge";
+import { useToast } from "@/components/ui/toast";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonClasses } from "@/components/ui/button";
@@ -65,6 +73,27 @@ function SignedField({ t, name, label }: { t: TaxCopy; name: string; label: stri
   );
 }
 
+/**
+ * The same shape the server action builds from the form, so the desktop values
+ * exactly what a connected save would have valued.
+ */
+function calculationInputs(form: FormData): Record<string, unknown> {
+  const inputs: Record<string, unknown> = {
+    periodStart: String(form.get("periodStart") ?? ""),
+    periodEnd: String(form.get("periodEnd") ?? ""),
+    salesIncludeVat: form.get("salesIncludeVat") === "on",
+  };
+  for (const key of COMPANY_TAX_INPUT_KEYS) {
+    const value = form.get(key);
+    if (value === null || value === "") continue;
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) inputs[key] = parsed;
+  }
+  for (const key of COMPANY_TAX_CHECK_KEYS) inputs[key] = form.get(key) === "on";
+  for (const key of COMPANY_TAX_TEXT_KEYS) inputs[key] = String(form.get(key) ?? "");
+  return inputs;
+}
+
 function CalculationPanel({
   t,
   taxType,
@@ -80,6 +109,13 @@ function CalculationPanel({
 }) {
   const [state, formAction] = useActionState<FinanceActionState, FormData>(createCompanyTaxCalculationAction, initialFinanceState);
   const offline = useDesktopOffline();
+  const { toast } = useToast();
+  const bridge = desktopBridge();
+  // Clients installed before the offline estimate existed have no method here
+  // and keep the needs-connection note below instead of a submit that cannot work.
+  const canQueue = typeof bridge?.createCompanyTaxCalculation === "function";
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [localPending, setLocalPending] = useState(false);
   const [ruleKey, setRuleKey] = useState(rules[0]?.key ?? "");
   const selected = rules.find((rule) => rule.key === ruleKey) ?? rules[0];
   const errors = state.fieldErrors ?? {};
@@ -87,10 +123,42 @@ function CalculationPanel({
   const allowsMiningFloor = selected?.configuration.allowsMiningLossFloor === true;
   const discountSupply = selected?.key === "vat_special_16";
 
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    const form = event.currentTarget;
+    const mightBeOffline = offline || (typeof navigator !== "undefined" && navigator.onLine === false);
+    if (!canQueue || !mightBeOffline) return; // Connected: the server action values and posts it.
+    event.preventDefault();
+    const data = new FormData(form);
+    void (async () => {
+      if (!(await desktopIsOffline())) {
+        formAction(data);
+        return;
+      }
+      setLocalError(null);
+      setLocalPending(true);
+      try {
+        await bridge.createCompanyTaxCalculation!({
+          taxType,
+          ruleKey: String(data.get("ruleKey") ?? ""),
+          periodStart: String(data.get("periodStart") ?? ""),
+          periodEnd: String(data.get("periodEnd") ?? ""),
+          notes: String(data.get("notes") ?? ""),
+          inputs: calculationInputs(data),
+        });
+        toast("success", t.finance.saved.offline);
+      } catch (error) {
+        setLocalError(error instanceof Error ? error.message : t.finance.offlineNote);
+      } finally {
+        setLocalPending(false);
+      }
+    })();
+  };
+
   return (
-    <form action={formAction} className="space-y-5" noValidate>
+    <form action={formAction} onSubmit={onSubmit} className="space-y-5" noValidate>
       <input type="hidden" name="taxType" value={taxType} />
       {state.status === "error" && state.message ? <ActionErrorToast message={state.message} /> : null}
+      {localError ? <ActionErrorToast message={localError} /> : null}
 
       {selected?.missing.length ? (
         <div className="rounded-xl border border-warning/30 bg-warning/10 p-4 text-[12.5px] text-ink">
@@ -235,14 +303,14 @@ function CalculationPanel({
       <div className="rounded-xl border border-navy-100 bg-navy-50/50 p-4 text-[12.5px] text-muted">{t.noFiling}</div>
       <div className="flex flex-col-reverse items-stretch justify-end gap-2 sm:flex-row sm:items-center">
         <Link href="/finance/tax" className={buttonClasses({ variant: "secondary" })}>{t.finance.common.view}</Link>
-        {offline ? (
-          // The estimate is valued against the head office tax rules and posted
-          // there; the desktop has no local copy of those rules to value it.
+        {offline && !canQueue ? (
+          // Older clients have no local tax engine. Say so rather than offering a
+          // submit that cannot reach the head office.
           <p className="max-w-md rounded-lg border border-warning/30 bg-warning/10 p-3 text-[12px] leading-5 text-ink">
             {t.finance.offlineNote}
           </p>
         ) : (
-          <fieldset disabled={blocked} className="min-w-0 sm:w-64">
+          <fieldset disabled={blocked || localPending} className="min-w-0 sm:w-64">
             <SubmitButton pendingLabel={t.common.loading}>{t.createEstimate}</SubmitButton>
           </fieldset>
         )}

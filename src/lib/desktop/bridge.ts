@@ -110,6 +110,12 @@ export type DesktopBridge = {
   recalculatePayrollRun(input: { runId: string }): Promise<{ id: string }>;
   submitPayrollRun(input: { runId: string }): Promise<{ id: string }>;
   postPayrollRun(input: { runId: string }): Promise<{ id: string }>;
+  /**
+   * Values a company-tax estimate from the mirrored rules and profile, stores it
+   * in the local mirror and queues it for the server. Absent on clients built
+   * before the offline estimate existed, so callers must check for it.
+   */
+  createCompanyTaxCalculation?(input: Record<string, unknown>): Promise<{ id: string }>;
   recordTaxAssessment(input: Record<string, unknown>): Promise<{ id: string }>;
   recordTaxPayment(input: Record<string, unknown>): Promise<{ id: string }>;
   decideClearance(input: {

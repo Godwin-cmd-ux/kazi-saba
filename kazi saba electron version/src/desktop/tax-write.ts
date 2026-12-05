@@ -1,3 +1,17 @@
+import {
+  buildTaxSnapshot,
+  calculateCompanyTax,
+  COMPANY_TAX_CHECK_KEYS,
+  COMPANY_TAX_INPUT_KEYS,
+  COMPANY_TAX_TEXT_KEYS,
+  COMPANY_TAX_TYPES,
+  isOfficialTanzaniaSource,
+  parseTaxDate,
+  type CompanyTaxProfile,
+  type CompanyTaxType,
+  type EffectiveTaxRule,
+} from "./tax-engine.js";
+
 export class TaxWriteError extends Error {
   readonly fieldErrors: Record<string, string[]>;
 
@@ -150,6 +164,135 @@ export function taxPaymentRow(
     status: paidAmount >= assessed ? "PAID" : "ASSESSED",
     updatedById: options.userId,
   };
+}
+
+export type TaxCalculationInput = {
+  taxType: CompanyTaxType;
+  ruleKey: string;
+  periodStart: string;
+  periodEnd: string;
+  notes: string | null;
+  inputs: Record<string, unknown>;
+};
+
+function dateOnly(raw: Record<string, unknown>, key: string): string {
+  const value = text(raw, key).slice(0, 10);
+  return parseTaxDate(value) ? value : "";
+}
+
+function calculationInputs(raw: unknown, periodStart: string, periodEnd: string): Record<string, unknown> {
+  const source =
+    typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const inputs: Record<string, unknown> = {
+    periodStart,
+    periodEnd,
+    salesIncludeVat: source.salesIncludeVat === true,
+  };
+  for (const key of COMPANY_TAX_INPUT_KEYS) {
+    const value = source[key];
+    if (value === undefined || value === null || value === "") continue;
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) inputs[key] = parsed;
+  }
+  for (const key of COMPANY_TAX_CHECK_KEYS) inputs[key] = source[key] === true;
+  for (const key of COMPANY_TAX_TEXT_KEYS) inputs[key] = typeof source[key] === "string" ? (source[key] as string).trim() : "";
+  return inputs;
+}
+
+/** A company-tax estimate created while offline, before it is valued locally. */
+export function parseTaxCalculationInput(input: unknown): TaxCalculationInput {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    throw new TaxWriteError("Invalid calculation payload");
+  }
+  const raw = input as Record<string, unknown>;
+  const fieldErrors: Record<string, string[]> = {};
+  const taxType = text(raw, "taxType");
+  if (!(COMPANY_TAX_TYPES as readonly string[]).includes(taxType)) {
+    fieldErrors.taxType = ["Choose a valid tax type."];
+  }
+  const ruleKey = text(raw, "ruleKey");
+  if (ruleKey.length < 2 || ruleKey.length > 100) fieldErrors.ruleKey = ["Choose the rule in force."];
+  const periodStart = dateOnly(raw, "periodStart");
+  if (!periodStart) fieldErrors.periodStart = ["Select a valid period start."];
+  const periodEnd = dateOnly(raw, "periodEnd");
+  if (!periodEnd) fieldErrors.periodEnd = ["Select a valid period end."];
+  if (periodStart && periodEnd && periodStart > periodEnd) {
+    fieldErrors.periodEnd = ["The period must end on or after it starts."];
+  }
+  const notes = text(raw, "notes").slice(0, 2000) || null;
+  if (Object.keys(fieldErrors).length > 0) {
+    throw new TaxWriteError("Please correct the highlighted fields.", fieldErrors);
+  }
+  return {
+    taxType: taxType as CompanyTaxType,
+    ruleKey,
+    periodStart,
+    periodEnd,
+    notes,
+    inputs: calculationInputs(raw.inputs, periodStart, periodEnd),
+  };
+}
+
+/**
+ * Values the estimate against the mirrored rule and profile, so the offline
+ * register can show the same figures the server will recompute on sync.
+ * The row carries the server's own payload: only the inputs the server needs,
+ * never the local amounts it must recalculate for itself.
+ */
+export function localCalculationRow(
+  input: TaxCalculationInput,
+  rule: EffectiveTaxRule,
+  profile: CompanyTaxProfile,
+  options: { id: string; userId: string },
+): { row: Record<string, unknown>; serverPayload: Record<string, unknown> } {
+  if (!isOfficialTanzaniaSource(String(rule.sourceUrl ?? ""))) {
+    throw new TaxWriteError("The selected rule is not backed by an official TRA source.");
+  }
+  const calculation = calculateCompanyTax(input.taxType, rule, profile, input.inputs);
+  const snapshot = buildTaxSnapshot(rule, profile, calculation);
+  const row: Record<string, unknown> = {
+    id: options.id,
+    taxType: input.taxType,
+    periodStart: `${input.periodStart}T00:00:00.000Z`,
+    periodEnd: `${input.periodEnd}T00:00:00.000Z`,
+    status: "ESTIMATED",
+    baseAmount: String(calculation.baseAmount),
+    deductions: String(calculation.deductions),
+    adjustments: String(calculation.adjustments),
+    taxableAmount: String(calculation.taxableAmount),
+    rate: String(calculation.rate),
+    estimatedAmount: String(calculation.estimatedAmount),
+    ruleId: rule.id ?? null,
+    ruleSnapshot: snapshot.ruleSnapshot,
+    inputs: snapshot.inputs,
+    notes: input.notes,
+    createdById: options.userId,
+  };
+  const serverPayload: Record<string, unknown> = {
+    taxType: input.taxType,
+    ruleKey: rule.key,
+    periodStart: input.periodStart,
+    periodEnd: input.periodEnd,
+    notes: input.notes,
+    inputs: snapshot.inputs,
+  };
+  return { row, serverPayload };
+}
+
+/** The same period and rule may only be estimated once, locally or on the server. */
+export function duplicateCalculation(
+  rows: Array<Record<string, unknown>>,
+  input: TaxCalculationInput,
+  ruleId: string | null,
+): boolean {
+  const day = (value: unknown) => String(value ?? "").slice(0, 10);
+  return rows.some(
+    (row) =>
+      row.taxType === input.taxType &&
+      day(row.periodStart) === input.periodStart &&
+      day(row.periodEnd) === input.periodEnd &&
+      String(row.ruleId ?? "") === String(ruleId ?? ""),
+  );
 }
 
 /** The amount still owed on a local calculation row, for the payment form. */

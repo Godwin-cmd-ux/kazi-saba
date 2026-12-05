@@ -1,5 +1,6 @@
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import {
   app,
@@ -158,12 +159,16 @@ import {
   safetyRowFromInput,
 } from "./desktop/production-safety-write.js";
 import {
+  duplicateCalculation,
+  localCalculationRow,
   parseTaxAssessmentInput,
+  parseTaxCalculationInput,
   parseTaxPaymentInput,
   TaxWriteError,
   taxAssessmentRow,
   taxPaymentRow,
 } from "./desktop/tax-write.js";
+import { selectEffectiveRule, type EffectiveTaxRule } from "./desktop/tax-engine.js";
 import {
   buildPayrollRows,
   parsePayrollGenerateInput,
@@ -1448,6 +1453,7 @@ function registerIpc(): void {
   registerWrite("desktop:fin:payroll:recalculate", recalculatePayrollRunLocally);
   registerWrite("desktop:fin:payroll:submit", submitPayrollRunLocally);
   registerWrite("desktop:fin:payroll:post", postPayrollRunLocally);
+  registerWrite("desktop:fin:tax:create", createCompanyTaxCalculationLocally);
   registerWrite("desktop:fin:tax:assess", recordTaxAssessmentLocally);
   registerWrite("desktop:fin:tax:pay", recordTaxPaymentLocally);
   registerWrite("desktop:sys:user:save", saveSystemUserLocally);
@@ -3245,6 +3251,82 @@ function requireTaxPermission(permissions: Set<string>): void {
   if (!permissions.has("finance.tax.assess")) {
     throw new Error("You do not have permission to perform this action.");
   }
+}
+
+function localTaxRule(row: Record<string, unknown>): EffectiveTaxRule {
+  return {
+    id: typeof row.id === "string" ? row.id : undefined,
+    key: String(row.key ?? ""),
+    taxType: String(row.taxType ?? ""),
+    label: String(row.label ?? ""),
+    rate: Number(row.rate),
+    effectiveFrom: String(row.effectiveFrom ?? ""),
+    effectiveTo: row.effectiveTo === null || row.effectiveTo === undefined ? null : String(row.effectiveTo),
+    threshold: row.threshold === null || row.threshold === undefined ? null : Number(row.threshold),
+    configuration:
+      row.configuration && typeof row.configuration === "object"
+        ? (row.configuration as Record<string, unknown>)
+        : {},
+    sourceTitle: String(row.sourceTitle ?? ""),
+    sourceUrl: String(row.sourceUrl ?? ""),
+    notes: row.notes === null || row.notes === undefined ? null : String(row.notes),
+    isActive: row.isActive === true,
+  };
+}
+
+/**
+ * Creates a company-tax estimate while disconnected: the mirrored rule and
+ * institution profile value it here, the row appears in the local register at
+ * once, and it is queued for the server — which recalculates it for itself.
+ */
+function createCompanyTaxCalculationLocally(input: unknown): { id: string } {
+  const { permissions, userId } = requireWritableProfile();
+  if (!runtime) throw new Error("No local profile is open.");
+  requireLocalPermission(permissions, "finance.tax.create");
+  const parsed = parseTaxCalculationInput(input);
+
+  const rules = (runtime.store.list("CompanyTaxRule", { limit: 5_000 }) as Array<Record<string, unknown>>)
+    .map(localTaxRule)
+    .filter((rule) => rule.taxType === parsed.taxType && rule.key === parsed.ruleKey);
+  const profileRow = runtime.store.get("CompanyTaxProfile", "company");
+  const profile = {
+    id: "company",
+    legalName: profileRow ? String(profileRow.legalName ?? "") : "",
+    tin: profileRow ? String(profileRow.tin ?? "") : "",
+    jurisdiction: profileRow ? String(profileRow.jurisdiction ?? "") : "",
+    taxYearStartMonth:
+      profileRow && profileRow.taxYearStartMonth !== null && profileRow.taxYearStartMonth !== undefined
+        ? Number(profileRow.taxYearStartMonth)
+        : null,
+    configuration:
+      profileRow?.configuration && typeof profileRow.configuration === "object"
+        ? (profileRow.configuration as Record<string, unknown>)
+        : {},
+  };
+
+  const selection = selectEffectiveRule(
+    rules,
+    parsed.taxType,
+    {
+      periodStart: new Date(`${parsed.periodStart}T00:00:00.000Z`),
+      periodEnd: new Date(`${parsed.periodEnd}T00:00:00.000Z`),
+    },
+    parsed.ruleKey,
+  );
+  if (!selection.ok) throw new TaxWriteError(selection.message);
+
+  const existing = runtime.store.list("CompanyTaxCalculation", {
+    limit: 5_000,
+    includeHidden: true,
+  }) as Array<Record<string, unknown>>;
+  if (duplicateCalculation(existing, parsed, selection.rule.id ?? null)) {
+    throw new TaxWriteError("An estimate for this period and rule already exists.");
+  }
+
+  const id = randomUUID();
+  const { row, serverPayload } = localCalculationRow(parsed, selection.rule, profile, { id, userId });
+  runtime.store.create("CompanyTaxCalculation", row, { userId, serverPayload });
+  return { id };
 }
 
 function recordTaxAssessmentLocally(input: unknown): { id: string } {

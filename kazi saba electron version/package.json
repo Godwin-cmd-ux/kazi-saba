@@ -1,7 +1,7 @@
 {
   "name": "kazisaba-desktop",
   "productName": "KAZISABA IMS Desktop",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "private": true,
   "description": "KAZI SABA COMPANY LIMITED — offline-first Windows desktop client for the Integrated Management System",
   "author": "KAZI SABA COMPANY LIMITED",
@@ -15,7 +15,7 @@
     "pretypecheck": "npm run schema:generate",
     "typecheck": "tsc --noEmit",
     "pretest": "npm run schema:generate",
-    "test": "node --import tsx --test tests/foundation.test.ts tests/sync-engine.test.ts tests/connectivity.test.ts tests/desktop-shell.test.ts tests/auth.test.ts tests/employee-write.test.ts tests/casual-contract-write.test.ts tests/external-contract-write.test.ts tests/leave-performance-write.test.ts tests/machine-write.test.ts tests/chemical-write.test.ts tests/chemical-store-write.test.ts tests/chemical-demand-write.test.ts tests/procurement-write.test.ts tests/list-paging.test.ts tests/snapshot-resilience.test.ts tests/maintenance-elution-write.test.ts tests/production-safety-write.test.ts tests/expense-write.test.ts tests/clearance-write.test.ts tests/sale-write.test.ts tests/debt-write.test.ts tests/advance-write.test.ts tests/payroll-write.test.ts tests/tax-write.test.ts tests/gold-write.test.ts tests/system-write.test.ts tests/updater.test.ts",
+    "test": "node --import tsx --test tests/foundation.test.ts tests/sync-engine.test.ts tests/connectivity.test.ts tests/desktop-shell.test.ts tests/auth.test.ts tests/employee-write.test.ts tests/casual-contract-write.test.ts tests/external-contract-write.test.ts tests/leave-performance-write.test.ts tests/machine-write.test.ts tests/chemical-write.test.ts tests/chemical-store-write.test.ts tests/chemical-demand-write.test.ts tests/procurement-write.test.ts tests/list-paging.test.ts tests/snapshot-resilience.test.ts tests/maintenance-elution-write.test.ts tests/production-safety-write.test.ts tests/expense-write.test.ts tests/clearance-write.test.ts tests/sale-write.test.ts tests/debt-write.test.ts tests/advance-write.test.ts tests/payroll-write.test.ts tests/tax-write.test.ts tests/tax-calc-write.test.ts tests/gold-write.test.ts tests/system-write.test.ts tests/updater.test.ts",
     "build:main": "tsc -p tsconfig.build.json",
     "build:preload": "node scripts/build-preload.mjs",
     "build": "npm run schema:generate && npm run build:main && npm run build:preload && node scripts/copy-assets.mjs",
