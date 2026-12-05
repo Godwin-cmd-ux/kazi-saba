@@ -1348,6 +1348,17 @@ CREATE TABLE IF NOT EXISTS "DesktopRelease" (
 CREATE UNIQUE INDEX IF NOT EXISTS "DesktopRelease_version_key" ON "DesktopRelease" ("version");
 CREATE INDEX IF NOT EXISTS "DesktopRelease_platform_channel_publishedAt_idx" ON "DesktopRelease" ("platform", "channel", "publishedAt");
 
+CREATE TABLE IF NOT EXISTS "DesktopReleaseAsset" (
+  "id" TEXT PRIMARY KEY,
+  "version" TEXT NOT NULL,
+  "chunk" INTEGER NOT NULL,
+  "bytes" BLOB NOT NULL,
+  "size" INTEGER NOT NULL,
+  "createdAt" TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "DesktopReleaseAsset_version_chunk_key" ON "DesktopReleaseAsset" ("version", "chunk");
+CREATE INDEX IF NOT EXISTS "DesktopReleaseAsset_version_idx" ON "DesktopReleaseAsset" ("version");
+
 CREATE TABLE IF NOT EXISTS "GoldMovement" (
   "id" TEXT PRIMARY KEY,
   "seq" INTEGER,

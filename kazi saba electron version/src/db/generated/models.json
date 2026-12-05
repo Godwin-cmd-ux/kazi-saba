@@ -10813,6 +10813,80 @@
         }
       }
     },
+    "DesktopReleaseAsset": {
+      "primaryKey": [
+        "id"
+      ],
+      "versionField": null,
+      "fields": {
+        "id": {
+          "type": "String",
+          "isEnum": false,
+          "isList": false,
+          "optional": false,
+          "hasDefault": true,
+          "isId": true,
+          "isUpdatedAt": false,
+          "autoincrement": false,
+          "sqlType": "TEXT"
+        },
+        "version": {
+          "type": "String",
+          "isEnum": false,
+          "isList": false,
+          "optional": false,
+          "hasDefault": false,
+          "isId": false,
+          "isUpdatedAt": false,
+          "autoincrement": false,
+          "sqlType": "TEXT"
+        },
+        "chunk": {
+          "type": "Int",
+          "isEnum": false,
+          "isList": false,
+          "optional": false,
+          "hasDefault": false,
+          "isId": false,
+          "isUpdatedAt": false,
+          "autoincrement": false,
+          "sqlType": "INTEGER"
+        },
+        "bytes": {
+          "type": "Bytes",
+          "isEnum": false,
+          "isList": false,
+          "optional": false,
+          "hasDefault": false,
+          "isId": false,
+          "isUpdatedAt": false,
+          "autoincrement": false,
+          "sqlType": "BLOB"
+        },
+        "size": {
+          "type": "Int",
+          "isEnum": false,
+          "isList": false,
+          "optional": false,
+          "hasDefault": false,
+          "isId": false,
+          "isUpdatedAt": false,
+          "autoincrement": false,
+          "sqlType": "INTEGER"
+        },
+        "createdAt": {
+          "type": "DateTime",
+          "isEnum": false,
+          "isList": false,
+          "optional": false,
+          "hasDefault": true,
+          "isId": false,
+          "isUpdatedAt": false,
+          "autoincrement": false,
+          "sqlType": "TEXT"
+        }
+      }
+    },
     "GoldMovement": {
       "primaryKey": [
         "id"
