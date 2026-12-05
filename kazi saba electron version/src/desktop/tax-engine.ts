@@ -6,6 +6,10 @@
  * show it while disconnected, and the server revalues the same inputs with its
  * own copy when the queued calculation arrives. Only the date handling differs —
  * the mirror stores dates as ISO strings, so strings are accepted here.
+ *
+ * `tests/tax-engine-parity.test.ts` runs the shared fixtures in
+ * `tests/fixtures/company-tax-parity.json` through this copy and the website's,
+ * so any change here that the website does not also make fails the suite.
  */
 
 export const TAX_VERIFIED_ON = "2026-11-28";

@@ -1,0 +1,846 @@
+{
+  "engine": { "version": 2, "verifiedOn": "2026-11-28" },
+  "keys": {
+    "inputs": [
+      "totalIncome",
+      "deductibleExpenses",
+      "capitalAllowances",
+      "nonDeductibleAddbacks",
+      "otherAdjustments",
+      "eligibleLossesBroughtForward",
+      "eligibleTaxCredits",
+      "salesAmount",
+      "allowableInputTaxCredits",
+      "otherOutputTax",
+      "otherVatAdjustments",
+      "withheldOutputTax",
+      "grossPayment",
+      "exemptPortion",
+      "grossEmoluments"
+    ],
+    "checks": [
+      "lossEligibilityConfirmed",
+      "incomeClassificationConfirmed",
+      "miningLossReliefEligibilityConfirmed",
+      "withheldCertificateConfirmed",
+      "discountSupplyConfirmed",
+      "withholdingClassConfirmed",
+      "treatyReliefChecked"
+    ],
+    "text": ["lossReliefRegime", "recipientResidence", "paymentCategory"]
+  },
+  "profiles": {
+    "default": {
+      "id": "company",
+      "legalName": "KAZI SABA COMPANY LIMITED",
+      "tin": "TEST-TIN",
+      "jurisdiction": "TANZANIA_MAINLAND",
+      "taxYearStartMonth": 7,
+      "configuration": {
+        "residence": "MAINLAND_RESIDENT",
+        "vatRegistration": true,
+        "vatRegistrationNumber": "VAT-TEST",
+        "withholdingClasses": ["wht_resident_services", "wht_nonresident_services"],
+        "payrollHeadcount": 12
+      }
+    },
+    "specialVat": {
+      "id": "company",
+      "legalName": "KAZI SABA COMPANY LIMITED",
+      "tin": "TEST-TIN",
+      "jurisdiction": "TANZANIA_MAINLAND",
+      "taxYearStartMonth": 7,
+      "configuration": {
+        "residence": "MAINLAND_RESIDENT",
+        "vatRegistration": true,
+        "vatRegistrationNumber": "VAT-TEST",
+        "withholdingClasses": ["wht_resident_services", "wht_nonresident_services"],
+        "payrollHeadcount": 12,
+        "specialVatEligibilityNotice": "Eligibility evidence TEST",
+        "specialVatElectronicPayment": true
+      }
+    },
+    "missingTin": {
+      "id": "company",
+      "legalName": "KAZI SABA COMPANY LIMITED",
+      "tin": "",
+      "jurisdiction": "TANZANIA_MAINLAND",
+      "taxYearStartMonth": 7,
+      "configuration": {
+        "residence": "MAINLAND_RESIDENT",
+        "vatRegistration": true,
+        "vatRegistrationNumber": "VAT-TEST",
+        "withholdingClasses": ["wht_resident_services", "wht_nonresident_services"],
+        "payrollHeadcount": 12
+      }
+    },
+    "nonResident": {
+      "id": "company",
+      "legalName": "KAZI SABA COMPANY LIMITED",
+      "tin": "TEST-TIN",
+      "jurisdiction": "TANZANIA_MAINLAND",
+      "taxYearStartMonth": 7,
+      "configuration": {
+        "residence": "NON_RESIDENT",
+        "vatRegistration": true,
+        "vatRegistrationNumber": "VAT-TEST",
+        "withholdingClasses": ["wht_resident_services", "wht_nonresident_services"],
+        "payrollHeadcount": 12
+      }
+    },
+    "nineEmployees": {
+      "id": "company",
+      "legalName": "KAZI SABA COMPANY LIMITED",
+      "tin": "TEST-TIN",
+      "jurisdiction": "TANZANIA_MAINLAND",
+      "taxYearStartMonth": 7,
+      "configuration": {
+        "residence": "MAINLAND_RESIDENT",
+        "vatRegistration": true,
+        "vatRegistrationNumber": "VAT-TEST",
+        "withholdingClasses": ["wht_resident_services", "wht_nonresident_services"],
+        "payrollHeadcount": 9
+      }
+    },
+    "noHeadcount": {
+      "id": "company",
+      "legalName": "KAZI SABA COMPANY LIMITED",
+      "tin": "TEST-TIN",
+      "jurisdiction": "TANZANIA_MAINLAND",
+      "taxYearStartMonth": 7,
+      "configuration": {
+        "residence": "MAINLAND_RESIDENT",
+        "vatRegistration": true,
+        "vatRegistrationNumber": "VAT-TEST",
+        "withholdingClasses": ["wht_resident_services", "wht_nonresident_services"]
+      }
+    },
+    "zanzibar": {
+      "jurisdiction": "ZANZIBAR",
+      "taxYearStartMonth": null,
+      "configuration": {}
+    }
+  },
+  "rules": {
+    "cit_standard": {
+      "id": "rule-cit",
+      "key": "cit_standard",
+      "taxType": "CIT",
+      "label": "Corporate income tax - standard rate",
+      "rate": 0.3,
+      "effectiveFrom": "2026-07-01",
+      "effectiveTo": null,
+      "threshold": 0,
+      "configuration": { "basis": "taxable_income" },
+      "sourceTitle": "The Income Tax Act",
+      "sourceUrl": "https://www.tra.go.tz/images/uploads/acts/The_Income_Tax_Act.pdf",
+      "notes": "Apply to taxable income, not revenue.",
+      "isActive": true
+    },
+    "cit_threshold": {
+      "id": "rule-cit-threshold",
+      "key": "cit_standard",
+      "taxType": "CIT",
+      "label": "Corporate income tax - standard rate with a threshold",
+      "rate": 0.3,
+      "effectiveFrom": "2026-07-01",
+      "effectiveTo": null,
+      "threshold": 70,
+      "configuration": { "basis": "taxable_income" },
+      "sourceTitle": "The Income Tax Act",
+      "sourceUrl": "https://www.tra.go.tz/images/uploads/acts/The_Income_Tax_Act.pdf",
+      "notes": null,
+      "isActive": true
+    },
+    "cit_mining": {
+      "id": "rule-cit-mining",
+      "key": "cit_standard",
+      "taxType": "CIT",
+      "label": "Corporate income tax - mining with loss floor",
+      "rate": 0.3,
+      "effectiveFrom": "2026-07-01",
+      "effectiveTo": null,
+      "threshold": 0,
+      "configuration": { "basis": "taxable_income", "allowsMiningLossFloor": true, "miningLossFloorPercent": 0.3 },
+      "sourceTitle": "The Income Tax Act",
+      "sourceUrl": "https://www.tra.go.tz/images/uploads/acts/The_Income_Tax_Act.pdf",
+      "notes": null,
+      "isActive": true
+    },
+    "cit_old": {
+      "id": "rule-old",
+      "key": "cit_standard",
+      "taxType": "CIT",
+      "label": "Corporate income tax - earlier year",
+      "rate": 0.3,
+      "effectiveFrom": "2024-07-01",
+      "effectiveTo": "2026-06-30",
+      "threshold": 0,
+      "configuration": { "basis": "taxable_income" },
+      "sourceTitle": "The Income Tax Act",
+      "sourceUrl": "https://www.tra.go.tz/images/uploads/acts/The_Income_Tax_Act.pdf",
+      "notes": null,
+      "isActive": true
+    },
+    "cit_current": {
+      "id": "rule-new",
+      "key": "cit_standard",
+      "taxType": "CIT",
+      "label": "Corporate income tax - current year",
+      "rate": 0.3,
+      "effectiveFrom": "2026-07-01",
+      "effectiveTo": null,
+      "threshold": 0,
+      "configuration": { "basis": "taxable_income" },
+      "sourceTitle": "The Income Tax Act",
+      "sourceUrl": "https://www.tra.go.tz/images/uploads/acts/The_Income_Tax_Act.pdf",
+      "notes": null,
+      "isActive": true
+    },
+    "cit_uncovered": {
+      "id": "rule-uncovered",
+      "key": "cit_standard",
+      "taxType": "CIT",
+      "label": "Corporate income tax - later year",
+      "rate": 0.3,
+      "effectiveFrom": "2027-07-01",
+      "effectiveTo": null,
+      "threshold": 0,
+      "configuration": { "basis": "taxable_income" },
+      "sourceTitle": "The Income Tax Act",
+      "sourceUrl": "https://www.tra.go.tz/images/uploads/acts/The_Income_Tax_Act.pdf",
+      "notes": null,
+      "isActive": true
+    },
+    "cit_duplicate": {
+      "id": "rule-duplicate",
+      "key": "cit_standard",
+      "taxType": "CIT",
+      "label": "Corporate income tax - duplicate coverage",
+      "rate": 0.3,
+      "effectiveFrom": "2026-07-01",
+      "effectiveTo": null,
+      "threshold": 0,
+      "configuration": { "basis": "taxable_income" },
+      "sourceTitle": "The Income Tax Act",
+      "sourceUrl": "https://www.tra.go.tz/images/uploads/acts/The_Income_Tax_Act.pdf",
+      "notes": null,
+      "isActive": true
+    },
+    "cit_inactive": {
+      "id": "rule-inactive",
+      "key": "cit_standard",
+      "taxType": "CIT",
+      "label": "Corporate income tax - withdrawn",
+      "rate": 0.3,
+      "effectiveFrom": "2026-07-01",
+      "effectiveTo": null,
+      "threshold": 0,
+      "configuration": { "basis": "taxable_income" },
+      "sourceTitle": "The Income Tax Act",
+      "sourceUrl": "https://www.tra.go.tz/images/uploads/acts/The_Income_Tax_Act.pdf",
+      "notes": null,
+      "isActive": false
+    },
+    "vat_standard": {
+      "id": "rule-vat",
+      "key": "vat_standard",
+      "taxType": "VAT",
+      "label": "Value added tax - standard rate",
+      "rate": 0.18,
+      "effectiveFrom": "2026-07-01",
+      "effectiveTo": null,
+      "threshold": null,
+      "configuration": {},
+      "sourceTitle": "The Value Added Tax Act",
+      "sourceUrl": "https://www.tra.go.tz/images/uploads/acts/The_Value_Added_Tax_Act.pdf",
+      "notes": null,
+      "isActive": true
+    },
+    "vat_special_16": {
+      "id": "rule-vat-16",
+      "key": "vat_special_16",
+      "taxType": "VAT",
+      "label": "Value added tax - discounted rate",
+      "rate": 0.16,
+      "effectiveFrom": "2025-09-01",
+      "effectiveTo": null,
+      "threshold": null,
+      "configuration": {},
+      "sourceTitle": "The Value Added Tax Act",
+      "sourceUrl": "https://www.tra.go.tz/images/uploads/acts/The_Value_Added_Tax_Act.pdf",
+      "notes": null,
+      "isActive": true
+    },
+    "wht_resident": {
+      "id": "rule-wht-resident",
+      "key": "wht_resident_services",
+      "taxType": "WHT",
+      "label": "Withholding tax - resident services",
+      "rate": 0.1,
+      "effectiveFrom": "2025-07-01",
+      "effectiveTo": null,
+      "threshold": null,
+      "configuration": { "final": false, "creditable": true },
+      "sourceTitle": "The Income Tax Act",
+      "sourceUrl": "https://www.tra.go.tz/images/uploads/acts/The_Income_Tax_Act.pdf",
+      "notes": null,
+      "isActive": true
+    },
+    "wht_nonresident": {
+      "id": "rule-wht-nonresident",
+      "key": "wht_nonresident_services",
+      "taxType": "WHT",
+      "label": "Withholding tax - nonresident services",
+      "rate": 0.15,
+      "effectiveFrom": "2025-07-01",
+      "effectiveTo": null,
+      "threshold": null,
+      "configuration": { "final": true, "creditable": false },
+      "sourceTitle": "The Income Tax Act",
+      "sourceUrl": "https://www.tra.go.tz/images/uploads/acts/The_Income_Tax_Act.pdf",
+      "notes": null,
+      "isActive": true
+    },
+    "sdl": {
+      "id": "rule-sdl",
+      "key": "sdl",
+      "taxType": "SDL",
+      "label": "Skills and development levy",
+      "rate": 0.035,
+      "effectiveFrom": "2025-07-01",
+      "effectiveTo": null,
+      "threshold": null,
+      "configuration": { "minimumEmployees": 10 },
+      "sourceTitle": "The Skills and Development Levy Act",
+      "sourceUrl": "https://www.tra.go.tz/images/uploads/acts/Skills_and_Development_Levy_Act.pdf",
+      "notes": null,
+      "isActive": true
+    }
+  },
+  "cases": [
+    {
+      "id": "cit-basic",
+      "name": "a standard CIT estimate",
+      "taxType": "CIT",
+      "ruleKey": "cit_standard",
+      "inputs": {
+        "periodStart": "2026-07-01",
+        "periodEnd": "2027-06-30",
+        "totalIncome": "1000",
+        "deductibleExpenses": "400",
+        "capitalAllowances": "100",
+        "nonDeductibleAddbacks": "50",
+        "otherAdjustments": "20",
+        "eligibleLossesBroughtForward": "300",
+        "eligibleTaxCredits": "10",
+        "lossEligibilityConfirmed": true,
+        "incomeClassificationConfirmed": true,
+        "lossReliefRegime": "GENERAL"
+      },
+      "expect": { "ok": true, "baseAmount": 1000, "taxableAmount": 270, "estimatedAmount": 71 }
+    },
+    {
+      "id": "cit-zero-floor",
+      "name": "CIT that reaches its zero floor",
+      "taxType": "CIT",
+      "ruleKey": "cit_standard",
+      "inputs": {
+        "periodStart": "2026-07-01",
+        "periodEnd": "2027-06-30",
+        "totalIncome": "100",
+        "deductibleExpenses": "400",
+        "capitalAllowances": "100",
+        "nonDeductibleAddbacks": "50",
+        "otherAdjustments": "20",
+        "eligibleLossesBroughtForward": "500",
+        "eligibleTaxCredits": "0",
+        "lossEligibilityConfirmed": true,
+        "incomeClassificationConfirmed": true,
+        "lossReliefRegime": "GENERAL"
+      },
+      "expect": { "ok": true, "baseAmount": 100, "taxableAmount": 0, "estimatedAmount": 0 }
+    },
+    {
+      "id": "cit-threshold",
+      "name": "CIT with a configured threshold",
+      "taxType": "CIT",
+      "ruleKey": "cit_threshold",
+      "inputs": {
+        "periodStart": "2026-07-01",
+        "periodEnd": "2027-06-30",
+        "totalIncome": "1000",
+        "deductibleExpenses": "400",
+        "capitalAllowances": "100",
+        "nonDeductibleAddbacks": "50",
+        "otherAdjustments": "20",
+        "eligibleLossesBroughtForward": "300",
+        "eligibleTaxCredits": "10",
+        "lossEligibilityConfirmed": true,
+        "incomeClassificationConfirmed": true,
+        "lossReliefRegime": "GENERAL"
+      },
+      "expect": { "ok": true, "baseAmount": 1000, "taxableAmount": 270, "estimatedAmount": 50 }
+    },
+    {
+      "id": "cit-mining-floor",
+      "name": "CIT under the mining loss floor",
+      "taxType": "CIT",
+      "ruleKey": "cit_mining",
+      "inputs": {
+        "periodStart": "2026-07-01",
+        "periodEnd": "2027-06-30",
+        "totalIncome": "1000",
+        "deductibleExpenses": "400",
+        "capitalAllowances": "100",
+        "nonDeductibleAddbacks": "50",
+        "otherAdjustments": "20",
+        "eligibleLossesBroughtForward": "1000",
+        "eligibleTaxCredits": "0",
+        "lossEligibilityConfirmed": true,
+        "incomeClassificationConfirmed": true,
+        "lossReliefRegime": "MINING_30_PERCENT_FLOOR",
+        "miningLossReliefEligibilityConfirmed": true
+      },
+      "expect": { "ok": true, "baseAmount": 1000, "taxableAmount": 171, "estimatedAmount": 51.3 }
+    },
+    {
+      "id": "cit-mining-not-allowed",
+      "name": "the mining loss floor on a rule that does not permit it",
+      "taxType": "CIT",
+      "ruleKey": "cit_standard",
+      "inputs": {
+        "periodStart": "2026-07-01",
+        "periodEnd": "2027-06-30",
+        "totalIncome": "1000",
+        "deductibleExpenses": "400",
+        "capitalAllowances": "100",
+        "nonDeductibleAddbacks": "50",
+        "otherAdjustments": "20",
+        "eligibleLossesBroughtForward": "1000",
+        "eligibleTaxCredits": "0",
+        "lossEligibilityConfirmed": true,
+        "incomeClassificationConfirmed": true,
+        "lossReliefRegime": "MINING_30_PERCENT_FLOOR",
+        "miningLossReliefEligibilityConfirmed": true
+      },
+      "expect": { "ok": false, "message": "The selected rule does not permit the mining loss floor. Add a verified sector rule." }
+    },
+    {
+      "id": "cit-missing-tin",
+      "name": "CIT for a profile without a TIN",
+      "taxType": "CIT",
+      "ruleKey": "cit_standard",
+      "profile": "missingTin",
+      "inputs": {
+        "periodStart": "2026-07-01",
+        "periodEnd": "2027-06-30",
+        "totalIncome": "1000",
+        "deductibleExpenses": "400",
+        "capitalAllowances": "100",
+        "nonDeductibleAddbacks": "50",
+        "otherAdjustments": "20",
+        "eligibleLossesBroughtForward": "300",
+        "eligibleTaxCredits": "10",
+        "lossEligibilityConfirmed": true,
+        "incomeClassificationConfirmed": true,
+        "lossReliefRegime": "GENERAL"
+      },
+      "expect": { "ok": false, "message": "Complete institution configuration: tin." }
+    },
+    {
+      "id": "cit-wrong-period",
+      "name": "CIT for a period that is not a full tax year",
+      "taxType": "CIT",
+      "ruleKey": "cit_standard",
+      "inputs": {
+        "periodStart": "2026-07-01",
+        "periodEnd": "2026-12-31",
+        "totalIncome": "1000",
+        "deductibleExpenses": "400",
+        "capitalAllowances": "100",
+        "nonDeductibleAddbacks": "50",
+        "otherAdjustments": "20",
+        "eligibleLossesBroughtForward": "300",
+        "eligibleTaxCredits": "10",
+        "lossEligibilityConfirmed": true,
+        "incomeClassificationConfirmed": true,
+        "lossReliefRegime": "GENERAL"
+      },
+      "expect": { "ok": false, "message": "CIT must cover one complete configured tax year." }
+    },
+    {
+      "id": "cit-nonresident",
+      "name": "standard CIT for a nonresident institution",
+      "taxType": "CIT",
+      "ruleKey": "cit_standard",
+      "profile": "nonResident",
+      "inputs": {
+        "periodStart": "2026-07-01",
+        "periodEnd": "2027-06-30",
+        "totalIncome": "1000",
+        "deductibleExpenses": "400",
+        "capitalAllowances": "100",
+        "nonDeductibleAddbacks": "50",
+        "otherAdjustments": "20",
+        "eligibleLossesBroughtForward": "300",
+        "eligibleTaxCredits": "10",
+        "lossEligibilityConfirmed": true,
+        "incomeClassificationConfirmed": true,
+        "lossReliefRegime": "GENERAL"
+      },
+      "expect": {
+        "ok": false,
+        "message": "The standard company rule supports a Mainland resident corporation only. Add a verified rule for another residence."
+      }
+    },
+    {
+      "id": "vat-exclusive",
+      "name": "VAT on VAT-exclusive sales",
+      "taxType": "VAT",
+      "ruleKey": "vat_standard",
+      "inputs": {
+        "periodStart": "2026-08-01",
+        "periodEnd": "2026-08-31",
+        "salesAmount": "1000",
+        "salesIncludeVat": false,
+        "allowableInputTaxCredits": "100"
+      },
+      "expect": { "ok": true, "baseAmount": 1000, "taxableAmount": 1000, "estimatedAmount": 80 }
+    },
+    {
+      "id": "vat-inclusive-adjustments",
+      "name": "VAT on inclusive sales with adjustments and valid withholding",
+      "taxType": "VAT",
+      "ruleKey": "vat_standard",
+      "inputs": {
+        "periodStart": "2026-08-01",
+        "periodEnd": "2026-08-31",
+        "salesAmount": "1180",
+        "salesIncludeVat": true,
+        "allowableInputTaxCredits": "100",
+        "otherOutputTax": "20",
+        "otherVatAdjustments": "50",
+        "withheldOutputTax": "30",
+        "withheldCertificateConfirmed": true
+      },
+      "expect": { "ok": true, "baseAmount": 1000, "taxableAmount": 1000, "estimatedAmount": 120 }
+    },
+    {
+      "id": "vat-special-16",
+      "name": "the discounted VAT rate on an eligible profile",
+      "taxType": "VAT",
+      "ruleKey": "vat_special_16",
+      "profile": "specialVat",
+      "inputs": {
+        "periodStart": "2026-08-01",
+        "periodEnd": "2026-08-31",
+        "salesAmount": "100",
+        "discountSupplyConfirmed": true
+      },
+      "expect": { "ok": true, "baseAmount": 100, "taxableAmount": 100, "estimatedAmount": 16 }
+    },
+    {
+      "id": "vat-special-16-unconfigured",
+      "name": "the discounted VAT rate without eligibility evidence",
+      "taxType": "VAT",
+      "ruleKey": "vat_special_16",
+      "inputs": {
+        "periodStart": "2026-08-01",
+        "periodEnd": "2026-08-31",
+        "salesAmount": "100",
+        "discountSupplyConfirmed": true
+      },
+      "expect": {
+        "ok": false,
+        "message": "Complete institution configuration: specialVatEligibilityNotice, specialVatElectronicPayment."
+      }
+    },
+    {
+      "id": "vat-withholding-unconfirmed",
+      "name": "VAT withholding without a certificate confirmation",
+      "taxType": "VAT",
+      "ruleKey": "vat_standard",
+      "inputs": {
+        "periodStart": "2026-08-01",
+        "periodEnd": "2026-08-31",
+        "salesAmount": "100",
+        "withheldOutputTax": "10"
+      },
+      "expect": { "ok": false, "message": "withheldCertificateConfirmed must be confirmed." }
+    },
+    {
+      "id": "wht-resident",
+      "name": "resident service WHT",
+      "taxType": "WHT",
+      "ruleKey": "wht_resident",
+      "inputs": {
+        "periodStart": "2026-08-01",
+        "periodEnd": "2026-08-31",
+        "grossPayment": "1000",
+        "exemptPortion": "100",
+        "recipientResidence": "RESIDENT",
+        "paymentCategory": "PROFESSIONAL_INDEPENDENT_SERVICES",
+        "withholdingClassConfirmed": true,
+        "treatyReliefChecked": true
+      },
+      "expect": { "ok": true, "baseAmount": 1000, "taxableAmount": 900, "estimatedAmount": 90 }
+    },
+    {
+      "id": "wht-nonresident",
+      "name": "nonresident service WHT",
+      "taxType": "WHT",
+      "ruleKey": "wht_nonresident",
+      "inputs": {
+        "periodStart": "2026-08-01",
+        "periodEnd": "2026-08-31",
+        "grossPayment": "1000",
+        "exemptPortion": "100",
+        "recipientResidence": "NON_RESIDENT",
+        "paymentCategory": "PROFESSIONAL_INDEPENDENT_SERVICES",
+        "withholdingClassConfirmed": true,
+        "treatyReliefChecked": true
+      },
+      "expect": { "ok": true, "baseAmount": 1000, "taxableAmount": 900, "estimatedAmount": 135 }
+    },
+    {
+      "id": "wht-residence-mismatch",
+      "name": "a WHT residence that does not match the selected rule",
+      "taxType": "WHT",
+      "ruleKey": "wht_resident",
+      "inputs": {
+        "periodStart": "2026-08-01",
+        "periodEnd": "2026-08-31",
+        "grossPayment": "1000",
+        "exemptPortion": "100",
+        "recipientResidence": "NON_RESIDENT",
+        "paymentCategory": "PROFESSIONAL_INDEPENDENT_SERVICES",
+        "withholdingClassConfirmed": true,
+        "treatyReliefChecked": true
+      },
+      "expect": { "ok": false, "message": "recipientResidence does not match the selected rule." }
+    },
+    {
+      "id": "sdl-liable",
+      "name": "SDL for an employer above the minimum headcount",
+      "taxType": "SDL",
+      "ruleKey": "sdl",
+      "inputs": {
+        "periodStart": "2026-08-01",
+        "periodEnd": "2026-08-31",
+        "grossEmoluments": "1000000"
+      },
+      "expect": { "ok": true, "baseAmount": 1000000, "taxableAmount": 1000000, "estimatedAmount": 35000 }
+    },
+    {
+      "id": "sdl-below-minimum",
+      "name": "SDL for an employer below the minimum headcount",
+      "taxType": "SDL",
+      "ruleKey": "sdl",
+      "profile": "nineEmployees",
+      "inputs": {
+        "periodStart": "2026-08-01",
+        "periodEnd": "2026-08-31",
+        "grossEmoluments": "1000000"
+      },
+      "expect": { "ok": true, "baseAmount": 1000000, "taxableAmount": 1000000, "estimatedAmount": 0 }
+    },
+    {
+      "id": "sdl-no-headcount",
+      "name": "SDL without a configured payroll headcount",
+      "taxType": "SDL",
+      "ruleKey": "sdl",
+      "profile": "noHeadcount",
+      "inputs": {
+        "periodStart": "2026-08-01",
+        "periodEnd": "2026-08-31",
+        "grossEmoluments": "1000000"
+      },
+      "expect": { "ok": false, "message": "Complete institution configuration: payrollHeadcount." }
+    }
+  ],
+  "periodCases": [
+    {
+      "name": "a configured CIT tax year",
+      "taxType": "CIT",
+      "periodStart": "2026-07-01",
+      "periodEnd": "2027-06-30",
+      "taxYearStartMonth": 7,
+      "expect": { "ok": true }
+    },
+    {
+      "name": "a partial CIT year",
+      "taxType": "CIT",
+      "periodStart": "2026-07-01",
+      "periodEnd": "2026-12-31",
+      "taxYearStartMonth": 7,
+      "expect": { "ok": false, "code": "CIT_YEAR_MISMATCH" }
+    },
+    {
+      "name": "a CIT period that does not start on the configured month",
+      "taxType": "CIT",
+      "periodStart": "2026-08-01",
+      "periodEnd": "2027-07-31",
+      "taxYearStartMonth": 7,
+      "expect": { "ok": false, "code": "CIT_YEAR_MISMATCH" }
+    },
+    {
+      "name": "CIT without a configured tax-year month",
+      "taxType": "CIT",
+      "periodStart": "2026-07-01",
+      "periodEnd": "2027-06-30",
+      "taxYearStartMonth": null,
+      "expect": { "ok": false, "code": "TAX_YEAR_REQUIRED" }
+    },
+    {
+      "name": "a full VAT month",
+      "taxType": "VAT",
+      "periodStart": "2026-08-01",
+      "periodEnd": "2026-08-31",
+      "expect": { "ok": true }
+    },
+    {
+      "name": "a VAT period that is not a calendar month",
+      "taxType": "VAT",
+      "periodStart": "2026-08-02",
+      "periodEnd": "2026-08-31",
+      "expect": { "ok": false, "code": "MONTH_REQUIRED" }
+    },
+    {
+      "name": "an SDL period shorter than a month",
+      "taxType": "SDL",
+      "periodStart": "2026-08-01",
+      "periodEnd": "2026-08-30",
+      "expect": { "ok": false, "code": "MONTH_REQUIRED" }
+    },
+    {
+      "name": "an inverted period",
+      "taxType": "VAT",
+      "periodStart": "2026-08-31",
+      "periodEnd": "2026-08-01",
+      "expect": { "ok": false, "code": "INVALID_PERIOD" }
+    }
+  ],
+  "ruleSelectionCases": [
+    {
+      "name": "the rule effective during the period",
+      "rules": ["cit_old", "cit_current"],
+      "taxType": "CIT",
+      "periodStart": "2025-07-01",
+      "periodEnd": "2026-06-30",
+      "ruleKey": "cit_standard",
+      "expect": { "ok": true, "key": "cit_standard" }
+    },
+    {
+      "name": "a period crossing a rule boundary",
+      "rules": ["cit_old", "cit_current"],
+      "taxType": "CIT",
+      "periodStart": "2026-01-01",
+      "periodEnd": "2026-12-31",
+      "expect": { "ok": false, "code": "RULE_BOUNDARY" }
+    },
+    {
+      "name": "no rule for the tax type",
+      "rules": [],
+      "taxType": "CIT",
+      "periodStart": "2026-07-01",
+      "periodEnd": "2027-06-30",
+      "expect": { "ok": false, "code": "RULE_MISSING" }
+    },
+    {
+      "name": "an inactive rule",
+      "rules": ["cit_inactive"],
+      "taxType": "CIT",
+      "periodStart": "2026-07-01",
+      "periodEnd": "2027-06-30",
+      "expect": { "ok": false, "code": "RULE_INACTIVE" }
+    },
+    {
+      "name": "a rule that starts after the period",
+      "rules": ["cit_uncovered"],
+      "taxType": "CIT",
+      "periodStart": "2026-07-01",
+      "periodEnd": "2027-06-30",
+      "expect": { "ok": false, "code": "RULE_UNCOVERED" }
+    },
+    {
+      "name": "overlapping active rules",
+      "rules": ["cit_current", "cit_duplicate"],
+      "taxType": "CIT",
+      "periodStart": "2026-07-01",
+      "periodEnd": "2027-06-30",
+      "expect": { "ok": false, "code": "RULE_OVERLAP" }
+    }
+  ],
+  "profileMissingCases": [
+    {
+      "name": "an unconfigured profile",
+      "profile": "zanzibar",
+      "expected": [
+        "legalName",
+        "tin",
+        "jurisdiction",
+        "taxYearStartMonth",
+        "residence",
+        "withholdingClasses",
+        "payrollHeadcount"
+      ]
+    },
+    {
+      "name": "the discounted VAT rule without its evidence",
+      "taxType": "VAT",
+      "ruleKey": "vat_special_16",
+      "expected": ["specialVatEligibilityNotice", "specialVatElectronicPayment"]
+    },
+    {
+      "name": "a WHT class the profile does not hold",
+      "taxType": "WHT",
+      "ruleKey": "custom_wht",
+      "expected": ["withholdingClass:custom_wht"]
+    },
+    {
+      "name": "a complete SDL profile",
+      "taxType": "SDL",
+      "expected": []
+    },
+    {
+      "name": "a complete CIT profile",
+      "expected": []
+    }
+  ],
+  "snapshotCases": [
+    {
+      "name": "a CIT estimate",
+      "case": "cit-basic",
+      "expectAmounts": {
+        "baseAmount": "1000.00",
+        "deductions": "500.00",
+        "adjustments": "70.00",
+        "taxableAmount": "270.00",
+        "estimatedAmount": "71.00"
+      }
+    },
+    {
+      "name": "a VAT estimate",
+      "case": "vat-inclusive-adjustments",
+      "expectAmounts": {
+        "baseAmount": "1000.00",
+        "deductions": "100.00",
+        "adjustments": "20.00",
+        "taxableAmount": "1000.00",
+        "estimatedAmount": "120.00"
+      }
+    },
+    {
+      "name": "a WHT estimate",
+      "case": "wht-resident",
+      "expectAmounts": {
+        "baseAmount": "1000.00",
+        "deductions": "100.00",
+        "adjustments": "0.00",
+        "taxableAmount": "900.00",
+        "estimatedAmount": "90.00"
+      }
+    }
+  ]
+}
